@@ -30,7 +30,8 @@ PhaseController.Changed = Signal.new()
 
 local function clockTimeFor(phase: Types.PhaseState): number
 	local range = CLOCK_TIME[phase.name]
-	local alpha = math.clamp((workspace:GetServerTimeNow() - phase.startedAt) / phase.duration, 0, 1)
+	local alpha =
+		math.clamp((workspace:GetServerTimeNow() - phase.startedAt) / phase.duration, 0, 1)
 	local from = range.From
 	local to = range.To
 	if to < from then
