@@ -1,0 +1,56 @@
+--!strict
+-- NIGHTFALL server entry point. The only server entry Script.
+-- Two-phase bootstrap (GDD Bab 19.3): Init() creates state without touching other
+-- services, then Start() connects events and begins running.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
+local Services = ServerScriptService:WaitForChild("Services")
+
+-- Remotes must exist before any service Init() fetches them.
+Remotes.createAll()
+
+type Service = {
+	Init: (() -> ())?,
+	Start: (() -> ())?,
+}
+
+-- Explicit load order. Lower-level services (Inventory, Group, Session) come first and
+-- must never require higher-level ones; upward communication goes through signals.
+-- Add each new service module name here as its milestone lands.
+local SERVICE_ORDER: { string } = {
+	"PhaseService",
+	"SessionService", -- commands PhaseService, so it loads after it
+	-- "GroupService",
+	-- "InventoryService",
+}
+
+local loaded: { { name: string, service: Service } } = {}
+
+for _, name in SERVICE_ORDER do
+	local moduleScript = Services:FindFirstChild(name)
+	if moduleScript and moduleScript:IsA("ModuleScript") then
+		table.insert(loaded, { name = name, service = require(moduleScript) :: Service })
+	else
+		warn(`[Nightfall] service module "{name}" not found in ServerScriptService.Services`)
+	end
+end
+
+for _, entry in loaded do
+	local init = entry.service.Init
+	if init then
+		init()
+	end
+end
+
+for _, entry in loaded do
+	local start = entry.service.Start
+	if start then
+		task.spawn(start)
+	end
+end
+
+print(`[Nightfall] server started ({#loaded} services)`)

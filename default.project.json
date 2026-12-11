@@ -1,0 +1,55 @@
+{
+	"name": "Nightfall",
+	"tree": {
+		"$className": "DataModel",
+		"Workspace": {
+			"$className": "Workspace",
+			"World": {
+				"$className": "Folder"
+			},
+			"Runtime": {
+				"$className": "Folder"
+			}
+		},
+		"ReplicatedStorage": {
+			"Shared": {
+				"$path": "src/shared"
+			},
+			"Assets": {
+				"$className": "Folder"
+			}
+		},
+		"ServerScriptService": {
+			"Bootstrap": {
+				"$path": "src/server/Bootstrap"
+			},
+			"Services": {
+				"$path": "src/server/Services"
+			},
+			"Systems": {
+				"$path": "src/server/Systems"
+			}
+		},
+		"ServerStorage": {
+			"ItemModels": {
+				"$className": "Folder"
+			},
+			"BuildingModels": {
+				"$className": "Folder"
+			},
+			"MonsterModels": {
+				"$className": "Folder"
+			}
+		},
+		"StarterPlayer": {
+			"StarterPlayerScripts": {
+				"Main": {
+					"$path": "src/client/Main.client.luau"
+				},
+				"Controllers": {
+					"$path": "src/client/Controllers"
+				}
+			}
+		}
+	}
+}
