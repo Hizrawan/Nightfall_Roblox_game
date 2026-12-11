@@ -23,8 +23,9 @@ type Service = {
 -- Add each new service module name here as its milestone lands.
 local SERVICE_ORDER: { string } = {
 	"PhaseService",
-	"SessionService", -- commands PhaseService, so it loads after it
-	-- "GroupService",
+	"GroupService",
+	"SpawnService",
+	"SessionService", -- commands Phase, Group and Spawn, so it loads after them
 	-- "InventoryService",
 }
 

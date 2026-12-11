@@ -31,6 +31,9 @@
 			}
 		},
 		"ServerStorage": {
+			"Tools": {
+				"$path": "src/tools"
+			},
 			"ItemModels": {
 				"$className": "Folder"
 			},

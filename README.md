@@ -20,6 +20,27 @@ Set these once in the place (they are not scriptable properties):
 - `Workspace.StreamingEnabled = true` (GDD Bab 3.3)
 - Max players per server: 16-24 for MVP (GDD Bab 2, PROPOSED)
 
+## World graybox (M1)
+
+Zone layout lives in `src/shared/WorldConfig.luau`. To generate the island, connect Rojo, stay in
+**edit mode**, open View > Command Bar and run:
+
+```lua
+require(game.ServerStorage.Tools.WorldBuilder).build()
+```
+
+It writes terrain plus zone markers, 12 beach `SpawnZone` parts and a `GatheringSpawn` under
+`Workspace/World/Island01`, then save the place. Re-run with `build({ rebuild = true })` after
+editing `WorldConfig` (this clears ALL terrain). Pass `maxPhase = 2` to also build Ruins, Shipwreck
+and Extraction Point. The generated geometry is stored in the place file, not synced by Rojo.
+
+## Testing the lobby (M3)
+
+Build the graybox first (above), then Play. In Studio the session countdown is 15 s with a
+1-player minimum (`GameConfig.Dev`); pick Solo or create a team before it ends. Use
+Test > Clients and Servers (2-4 players, Start) to try teams, joining, locking and kicking.
+Production values are `GameConfig.Lobby` (4 players, 60 s countdown, both placeholders).
+
 ## Structure (GDD Bab 19.2)
 
 | Repo path | Roblox location | Purpose |

@@ -12,6 +12,8 @@ type Controller = {
 -- Explicit load order. Add each controller module name here as it is created.
 local CONTROLLER_ORDER: { string } = {
 	"PhaseController",
+	"GroupController",
+	"LobbyUI",
 	-- "InputController",
 	-- "UIController",
 }

@@ -6,13 +6,34 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-export type RemoteName = "SessionStateChanged" | "PhaseChanged" | "RequestSessionState"
+export type RemoteName =
+	"SessionStateChanged"
+	| "PhaseChanged"
+	| "RequestSessionState"
+	| "LobbyStatusChanged"
+	| "GroupPlaySolo"
+	| "GroupCreate"
+	| "GroupJoin"
+	| "GroupLeave"
+	| "GroupKick"
+	| "GroupSetLock"
+	| "GroupListUpdated"
+	| "GroupResult"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)
+	"LobbyStatusChanged", -- S->C: player count, min players, countdown end
+	"GroupPlaySolo", -- C->S: play as Solo
+	"GroupCreate", -- C->S: (name: string) create a Permanent Team
+	"GroupJoin", -- C->S: (groupId: string)
+	"GroupLeave", -- C->S: leave current group
+	"GroupKick", -- C->S: (userId: number) leader only
+	"GroupSetLock", -- C->S: (locked: boolean) leader only
+	"GroupListUpdated", -- S->C: GroupListPayload
+	"GroupResult", -- S->C: GroupResultPayload
 }
 
 local FOLDER_NAME = "Remotes"

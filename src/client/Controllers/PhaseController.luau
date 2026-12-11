@@ -27,6 +27,8 @@ local PhaseController = {}
 -- Fires (phase: PhaseState?) when the phase changes or the session stops running.
 -- HUD code (M17) connects here.
 PhaseController.Changed = Signal.new()
+-- Fires (payload: SessionStatePayload) whenever the server session state changes.
+PhaseController.SessionChanged = Signal.new()
 
 local function clockTimeFor(phase: Types.PhaseState): number
 	local range = CLOCK_TIME[phase.name]
@@ -59,6 +61,7 @@ function PhaseController.Start()
 			currentPhase = nil
 			PhaseController.Changed:Fire(nil)
 		end
+		PhaseController.SessionChanged:Fire(payload)
 	end)
 
 	phaseRemote.OnClientEvent:Connect(function(phase: Types.PhaseState)

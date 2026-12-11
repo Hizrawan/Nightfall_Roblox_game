@@ -27,6 +27,14 @@ but leave room now: `GroupService.GetRelation`, `VictoryService`, `RecruitmentSe
 
 Current milestone: M0 done; M2 first pass written (`SessionService`, `PhaseService`, `Remotes`, `Signal`,
 `RateLimiter`, client `PhaseController`) but NOT yet run in Studio or checked with stylua/selene/luau types.
-Next: verify M2 in Studio, then M1 world graybox, M3 player formation (GroupService).
+M1 graybox written: zone data in `src/shared/WorldConfig.luau`, Studio-only generator
+`src/tools/WorldBuilder.luau` (ServerStorage.Tools; see README), also unverified in Studio.
+M3 written (unverified in Studio): `GroupService`, `SpawnService`, lobby countdown + late join in
+`SessionService`, client `GroupController` + `LobbyUI`, `Locale` (id/en strings; add keys to BOTH tables).
+Group actions are lobby-only (formation gate opened by SessionService); reasons are stable codes
+(`err.<Code>` keys in Locale). Studio testing uses `GameConfig.Dev` (MinPlayers 1, 15 s countdown).
+Next: verify M1-M3 in Studio, then M4 resource gathering.
+Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
+an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.
 New remotes: add the name to `Remotes.luau` (typed `RemoteName`), never create them ad hoc.

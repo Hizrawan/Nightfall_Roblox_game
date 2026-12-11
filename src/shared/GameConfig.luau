@@ -27,9 +27,20 @@ local GameConfig = {
 		EndingDuration = 30, -- seconds between Ending and Wipe (placeholder, not in GDD)
 	},
 
+	Lobby = {
+		MinPlayers = 4, -- PROPOSED (GDD Bab 5.2): countdown starts at this many players
+		CountdownDuration = 60, -- placeholder, seconds
+		MaxWait = 5 * MINUTE, -- placeholder: start anyway once anyone has waited this long
+	},
+
+	LateJoin = {
+		LastDay = 1, -- PROPOSED: Solo late join allowed until Night 1 ends (during day 1)
+	},
+
 	-- Studio-only conveniences; the server ignores these outside Studio.
 	Dev = {
-		AutoStartInStudio = true,
+		MinPlayers = 1,
+		LobbyCountdown = 15, -- seconds to pick Solo/Team when testing alone
 		SessionDuration = 30 * MINUTE, -- short session for testing (GDD Bab 23.4)
 	},
 
@@ -58,6 +69,9 @@ local GameConfig = {
 
 	Social = {
 		TeamCapacity = 4,
+		MaxTeams = 12, -- placeholder cap on simultaneous Permanent Teams per server
+		TeamNameMinLength = 3,
+		TeamNameMaxLength = 20,
 		AllianceCapacity = 4,
 		AllianceMinMembers = 2,
 		AllianceInviteExpiry = 30, -- PROPOSED
@@ -75,6 +89,8 @@ local GameConfig = {
 
 	Spawn = {
 		RespawnTimer = { Min = 5, Max = 15 }, -- grows gradually
+		MinGroupDistance = 150, -- PROPOSED (GDD Bab 5.3), best-effort on the beach arc
+		MemberSpawnRadius = 10, -- team members spawn within this radius of their zone centre
 	},
 
 	Extraction = {

@@ -26,6 +26,49 @@ export type SessionStatePayload = {
 	startedAt: number?,
 }
 
+-- Payload of the LobbyStatusChanged remote.
+export type LobbyStatusPayload = {
+	playerCount: number,
+	minPlayers: number,
+	countdownEndsAt: number?, -- workspace:GetServerTimeNow() timestamp
+}
+
+-- Group / lobby payloads (GDD Bab 5.1). The roster is only sent for the player's own group.
+export type GroupMemberInfo = { userId: number, name: string }
+
+export type GroupSummary = {
+	id: string,
+	name: string,
+	leaderName: string,
+	memberCount: number,
+	capacity: number,
+	locked: boolean,
+}
+
+export type MyGroupInfo = {
+	id: string,
+	name: string,
+	kind: "Solo" | "Team",
+	leaderId: number,
+	locked: boolean,
+	members: { GroupMemberInfo },
+}
+
+export type GroupListPayload = {
+	teams: { GroupSummary }, -- Team groups only; Solo groups are not listed
+	mine: MyGroupInfo?,
+	formationOpen: boolean,
+}
+
+-- Reply to a group action. `reason` is a stable code the client maps to text, e.g.
+-- FormationClosed, AlreadyInGroup, NoGroup, InvalidName, TooManyTeams, GroupNotFound,
+-- GroupLocked, GroupFull, NotLeader, TargetNotMember, CannotKickSelf, Kicked.
+export type GroupResultPayload = {
+	action: string,
+	ok: boolean,
+	reason: string?,
+}
+
 export type ItemStack = { id: string, qty: number, durability: number? }
 
 export type InventoryData = {
