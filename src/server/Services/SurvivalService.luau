@@ -192,6 +192,11 @@ function SurvivalService.Enroll(player: Player)
 	publish(player, entry)
 end
 
+-- Stops hunger/thirst for a player who left the island.
+function SurvivalService.Unenroll(player: Player)
+	stats[player.UserId] = nil
+end
+
 function SurvivalService.SetOpen(isOpen: boolean)
 	open = isOpen
 end

@@ -200,9 +200,16 @@ local function grantDevKit(player: Player)
 	end
 end
 
+-- UserIds that escaped this session; they stay out until the wipe, also after rejoining.
+local fled: { [number]: boolean } = {}
+
 -- Late join (GDD Bab 5.4, PROPOSED): Solo until Night 1 ends, otherwise wait as a spectator.
 local function handleLatePlayer(player: Player)
 	if state ~= "InSession" then
+		return
+	end
+	if fled[player.UserId] then
+		spectators[player.UserId] = true
 		return
 	end
 	local phase = PhaseService.GetPhase()
@@ -226,6 +233,19 @@ function SessionService.Init()
 end
 
 function SessionService.Start()
+	VictoryService.Recorded:Connect(function(victory: VictoryService.Victory)
+		if victory.type ~= "Flee" then
+			return
+		end
+		for _, userId in victory.playerIds do
+			fled[userId] = true
+			spectators[userId] = true
+			local player = Players:GetPlayerByUserId(userId)
+			if player then
+				SurvivalService.Unenroll(player)
+			end
+		end
+	end)
 	requestRemote.OnServerEvent:Connect(function(player: Player)
 		-- Takes no arguments, so only rate limiting is needed.
 		if not snapshotLimiter:check(player) then
@@ -442,6 +462,7 @@ function SessionService.Wipe()
 	MonsterService.Reset()
 	AllianceService.Reset()
 	ExtractionService.Reset()
+	table.clear(fled)
 	VictoryService.Reset()
 	LootService.Reset()
 	InventoryService.Reset()

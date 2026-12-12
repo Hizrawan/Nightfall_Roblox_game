@@ -73,6 +73,14 @@ local RECIPES: { [string]: Recipe } = {
 		Station = "Workbench",
 		Time = 12,
 	},
+	Machete = {
+		Id = "Machete",
+		ResultItem = "Machete",
+		ResultQty = 1,
+		Ingredients = { Wood = 3, Scrap = 10, Fiber = 4 },
+		Station = "Workbench",
+		Time = 8,
+	},
 	ClaimFlag = {
 		Id = "ClaimFlag",
 		ResultItem = "ClaimFlag",
@@ -88,6 +96,7 @@ local ORDER: { string } = {
 	"StoneAxe",
 	"StonePickaxe",
 	"WoodenSpear",
+	"Machete",
 	"Campfire",
 	"Workbench",
 	"ClaimFlag",

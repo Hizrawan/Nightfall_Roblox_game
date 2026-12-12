@@ -49,6 +49,13 @@ local ITEMS: { [string]: ItemDef } = {
 		MaxDurability = 100,
 	},
 	-- M5 crafting results. Stack sizes and durability are PROPOSED (GDD does not list them).
+	Machete = {
+		Id = "Machete",
+		Kind = "Weapon",
+		StackSize = 1,
+		Rarity = "Uncommon",
+		MaxDurability = 120,
+	},
 	WoodenSpear = {
 		Id = "WoodenSpear",
 		Kind = "Weapon",

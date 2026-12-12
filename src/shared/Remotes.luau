@@ -42,6 +42,7 @@ export type RemoteName =
 	| "AttackRequest"
 	| "CombatFeedback"
 	| "LootFeedback"
+	| "SwingAnimation"
 	| "ExtractionUpdate"
 	| "AllianceInvite"
 	| "AllianceRespond"
@@ -51,6 +52,7 @@ export type RemoteName =
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
+	"SwingAnimation", -- S->C: (attacker: Player, weaponId: string?)
 	"ExtractionUpdate",
 	"AllianceInvite",
 	"AllianceRespond",

@@ -200,6 +200,8 @@ local function attack(player: Player)
 	end
 	local spec, slot = weaponOf(player)
 	state.nextSwing = now + spec.Cooldown
+	Remotes.get("SwingAnimation")
+		:FireAllClients(player, if slot then InventoryService.GetHotbarIds(player)[slot] else nil)
 
 	-- Attacking gives up respawn protection (GDD 12.2).
 	if state.protectedUntil > now then

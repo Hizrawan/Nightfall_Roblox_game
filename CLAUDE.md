@@ -137,8 +137,9 @@ grace, values in `GameConfig.Alliance`, registers `GroupService.SetAllianceResol
 Members are UserIds (GDD PROPOSED). Friendly fire follows `GameConfig.Social.FriendlyFire`. Extraction manifest comes with M13.
 M13 first pass (NOT run in Studio, not type-checked): `ExtractionService` (terminal at the ExtractionPoint zone, Group/Solo,
 `GameConfig.Extraction`), `VictoryService` (Flee records, `Recorded` signal for M16), client `ExtractionUI`, 5 new items, 2 recipes,
-3 resource nodes (Shipwreck, Ruins). Fled players go back to the lobby with an empty bag; open: stop their survival drain and block
-re-entry until the next session.
+3 resource nodes (Shipwreck, Ruins). Fled players go back to the lobby with an empty bag; they stop draining and stay
+spectators until the wipe.
+Added after M13 (not run in Studio): Machete weapon (Workbench recipe) and procedural swing animation (`CombatAnim`, `SwingAnimation`).
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

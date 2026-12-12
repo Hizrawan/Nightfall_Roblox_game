@@ -11,6 +11,7 @@ export type WeaponSpec = {
 local FISTS: WeaponSpec = table.freeze({ Damage = 5, Range = 6, Cooldown = 0.8, Wear = 0 })
 
 local WEAPONS: { [string]: WeaponSpec } = table.freeze({
+	Machete = table.freeze({ Damage = 28, Range = 7, Cooldown = 0.7, Wear = 1 }),
 	WoodenSpear = table.freeze({ Damage = 20, Range = 9, Cooldown = 1, Wear = 1 }),
 	StoneAxe = table.freeze({ Damage = 12, Range = 6.5, Cooldown = 1, Wear = 1 }),
 	StonePickaxe = table.freeze({ Damage = 10, Range = 6.5, Cooldown = 1, Wear = 1 }),
