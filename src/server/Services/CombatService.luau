@@ -1,7 +1,7 @@
 --!strict
 -- CombatService (GDD Bab 12, 19.3.11): server-side melee hit detection, damage, combat tag, kill
 -- credit, death -> full loot, respawn protection and respawn spot. The client only says "swing".
--- `PlayerKilled` (victim, killer?) fires on every death; killer is set only for a valid PvP
+-- `PlayerKilled` (victim, killer?, cause) fires on every death; killer is set only for a valid PvP
 -- defeat (GDD 8.4), which RecruitmentService (M15) will use.
 
 local Players = game:GetService("Players")
@@ -20,10 +20,12 @@ local BuildingService = require(ServerScriptService.Services.BuildingService)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 local LootService = require(ServerScriptService.Services.LootService)
+local MonsterService = require(ServerScriptService.Services.MonsterService)
 local SpawnService = require(ServerScriptService.Services.SpawnService)
 local SurvivalService = require(ServerScriptService.Services.SurvivalService)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+local Sight = require(ServerScriptService.Systems.Sight)
 
 local CONFIG = GameConfig.Combat
 
@@ -33,6 +35,7 @@ type State = {
 	taggedUntil: number,
 	lastDamager: number?, -- UserId of the last player who damaged this one
 	lastDamageAt: number,
+	lastMonsterHitAt: number, -- os.clock of the last monster hit (death cause for M16 stats)
 	died: boolean, -- dead, or waiting for the respawn placement
 	killerId: number?,
 }
@@ -58,6 +61,7 @@ local function stateOf(player: Player): State
 		protectedUntil = 0,
 		taggedUntil = 0,
 		lastDamageAt = 0,
+		lastMonsterHitAt = 0,
 		died = false,
 	}
 	states[player.UserId] = created
@@ -84,24 +88,7 @@ local function inSafeZone(position: Vector3): boolean
 end
 
 -- True if nothing solid (terrain, map or a placed structure) is between the two points.
-local function clearPath(from: Vector3, to: Vector3): boolean
-	local include: { Instance } = { workspace.Terrain }
-	for _, path in { "World", "Runtime" } do
-		local folder = workspace:FindFirstChild(path)
-		if folder and path == "World" then
-			table.insert(include, folder)
-		elseif folder then
-			local structures = folder:FindFirstChild("Structures")
-			if structures then
-				table.insert(include, structures)
-			end
-		end
-	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = include
-	return workspace:Raycast(from, to - from, params) == nil
-end
+local clearPath = Sight.Clear
 
 -- Best weapon in the hotbar (the hotbar stands in for "in hand" until equipping exists).
 local function weaponOf(player: Player): (CombatConfig.WeaponSpec, number?)
@@ -170,6 +157,34 @@ local function hitStructure(player: Player, root: BasePart, spec: CombatConfig.W
 	return ok
 end
 
+-- A swing that lands on a monster. Safe zones block it like PvP (no sniping from the safe zone).
+local function hitMonster(
+	player: Player,
+	spec: CombatConfig.WeaponSpec,
+	slot: number?,
+	hit: MonsterService.Hit
+)
+	local _, root = living(player)
+	if not root then
+		return
+	end
+	if inSafeZone(root.Position) then
+		send(player, { kind = "Blocked", reason = "SafeZone" })
+		return
+	end
+	local applied, killed = MonsterService.Damage(hit.id, spec.Damage, player)
+	if not applied then
+		return
+	end
+	if slot then
+		InventoryService.WearHotbar(player, slot, spec.Wear)
+	end
+	send(player, { kind = "Hit", amount = spec.Damage, monster = hit.defId })
+	if killed then
+		send(player, { kind = "Kill", monster = hit.defId })
+	end
+end
+
 local function attack(player: Player)
 	if not open then
 		return
@@ -196,6 +211,24 @@ local function attack(player: Player)
 	end
 
 	local target, targetRoot = findTarget(player, root, spec.Range)
+
+	-- Monsters and wildlife: the nearer of the closest monster and the closest player is hit.
+	local monsterHit = MonsterService.FindHit(
+		root.Position,
+		root.CFrame.LookVector,
+		spec.Range,
+		CONFIG.AttackArcDegrees
+	)
+	if monsterHit then
+		local playerDistance = if targetRoot
+			then (targetRoot.Position - root.Position).Magnitude
+			else math.huge
+		if monsterHit.distance <= playerDistance then
+			hitMonster(player, spec, slot, monsterHit)
+			return
+		end
+	end
+
 	if not target or not targetRoot then
 		if hitStructure(player, root, spec) and slot then
 			InventoryService.WearHotbar(player, slot, spec.Wear)
@@ -287,7 +320,15 @@ local function onDied(player: Player)
 	if killer then
 		send(killer, { kind = "Kill", name = player.DisplayName })
 	end
-	CombatService.PlayerKilled:Fire(player, killer)
+	-- cause: "Player" (valid PvP defeat), "Monster" (a monster hit within the last few seconds, GDD
+	-- 8.1: no recruitment) or "Environment". M16 splits the death counters with it.
+	local cause = "Environment"
+	if killer then
+		cause = "Player"
+	elseif os.clock() - state.lastMonsterHitAt <= CONFIG.MonsterDeathWindow then
+		cause = "Monster"
+	end
+	CombatService.PlayerKilled:Fire(player, killer, cause)
 end
 
 -- Distance from `point` to the closest player who is hostile to `player` (or was the killer).
@@ -377,6 +418,40 @@ local function watch(player: Player)
 	end
 end
 
+-- True if monsters may target this player right now.
+function CombatService.IsTargetable(player: Player): boolean
+	if not open then
+		return false
+	end
+	local _, root = living(player)
+	if not root or GroupService.GetGroupOf(player) == nil then
+		return false
+	end
+	local state = stateOf(player)
+	return not state.died and state.protectedUntil <= os.clock() and not inSafeZone(root.Position)
+end
+
+-- Non-player damage source (monsters). One rule set for every source: respawn protection and safe
+-- zones apply. A monster landing the killing blow clears PvP kill credit (GDD 8.1: no recruitment).
+-- Returns false if the player cannot be hurt right now.
+function CombatService.DamagePlayer(player: Player, amount: number, source: string): boolean
+	if not CombatService.IsTargetable(player) then
+		return false
+	end
+	local humanoid = living(player)
+	if not humanoid then
+		return false
+	end
+	local state = stateOf(player)
+	state.lastMonsterHitAt = os.clock()
+	if humanoid.Health - amount <= 0 then
+		state.lastDamager = nil
+	end
+	humanoid.Health -= amount
+	send(player, { kind = "Hurt", amount = amount, monster = source })
+	return true
+end
+
 function CombatService.Init()
 	attackRemote = Remotes.get("AttackRequest")
 	feedbackRemote = Remotes.get("CombatFeedback")
@@ -390,6 +465,10 @@ function CombatService.Start()
 		end
 	end)
 	SpawnService.SetRespawnResolver(respawnSpot)
+	MonsterService.SetBridge({
+		DamagePlayer = CombatService.DamagePlayer,
+		IsTargetable = CombatService.IsTargetable,
+	})
 	-- Starving after a fight is an environment death, not a PvP kill (GDD 8.4).
 	SurvivalService.Damaged:Connect(function(player: Player)
 		local state = states[player.UserId]

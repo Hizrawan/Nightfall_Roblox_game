@@ -100,6 +100,7 @@ export type CombatFeedbackPayload = {
 	kind: "Hit" | "Hurt" | "Kill" | "Blocked",
 	amount: number?,
 	name: string?,
+	monster: string?, -- MonsterConfig id when the other side is a monster (client looks up the name)
 	reason: string?,
 }
 

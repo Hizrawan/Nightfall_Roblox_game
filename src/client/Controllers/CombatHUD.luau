@@ -37,6 +37,13 @@ local function show(text: string, isBad: boolean)
 	end)
 end
 
+local function nameOf(payload: Types.CombatFeedbackPayload): string
+	if payload.monster then
+		return Locale.get("monster." .. payload.monster)
+	end
+	return payload.name or ""
+end
+
 local function attack()
 	if PhaseController.GetSessionState() == "InSession" then
 		attackRemote:FireServer()
@@ -92,9 +99,9 @@ function CombatHUD.Start()
 		if payload.kind == "Blocked" then
 			show(Locale.get("combat.blocked." .. (payload.reason or "SafeZone")), true)
 		elseif payload.kind == "Kill" then
-			show(Locale.format("combat.kill", payload.name or ""), false)
+			show(Locale.format("combat.kill", nameOf(payload)), false)
 		elseif payload.kind == "Hurt" then
-			show(Locale.format("combat.hurt", payload.amount or 0, payload.name or ""), true)
+			show(Locale.format("combat.hurt", payload.amount or 0, nameOf(payload)), true)
 		else
 			show(Locale.format("combat.hit", payload.amount or 0), false)
 		end

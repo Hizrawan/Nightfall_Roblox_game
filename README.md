@@ -80,6 +80,18 @@ anyone). To test structure damage before combat exists, run in the server comman
 `require(game.ServerScriptService.Services.BuildingService).DamagePiece("P1", 100, nil)`.
 Costs, HP and every limit are in `src/shared/BuildingConfig.luau` and `GameConfig.Building`.
 
+## Testing monsters (M10)
+
+Start a session (graybox built first). Studio defaults: 1 player, so ~6 Wild Boars wander the Forest during Day and 2 Night
+Stalkers appear from Night Preparation (they ramp up, full at Raid Active, walk away and vanish at Night Ending). To skip the wait,
+shorten `GameConfig.Phases` or spawn one by hand in the server command bar:
+`require(game.ServerScriptService.Services.MonsterService).DebugSpawn("NightStalker")` (25 studs in front of you; "WildBoar" works too).
+Things to check: a stalker detects you (70 studs, line of sight), chases around trees/walls, swings with a short windup (step back to
+dodge), gives up after losing sight and walks home; standing within 14 studs of a Campfire makes stalkers ignore you; boars ignore you
+until you come within 10 studs or hit them; killing a boar drops a Food bag; dying to a monster drops your loot and gives no recruitment
+choice; nothing walks into the Gathering Point. `GameConfig.Dev.MonsterScale` multiplies the population. Watch the Output for
+"AI error" warnings (a faulty monster is removed, the loop keeps running).
+
 ## Testing resource gathering (M4)
 
 Build the graybox first, then Play (Studio grants a stone axe and pickaxe, `GameConfig.Dev`). When the

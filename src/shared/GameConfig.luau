@@ -49,6 +49,7 @@ local GameConfig = {
 		GrantSurvivalSupplies = true, -- some Food and Water on spawn so eating can be tested
 		GrantBuildingMaterials = true, -- extra raw materials so a small house can be built right away (M7)
 		BuildingMaterials = { Wood = 120, Stone = 40, Fiber = 30 },
+		MonsterScale = 1, -- multiplies the wanted monster/wildlife population (budget still caps it)
 	},
 
 	Phases = {
@@ -177,12 +178,71 @@ local GameConfig = {
 
 	Combat = {
 		KillCreditWindow = 15,
+		MonsterDeathWindow = 5, -- a monster hit this recently counts as the cause of death
 		CombatTagDuration = 30, -- logging out while tagged still drops loot (GDD 12.2)
 		RespawnProtection = 10, -- ends early when the player attacks
 		AttackArcDegrees = 100,
 		RespawnMinEnemyDistance = 80, -- from the killer and every hostile player (GDD 12.2)
 		RespawnCandidates = 16, -- random points tried when picking a respawn spot
 		RateLimit = { Max = 6, Window = 2 }, -- attack requests per player per window
+	},
+
+	-- Monsters and wildlife (GDD Bab 11). Per-archetype stats live in MonsterConfig. All PROPOSED
+	-- except the GDD 11.4 values (budget 30, max 4 per player in 120 studs, 10 Hz AI, spawn >= 60 studs
+	-- out of sight, despawn beyond 300 studs).
+	Monsters = {
+		TickRate = 10, -- Hz of the single central AI loop
+		Batches = 2, -- each monster is updated every Batches ticks
+		Budget = {
+			Hostile = 30, -- active night monsters
+			Animals = 12, -- active wildlife
+			PerPlayerNearby = 4, -- night monsters allowed within NearbyRadius of one player
+			NearbyRadius = 120,
+		},
+		Population = {
+			StalkersPerPlayer = 2,
+			NightGrowth = 0.25, -- +25% per night after the first
+			PrepFraction = 0.5, -- share of the full population reached by the end of Night Preparation
+			BoarsBase = 4,
+			BoarsPerPlayer = 2,
+		},
+		Spawn = {
+			HostileInterval = 1.5, -- seconds between night spawns while below the target
+			AnimalInterval = 4,
+			MinPlayerDistance = 60,
+			MaxPlayerDistance = 140, -- night monsters appear in a ring around a random player
+			SightCheckDistance = 200, -- players farther than this are not checked for line of sight
+			Attempts = 8, -- candidate points tried per spawn
+			NoSpawnMargin = 40, -- studs kept free around safe zones and claimed bases
+			MinGroundHeight = 1, -- studs above sea level (keeps spawns out of the water)
+		},
+		Despawn = {
+			FarDistance = 300, -- removed early when this far from every player
+			WalkSeconds = 6, -- time spent walking away before removal
+			WalkDistance = 50,
+			UnseenDistance = 80, -- removed at once when no player is closer than this
+			PerSecond = 2, -- gradual despawn rate when above the target
+			KillY = -50, -- fell off the world
+		},
+		Pathfinding = {
+			RepathInterval = 0.75, -- GDD 11.3: 0.5-1 s while chasing
+			RepathMoveDistance = 6, -- target must move this far before a new path is worth computing
+			MaxConcurrent = 4, -- ComputeAsync calls in flight at once
+			DirectDistance = 8, -- closer than this the monster walks straight at the goal
+			WaypointReach = 3.5,
+			StuckSeconds = 2, -- moved less than StuckDistance in this time counts as stuck
+			StuckDistance = 1.5,
+			MaxStuck = 3, -- stuck this many times in a row: give up the target
+		},
+		Light = {
+			Enabled = true, -- GDD 11 [PROPOSED]: monsters that avoid light skip players near a campfire
+			Radius = 14,
+			CacheSeconds = 2,
+		},
+		ThreatWeight = 0.5, -- studs of target score per point of damage a player dealt to the monster
+		ReturnIgnoreSeconds = 8, -- Return ignores new targets this long (or until close to home)
+		ReturnResumeRadius = 15,
+		PoolMax = 8, -- idle models kept per archetype for reuse
 	},
 
 	Loot = {

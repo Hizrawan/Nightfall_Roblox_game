@@ -107,7 +107,27 @@ respawn in own base or Gathering Point away from enemies with 10 s protection), 
 instead of a LootPickup remote, merge, cap 60, 5 min despawn), client `CombatHUD` (R / Attack button).
 Not in M9: recruitment choice (M15), ranged, swing animation, per-death growing respawn timer (Roblox default used), offline raid
 protection (M11), Night Record / stats hooks (M16). Known gap: GDD 8.2 spawn-kill stat penalty waits for M16.
-Next: verify M1-M9 in Studio, then M10 (monster AI).
+M10 written (syntax-checked + stylua-formatted + `MonsterMath` unit-tested outside Studio; NOT type-checked with luau-lsp, NOT run
+in Studio): `MonsterConfig` (shared, GDD 11.1 stats for WildBoar + NightStalker, rest PROPOSED), `MonsterMath` (pure: population per phase,
+target score, weighted pick), `GameConfig.Monsters` (tick 10 Hz, 2 batches, budget 30 hostile / 12 animals / 4 per player in 120 studs,
+spawn + despawn + pathfinding + light rules), `MonsterService` (ONE engine for night monsters and wildlife: the GDD's AnimalService is
+folded in; state machine Idle/Patrol/Detect/Chase/Attack/Search/Return + Despawn; PathfindingService with direct-MoveTo fallback, stuck
+detection, SetNetworkOwner(nil), HP kept in the service not Humanoid.Health, model pool, graybox rig unless ServerStorage.MonsterModels has a
+model named like the archetype Id with Humanoid + HumanoidRootPart), `Systems/Sight` (shared line-of-sight raycast, CombatService now uses it).
+Population follows `PhaseService`: Day = boars; Night Preparation ramps stalkers 0 -> `PrepFraction`; Raid Active full; Night Ending walks
+them away and removes them. Night spawns appear 60-140 studs from a random player, out of sight, outside safe zones and base margins.
+Neutral boars only fight when provoked or approached within `ProvokeRadius`. Stalkers skip players inside campfire light
+(`GameConfig.Monsters.Light`, PROPOSED; set Enabled=false to drop it). Boars drop Food through `LootService`.
+Combat wiring: MonsterService never requires CombatService; CombatService registers `SetBridge{DamagePlayer, IsTargetable}` so respawn
+protection and safe zones apply to monster damage, and calls `MonsterService.FindHit/Damage` when a swing lands (nearest of monster vs
+player wins; swinging from a safe zone is blocked). A monster killing blow clears PvP kill credit (GDD 8.1). `PlayerKilled` now carries a
+third arg `cause` ("Player" | "Monster" | "Environment") for M16. `CombatFeedback` has `monster` (archetype id; client resolves the name).
+`MonsterService.MonsterKilled(defId, killer?, position)` signal is for M16 `monsterKills`. SessionService: SetOpen(true) at start,
+SetOpen(false) (removes all monsters) at End, Reset at Wipe. Studio helpers: `GameConfig.Dev.MonsterScale`, and
+`require(game.ServerScriptService.Services.MonsterService).DebugSpawn("NightStalker")` during a running session.
+Not in M10: structure damage / Base Brute (raid, M11: until then a closed door fully stops stalkers), animations, sounds, HP bars, MonsterAlert
+remote, boar fleeing at low HP, per-night stat scaling beyond head-count.
+Next: verify M1-M10 in Studio (esp. M10: Humanoid rig with only a root part, ground/water spawn checks, pathing around structures), then M11.
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.
