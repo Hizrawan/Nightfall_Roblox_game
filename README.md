@@ -69,6 +69,17 @@ Workbench, place it, craft the flag next to it). Walk to flat ground outside the
 a second player's base (needs 120 studs of distance), on the beach water, or in the Gathering Point. The owner
 can cycle teammates between Builder / Access / No access in the same panel.
 
+## Testing building (M7)
+
+Claim a base first (see M6), then press **V** (or the Build button) and pick Foundation, Wall, Door or Roof. A green ghost
+snaps to the 8x8 grid under the cursor; click to place. Walls and doors snap to the nearest cell edge and need a foundation on
+one side, a roof needs a foundation plus a wall or door around it. Press Demolish and click a piece to remove it (half the
+materials come back); removing a foundation collapses the walls and roof on it. Studio grants extra building materials
+(`GameConfig.Dev.GrantBuildingMaterials`). Doors have an E prompt (Access level or higher; a Released base's doors open for
+anyone). To test structure damage before combat exists, run in the server command bar during RaidActive:
+`require(game.ServerScriptService.Services.BuildingService).DamagePiece("P1", 100, nil)`.
+Costs, HP and every limit are in `src/shared/BuildingConfig.luau` and `GameConfig.Building`.
+
 ## Testing resource gathering (M4)
 
 Build the graybox first, then Play (Studio grants a stone axe and pickaxe, `GameConfig.Dev`). When the

@@ -45,6 +45,8 @@ local GameConfig = {
 		GrantClaimFlag = true, -- one Claim Flag on spawn so M6 can be tested without crafting first
 		GrantStarterMaterials = true, -- test materials so the whole recipe list can be crafted
 		StarterMaterials = { Wood = 60, Stone = 30, Fiber = 20, Scrap = 6 },
+		GrantBuildingMaterials = true, -- extra raw materials so a small house can be built right away (M7)
+		BuildingMaterials = { Wood = 120, Stone = 40, Fiber = 30 },
 	},
 
 	Phases = {
@@ -113,6 +115,31 @@ local GameConfig = {
 		LeaderOnlyClaim = true, -- teams: only the group leader may spend the Claim Flag (PROPOSED)
 		DefaultMemberLevel = "Builder", -- level teammates get when the base is claimed
 		RateLimit = { Max = 4, Window = 3 },
+	},
+
+	-- Building (GDD Bab 9.2-9.3, 12.3). Piece costs and HP live in BuildingConfig. All PROPOSED.
+	Building = {
+		GridSize = 8, -- studs per cell (GDD 9.3)
+		MaxPiecesPerBase = 400, -- GDD 9.3
+		BuildReach = 40, -- studs from the character to the piece centre, server-checked
+		DoorReach = 14, -- studs from the character to a door when toggling it
+		FoundationThickness = 3, -- slab depth: hides ground that dips below the top surface
+		FoundationRise = 0.2, -- studs the slab top sits above the highest ground sample
+		MaxFoundationSpread = 2.5, -- tallest minus lowest ground sample under one foundation
+		MaxStepHeight = 2, -- height difference allowed between neighbouring foundations
+		ObstacleClearance = 2, -- studs kept free between a foundation cell and resource nodes / stations
+		WallHeight = 8,
+		WallThickness = 0.8,
+		RoofThickness = 0.8,
+		DoorWidth = 4,
+		DoorHeight = 7,
+		RefundFraction = 0.5, -- share of the cost returned when a Builder demolishes a piece
+		ReleaseDecayFraction = 0.25, -- GDD 8.5: HP lost (of max HP) when a base is Released
+		MeleeStructureMultiplier = 0.3, -- GDD 12.3: melee damage against structures (used by combat, M9/M11)
+		DamageNoticeInterval = 4, -- seconds between "your base is under attack" notices per base
+		PlaceRateLimit = { Max = 8, Window = 2 },
+		DemolishRateLimit = { Max = 6, Window = 3 },
+		DoorRateLimit = { Max = 6, Window = 3 },
 	},
 
 	Social = {

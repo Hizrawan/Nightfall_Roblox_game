@@ -201,13 +201,20 @@ function StationService.Place(player: Player, itemId: string): (boolean, string?
 	if zone and (zone.Safe or zone.NoBuild) then
 		return false, "NoBuildZone"
 	end
-	local hit = GroundProbe.Cast(target.X, target.Z)
+	-- Start the ray at head height so a station goes on a foundation floor, not on its roof.
+	local hit = GroundProbe.CastOnStructures(target.X, target.Z, root.Position.Y + 4)
 	if
 		not hit
 		or hit.Material == Enum.Material.Water
 		or hit.Position.Y <= WorldConfig.SeaLevel + 1
 	then
 		return false, "NoGround"
+	end
+	-- Foundations are floor; any other piece (a wall or door under the ray) is in the way.
+	local pieceModel = hit.Instance:FindFirstAncestorOfClass("Model")
+	local pieceType = if pieceModel then pieceModel:GetAttribute("PieceType") else nil
+	if pieceType ~= nil and pieceType ~= "Foundation" then
+		return false, "TooClose"
 	end
 	-- Stops placing onto a cliff top or roof the player is standing under.
 	if math.abs(hit.Position.Y - root.Position.Y) > config.MaxPlaceHeightDelta then

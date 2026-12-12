@@ -75,7 +75,27 @@ M6 notes for M7: the claim only checks the flag spot against Safe/NoBuild zones,
 piece; `Released` fires synchronously (no yielding listeners) and not on `Reset`, so clear M7 state on `SessionService.Wiped`.
 Claiming is leader-only for teams (`GameConfig.Bases.LeaderOnlyClaim`, PROPOSED). Ground must be Terrain-or-World geometry hit by
 `GroundProbe`; real map props under Workspace/World need CanQuery=false or a ground tag.
-Next: verify M1-M6 in Studio, then M7 (building system).
+M7 written (type-checked with luau-lsp, grid math unit-tested outside Studio, NOT run in Studio): `BuildingConfig` (shared: piece
+data + pure grid math, `Snap`/`Key`/`CenterXZ`, used by both server and the client ghost), `BuildingService` (Foundation, Wall, Door,
+Roof; 8x8 grid; one remote per action `PlacePieceRequest(pieceType, position)` / `DemolishPiece(pieceId)`, answers on `BuildResult`,
+`PieceStateChanged` to the owning group), client `BuildController` + `BuildUI` (V key / Build button; ghost green/red is only a hint).
+Rules: Builder+ on the group's Active base, piece centre inside the claim radius and outside Safe/NoBuild zones, free slot, cost in the
+bag (`BuildingConfig.Pieces`, PROPOSED), `MaxPiecesPerBase` 400; Foundation needs dry flat ground (spread <= `MaxFoundationSpread`), no
+resource node/station on the cell and a step <= `MaxStepHeight` to neighbouring foundations; Wall/Door need a foundation beside the
+edge; Roof needs a foundation plus a wall/door on its edges. Destroying a piece collapses dependents (no refund); demolish refunds
+`RefundFraction`. `DamagePiece` only works during RaidActive (GDD 12.3) and is for CombatService (M9) / raid (M11) to call.
+`BaseService.Released` decays every piece 25% of max HP (GDD 8.5); the next `BaseService.Claimed` adopts standing pieces inside its radius.
+Pieces: Model under `Workspace/Runtime/Structures`, tag `BuildingPiece`, attributes PieceId, PieceType, BaseId, OwnerGroupId, IslandId,
+GridKey, SurfaceY, Health, MaxHealth (+ Open on doors). Doors toggle through a server ProximityPrompt (Access+; a Released base's doors
+open for anyone). `SessionService` calls `BuildingService.SetOpen/Reset`. `StationService` now places on foundation floors
+(`GroundProbe.CastOnStructures`) and refuses to place on top of a wall or door.
+Not in M7: Storage piece (needs StorageService), Campfire/Workbench still placed by `StationService` (not limited to the claim radius,
+not counted in `pieceIds`), repair tool (`RepairPiece` exists, no remote or item), Window/Stairs/Fence, door animation, a player standing
+inside a wall that gets placed on them. Verify in Studio: the foundation obstacle check relies on the tags `ResourceNode` and
+`CraftingStation`; foundation ground samples need Terrain or Workspace/World geometry (same as M6).
+Tooling note: `selene` could not fetch the Roblox std (API dump blocked here), so selene has NOT been run on M5-M7 code; stylua and
+luau-lsp are clean.
+Next: verify M1-M7 in Studio, then M8 (survival stats), then M9 (combat and death).
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

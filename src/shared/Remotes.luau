@@ -33,6 +33,10 @@ export type RemoteName =
 	| "SetBasePermission"
 	| "BaseUpdated"
 	| "BaseResult"
+	| "PlacePieceRequest"
+	| "DemolishPiece"
+	| "BuildResult"
+	| "PieceStateChanged"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -62,6 +66,10 @@ local REMOTE_NAMES: { RemoteName } = {
 	"SetBasePermission", -- C->S: (userId: number, level: "Builder" | "Access" | "None") owner only
 	"BaseUpdated", -- S->C: BaseUpdatedPayload to the owning group's members
 	"BaseResult", -- S->C: BaseResultPayload
+	"PlacePieceRequest", -- C->S: (pieceType: string, position: Vector3) build a piece; the server snaps and validates
+	"DemolishPiece", -- C->S: (pieceId: string) Builder+ removes a piece of their base
+	"BuildResult", -- S->C: BuildResultPayload
+	"PieceStateChanged", -- S->C: PieceStatePayload to the owning group (destroyed / decayed / under attack)
 }
 
 local FOLDER_NAME = "Remotes"

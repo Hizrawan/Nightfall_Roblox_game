@@ -22,6 +22,8 @@ local CONTROLLER_ORDER: { string } = {
 	"CraftingUI",
 	"BaseController",
 	"BaseUI",
+	"BuildController",
+	"BuildUI",
 	-- "InputController",
 	-- "UIController",
 }

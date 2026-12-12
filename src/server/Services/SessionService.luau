@@ -23,6 +23,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local LobbyBuilder = require(ServerScriptService.Systems.LobbyBuilder)
 local BaseService = require(ServerScriptService.Services.BaseService)
+local BuildingService = require(ServerScriptService.Services.BuildingService)
 local CraftingService = require(ServerScriptService.Services.CraftingService)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
@@ -176,6 +177,12 @@ local function grantDevKit(player: Player)
 	end
 	if GameConfig.Dev.GrantStarterMaterials then
 		local materials: { [string]: number } = GameConfig.Dev.StarterMaterials
+		for itemId, qty in materials do
+			InventoryService.AddItem(player, itemId, qty)
+		end
+	end
+	if GameConfig.Dev.GrantBuildingMaterials then
+		local materials: { [string]: number } = GameConfig.Dev.BuildingMaterials
 		for itemId, qty in materials do
 			InventoryService.AddItem(player, itemId, qty)
 		end
@@ -353,6 +360,7 @@ function SessionService.BeginSession(): boolean
 	CraftingService.SetOpen(true)
 	StationService.SetOpen(true)
 	BaseService.SetOpen(true)
+	BuildingService.SetOpen(true)
 	for _, player in Players:GetPlayers() do
 		if GroupService.GetGroupOf(player) then
 			grantDevKit(player)
@@ -382,6 +390,7 @@ function SessionService.End(reason: string)
 	CraftingService.SetOpen(false)
 	StationService.SetOpen(false)
 	BaseService.SetOpen(false)
+	BuildingService.SetOpen(false)
 	SessionService.Ended:Fire(reason)
 
 	task.delay(GameConfig.Session.EndingDuration, function()
@@ -404,6 +413,7 @@ function SessionService.Wipe()
 	CraftingService.Reset()
 	StationService.Reset()
 	BaseService.Reset()
+	BuildingService.Reset()
 	InventoryService.Reset()
 	table.clear(spectators)
 	session = nil

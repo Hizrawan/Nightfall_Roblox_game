@@ -30,6 +30,7 @@ local SERVICE_ORDER: { string } = {
 	"CraftingService", -- uses Group and Inventory
 	"StationService", -- uses Group and Inventory; creates the stations CraftingService looks for
 	"BaseService", -- uses Group and Inventory; owns claims and permissions
+	"BuildingService", -- uses Base, Group, Inventory and Phase; owns every placed piece
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 }
 

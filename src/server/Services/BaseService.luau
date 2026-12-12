@@ -202,6 +202,11 @@ function BaseService.GetBaseOf(group: Types.GroupData): Types.BaseData?
 	return if baseId then bases[baseId] else nil
 end
 
+-- Base by id, active or Released (BuildingService keeps the id on every piece).
+function BaseService.GetBaseById(baseId: string): Types.BaseData?
+	return bases[baseId]
+end
+
 -- Active base whose claim radius contains the XZ position (used by BuildingService in M7).
 function BaseService.GetBaseAt(position: Vector3): Types.BaseData?
 	for _, base in bases do

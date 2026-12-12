@@ -148,6 +148,25 @@ export type BaseResultPayload = {
 	reason: string?,
 }
 
+-- Payload of the BuildResult remote. `reason` maps to build.err.<Code>: NotInSession, NoGroup, NoCharacter,
+-- UnknownPiece, InvalidPosition, TooFar, NoBuildZone, NoBase, NoPermission, OutsideBase, LimitReached,
+-- Occupied, NoGround, TooUneven, Blocked, NeedFoundation, NeedWall, MissingMaterials, NotFound.
+export type BuildResultPayload = {
+	action: "Place" | "Demolish" | "Door",
+	ok: boolean,
+	pieceType: string?,
+	reason: string?,
+}
+
+-- Payload of the PieceStateChanged remote (sent to the owning group's online members).
+export type PieceStatePayload = {
+	event: "Destroyed" | "Damaged" | "Demolished",
+	pieceId: string,
+	pieceType: string,
+	health: number?,
+	reason: string?, -- Destroyed: Damage | Collapsed
+}
+
 export type PlayerSession = {
 	userId: number,
 	groupId: string,
