@@ -42,10 +42,18 @@ export type RemoteName =
 	| "AttackRequest"
 	| "CombatFeedback"
 	| "LootFeedback"
+	| "AllianceInvite"
+	| "AllianceRespond"
+	| "AllianceLeave"
+	| "AllianceUpdated"
 	| "RaidAlert"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
+	"AllianceInvite",
+	"AllianceRespond",
+	"AllianceLeave",
+	"AllianceUpdated",
 	"RaidAlert", -- S->C: "Soon" | "Started" | "Ended"
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState

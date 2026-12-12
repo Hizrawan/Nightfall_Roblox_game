@@ -132,6 +132,9 @@ M11 first pass (NOT run in Studio, not type-checked): `RaidService` + client `Ra
 Night Stalkers breach walls/doors in their way during Raid Active (`GameConfig.Raid`, PROPOSED). Already there from M7/M9: raid-only
 structure damage, melee x0.3, attack notice to the owning group. Not done: offline raid protection (blocked: BaseService releases a base
 as soon as no original member is in the server, needs a reconnect grace first), Storage piece/raid loot, repair remote.
+M12 first pass (NOT run in Studio, not type-checked): `AllianceService` (invite/accept/leave, max 4, 30 s invite, 3 min disconnect
+grace, values in `GameConfig.Alliance`, registers `GroupService.SetAllianceResolver`), client `AllianceUI` (H / button, blue ally names).
+Members are UserIds (GDD PROPOSED). Friendly fire follows `GameConfig.Social.FriendlyFire`. Extraction manifest comes with M13.
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

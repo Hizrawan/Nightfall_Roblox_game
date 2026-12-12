@@ -197,6 +197,14 @@ local GameConfig = {
 		BreachCooldown = 1.5,
 	},
 
+	-- M12 Temporary Alliance (GDD Bab 4.2, 4.4). Friendly fire stays in Social.FriendlyFire.
+	Alliance = {
+		MaxMembers = 4,
+		InviteSeconds = 30,
+		InviteCooldown = 30, -- per sender and target
+		DisconnectGrace = 180,
+	},
+
 	Monsters = {
 		TickRate = 10, -- Hz of the single central AI loop
 		Batches = 2, -- each monster is updated every Batches ticks
