@@ -13,6 +13,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local SurvivalMath = require(ReplicatedStorage.Shared.SurvivalMath)
+local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
@@ -34,6 +35,9 @@ local resultRemote: RemoteEvent
 local consumeLimiter = RateLimiter.new(CONFIG.RateLimit.Max, CONFIG.RateLimit.Window)
 
 local SurvivalService = {}
+
+-- Fires (player: Player) when starvation or dehydration damages someone.
+SurvivalService.Damaged = Signal.new()
 
 local function publish(player: Player, entry: Stats)
 	-- Whole numbers only, so attributes replicate when the display actually changes.
@@ -86,6 +90,7 @@ local function step(player: Player, entry: Stats, dt: number)
 
 	if damage > 0 then
 		-- Not TakeDamage: a ForceField must not protect against starving.
+		SurvivalService.Damaged:Fire(player)
 		humanoid.Health -= damage
 	elseif
 		humanoid.Health < humanoid.MaxHealth

@@ -177,10 +177,21 @@ local GameConfig = {
 
 	Combat = {
 		KillCreditWindow = 15,
+		CombatTagDuration = 30, -- logging out while tagged still drops loot (GDD 12.2)
+		RespawnProtection = 10, -- ends early when the player attacks
+		AttackArcDegrees = 100,
+		RespawnMinEnemyDistance = 80, -- from the killer and every hostile player (GDD 12.2)
+		RespawnCandidates = 16, -- random points tried when picking a respawn spot
+		RateLimit = { Max = 6, Window = 2 }, -- attack requests per player per window
 	},
 
 	Loot = {
 		BagDespawn = 5 * MINUTE,
+		MaxBags = 60, -- oldest bag is removed beyond this (GDD 7.1)
+		MergeDistance = 6,
+		PromptDistance = 8,
+		MaxPickupDistance = 11, -- server check
+		PickupCooldown = 0.2,
 	},
 
 	Spawn = {

@@ -1,0 +1,425 @@
+--!strict
+-- CombatService (GDD Bab 12, 19.3.11): server-side melee hit detection, damage, combat tag, kill
+-- credit, death -> full loot, respawn protection and respawn spot. The client only says "swing".
+-- `PlayerKilled` (victim, killer?) fires on every death; killer is set only for a valid PvP
+-- defeat (GDD 8.4), which RecruitmentService (M15) will use.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local CombatMath = require(ReplicatedStorage.Shared.CombatMath)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Signal = require(ReplicatedStorage.Shared.Util.Signal)
+local Types = require(ReplicatedStorage.Shared.Types)
+local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
+local BaseService = require(ServerScriptService.Services.BaseService)
+local BuildingService = require(ServerScriptService.Services.BuildingService)
+local GroupService = require(ServerScriptService.Services.GroupService)
+local InventoryService = require(ServerScriptService.Services.InventoryService)
+local LootService = require(ServerScriptService.Services.LootService)
+local SpawnService = require(ServerScriptService.Services.SpawnService)
+local SurvivalService = require(ServerScriptService.Services.SurvivalService)
+local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
+local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+
+local CONFIG = GameConfig.Combat
+
+type State = {
+	nextSwing: number,
+	protectedUntil: number,
+	taggedUntil: number,
+	lastDamager: number?, -- UserId of the last player who damaged this one
+	lastDamageAt: number,
+	died: boolean, -- dead, or waiting for the respawn placement
+	killerId: number?,
+}
+
+local states: { [number]: State } = {}
+local open = false
+local rng = Random.new()
+local limiter = RateLimiter.new(CONFIG.RateLimit.Max, CONFIG.RateLimit.Window)
+local attackRemote: RemoteEvent
+local feedbackRemote: RemoteEvent
+
+local CombatService = {}
+
+CombatService.PlayerKilled = Signal.new()
+
+local function stateOf(player: Player): State
+	local existing = states[player.UserId]
+	if existing then
+		return existing
+	end
+	local created: State = {
+		nextSwing = 0,
+		protectedUntil = 0,
+		taggedUntil = 0,
+		lastDamageAt = 0,
+		died = false,
+	}
+	states[player.UserId] = created
+	return created
+end
+
+local function living(player: Player): (Humanoid?, BasePart?)
+	local character = player.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
+		return humanoid, root
+	end
+	return nil, nil
+end
+
+local function send(player: Player, payload: Types.CombatFeedbackPayload)
+	feedbackRemote:FireClient(player, payload)
+end
+
+local function inSafeZone(position: Vector3): boolean
+	local zone = WorldConfig.ZoneAt(position.X, position.Z)
+	return zone ~= nil and zone.Safe
+end
+
+-- True if nothing solid (terrain, map or a placed structure) is between the two points.
+local function clearPath(from: Vector3, to: Vector3): boolean
+	local include: { Instance } = { workspace.Terrain }
+	for _, path in { "World", "Runtime" } do
+		local folder = workspace:FindFirstChild(path)
+		if folder and path == "World" then
+			table.insert(include, folder)
+		elseif folder then
+			local structures = folder:FindFirstChild("Structures")
+			if structures then
+				table.insert(include, structures)
+			end
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = include
+	return workspace:Raycast(from, to - from, params) == nil
+end
+
+-- Best weapon in the hotbar (the hotbar stands in for "in hand" until equipping exists).
+local function weaponOf(player: Player): (CombatConfig.WeaponSpec, number?)
+	local best = CombatConfig.Fists
+	local slot: number? = nil
+	for index, itemId in InventoryService.GetHotbarIds(player) do
+		local spec = CombatConfig.Weapons[itemId]
+		if spec and spec.Damage > best.Damage then
+			best = spec
+			slot = index
+		end
+	end
+	return best, slot
+end
+
+local function findTarget(attacker: Player, root: BasePart, range: number): (Player?, BasePart?)
+	local look = root.CFrame.LookVector
+	local bestPlayer: Player? = nil
+	local bestRoot: BasePart? = nil
+	local bestDistance = range
+	for _, other in Players:GetPlayers() do
+		if other ~= attacker then
+			local _, otherRoot = living(other)
+			if otherRoot then
+				local delta = otherRoot.Position - root.Position
+				if
+					delta.Magnitude <= bestDistance
+					and CombatMath.InArc(look.X, look.Z, delta.X, delta.Z, CONFIG.AttackArcDegrees)
+					and clearPath(root.Position, otherRoot.Position)
+				then
+					bestPlayer, bestRoot, bestDistance = other, otherRoot, delta.Magnitude
+				end
+			end
+		end
+	end
+	return bestPlayer, bestRoot
+end
+
+-- Swing at a wall or door straight ahead. BuildingService only accepts damage during Raid Active.
+local function hitStructure(player: Player, root: BasePart, spec: CombatConfig.WeaponSpec): boolean
+	local runtime = workspace:FindFirstChild("Runtime")
+	local structures = if runtime then runtime:FindFirstChild("Structures") else nil
+	if not structures then
+		return false
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { structures }
+	local result = workspace:Raycast(root.Position, root.CFrame.LookVector * spec.Range, params)
+	local hit: Instance? = if result then result.Instance else nil
+	while hit and hit:GetAttribute("PieceId") == nil do
+		hit = hit.Parent
+	end
+	if not hit then
+		return false
+	end
+	local group = GroupService.GetGroupOf(player)
+	if group and hit:GetAttribute("OwnerGroupId") == group.id then
+		return false
+	end
+	local damage = spec.Damage * GameConfig.Building.MeleeStructureMultiplier
+	local ok = BuildingService.DamagePiece(hit:GetAttribute("PieceId") :: string, damage, player)
+	if ok then
+		send(player, { kind = "Hit", amount = math.ceil(damage) })
+	end
+	return ok
+end
+
+local function attack(player: Player)
+	if not open then
+		return
+	end
+	local _, root = living(player)
+	if not root or GroupService.GetGroupOf(player) == nil then
+		return
+	end
+	local state = stateOf(player)
+	local now = os.clock()
+	if state.died or now < state.nextSwing then
+		return
+	end
+	local spec, slot = weaponOf(player)
+	state.nextSwing = now + spec.Cooldown
+
+	-- Attacking gives up respawn protection (GDD 12.2).
+	if state.protectedUntil > now then
+		state.protectedUntil = 0
+		local shield = (player.Character :: Model):FindFirstChildOfClass("ForceField")
+		if shield then
+			shield:Destroy()
+		end
+	end
+
+	local target, targetRoot = findTarget(player, root, spec.Range)
+	if not target or not targetRoot then
+		if hitStructure(player, root, spec) and slot then
+			InventoryService.WearHotbar(player, slot, spec.Wear)
+		end
+		return
+	end
+
+	local targetState = stateOf(target)
+	local relation = GroupService.GetRelation(player, target)
+	local blocked: string? = nil
+	if relation == "Team" and not GameConfig.Social.FriendlyFire.Team then
+		blocked = "Teammate"
+	elseif relation == "Alliance" and not GameConfig.Social.FriendlyFire.Alliance then
+		blocked = "Teammate"
+	elseif inSafeZone(root.Position) or inSafeZone(targetRoot.Position) then
+		blocked = "SafeZone"
+	elseif targetState.protectedUntil > now then
+		blocked = "Protected"
+	end
+	if blocked then
+		send(player, { kind = "Blocked", reason = blocked })
+		return
+	end
+
+	local humanoid = living(target)
+	if not humanoid then
+		return
+	end
+	targetState.lastDamager = player.UserId
+	targetState.lastDamageAt = now
+	targetState.taggedUntil = now + CONFIG.CombatTagDuration
+	state.taggedUntil = now + CONFIG.CombatTagDuration
+	humanoid.Health -= spec.Damage
+	if slot then
+		InventoryService.WearHotbar(player, slot, spec.Wear)
+	end
+	send(player, { kind = "Hit", amount = spec.Damage, name = target.DisplayName })
+	send(target, { kind = "Hurt", amount = spec.Damage, name = player.DisplayName })
+end
+
+-- Full loot: empties the inventory into a bag on the ground under the character.
+local function dropLoot(player: Player)
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	local position: Vector3? = nil
+	if root and root:IsA("BasePart") then
+		local at = root.Position
+		local ground = GroundProbe.CastOnStructures(at.X, at.Z, at.Y + 2)
+			or GroundProbe.Cast(at.X, at.Z)
+		position = if ground then ground.Position else nil
+	end
+	if not position then
+		-- Fell off the map: leave the bag at the Gathering Point instead of losing it.
+		local zone = WorldConfig.GetZone("GatheringPoint")
+		local centre = if zone then zone.Center else Vector2.zero
+		local ground = GroundProbe.Cast(centre.X, centre.Y)
+		position = if ground then ground.Position else Vector3.new(centre.X, 10, centre.Y)
+	end
+	LootService.Drop(position :: Vector3, InventoryService.TakeAll(player))
+end
+
+local function onDied(player: Player)
+	if not open or GroupService.GetGroupOf(player) == nil then
+		return
+	end
+	local state = stateOf(player)
+	if state.died then
+		return
+	end
+	state.died = true
+
+	local killer: Player? = nil
+	local damager = state.lastDamager
+	if damager and os.clock() - state.lastDamageAt <= GameConfig.Combat.KillCreditWindow then
+		local candidate = Players:GetPlayerByUserId(damager)
+		if
+			candidate
+			and living(candidate)
+			and GroupService.GetRelation(candidate, player) ~= "Team"
+		then
+			killer = candidate
+		end
+	end
+	state.killerId = if killer then killer.UserId else nil
+	state.lastDamager = nil
+	state.taggedUntil = 0
+
+	dropLoot(player)
+	if killer then
+		send(killer, { kind = "Kill", name = player.DisplayName })
+	end
+	CombatService.PlayerKilled:Fire(player, killer)
+end
+
+-- Distance from `point` to the closest player who is hostile to `player` (or was the killer).
+local function enemyDistance(player: Player, point: Vector3, killerId: number?): number
+	local nearest = math.huge
+	for _, other in Players:GetPlayers() do
+		if other ~= player and GroupService.GetGroupOf(other) then
+			if other.UserId == killerId or GroupService.GetRelation(player, other) == "Hostile" then
+				local _, root = living(other)
+				if root then
+					local delta = root.Position - point
+					nearest = math.min(nearest, Vector3.new(delta.X, 0, delta.Z).Magnitude)
+				end
+			end
+		end
+	end
+	return nearest
+end
+
+-- Random point in the group's base (or the Gathering Point) far enough from enemies; if none
+-- qualifies, the candidate farthest from them.
+local function respawnSpot(player: Player): Vector3?
+	local state = states[player.UserId]
+	local group = GroupService.GetGroupOf(player)
+	if not state or not state.died or not group then
+		return nil
+	end
+	local centre: Vector3
+	local radius: number
+	local base = BaseService.GetBaseOf(group)
+	if base then
+		centre, radius = base.claimPosition, base.claimRadius * 0.6
+	else
+		local zone = WorldConfig.GetZone("GatheringPoint")
+		if not zone then
+			return nil
+		end
+		centre = Vector3.new(zone.Center.X, 0, zone.Center.Y)
+		radius = zone.Radius * 0.7
+	end
+	local best = centre
+	local bestDistance = -1
+	for _ = 1, CONFIG.RespawnCandidates do
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local r = radius * math.sqrt(rng:NextNumber())
+		local point = centre + Vector3.new(math.cos(angle) * r, 0, math.sin(angle) * r)
+		if GroundProbe.Cast(point.X, point.Z) then
+			local distance = enemyDistance(player, point, state.killerId)
+			if distance >= CONFIG.RespawnMinEnemyDistance then
+				return point
+			end
+			if distance > bestDistance then
+				best, bestDistance = point, distance
+			end
+		end
+	end
+	return best
+end
+
+local function onCharacterAdded(player: Player, character: Model)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if not humanoid or not humanoid:IsA("Humanoid") then
+		return
+	end
+	humanoid.Died:Connect(function()
+		onDied(player)
+	end)
+	local state = states[player.UserId]
+	if open and state and state.died then
+		state.protectedUntil = os.clock() + CONFIG.RespawnProtection
+		local shield = Instance.new("ForceField")
+		shield.Parent = character
+		task.delay(CONFIG.RespawnProtection, shield.Destroy, shield)
+		-- Cleared a moment later so SpawnService can still read the death for placement.
+		task.defer(function()
+			state.died = false
+		end)
+	end
+end
+
+local function watch(player: Player)
+	player.CharacterAdded:Connect(function(character: Model)
+		onCharacterAdded(player, character)
+	end)
+	if player.Character then
+		task.spawn(onCharacterAdded, player, player.Character)
+	end
+end
+
+function CombatService.Init()
+	attackRemote = Remotes.get("AttackRequest")
+	feedbackRemote = Remotes.get("CombatFeedback")
+end
+
+function CombatService.Start()
+	-- Takes no arguments: rate limit here, everything else is decided from server state.
+	attackRemote.OnServerEvent:Connect(function(player: Player)
+		if limiter:check(player) then
+			attack(player)
+		end
+	end)
+	SpawnService.SetRespawnResolver(respawnSpot)
+	-- Starving after a fight is an environment death, not a PvP kill (GDD 8.4).
+	SurvivalService.Damaged:Connect(function(player: Player)
+		local state = states[player.UserId]
+		if state then
+			state.lastDamager = nil
+		end
+	end)
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		limiter:clear(player)
+		local state = states[player.UserId]
+		-- Combat logging: leaving while tagged still drops everything (GDD 12.2).
+		if open and state and not state.died and state.taggedUntil > os.clock() then
+			state.taggedUntil = 0
+			state.lastDamager = nil
+			dropLoot(player)
+		end
+	end)
+end
+
+function CombatService.SetOpen(isOpen: boolean)
+	open = isOpen
+end
+
+function CombatService.Reset()
+	open = false
+	table.clear(states)
+end
+
+return CombatService

@@ -95,6 +95,13 @@ Start a session; Health, Food and Water bars appear on the left. Studio grants 5
 drink. Set `GameConfig.Dev.SurvivalTimeScale = 20` to watch the bars empty in under 2 minutes: at 0 you take damage, and above 50%
 on both, health regenerates. After a death both stats return to 50.
 
+## Testing combat (M9)
+
+Use Test > Clients and Servers with 2 players in different groups, and walk out of the Gathering Point (safe zone). Press **R** to
+attack (the best weapon in the hotbar is used automatically). Killing a player drops a loot bag with everything they carried; hold
+**E** on it to take it. The victim respawns in their base (or the Gathering Point) with 10 s protection. Leaving within 30 s of a
+fight also drops the bag. Wall and door damage only works during Raid Active. Weapon numbers are in `src/shared/CombatConfig.luau`.
+
 ## Structure (GDD Bab 19.2)
 
 | Repo path | Roblox location | Purpose |

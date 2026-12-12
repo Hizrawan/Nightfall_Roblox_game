@@ -100,7 +100,14 @@ regen when both > 50%, `ConsumeItem`/`ConsumeResult`, values in `GameConfig.Surv
 `SurvivalMath` (shared, pure), client `SurvivalHUD` (bars, F eat, G drink). `src/character/Health.server.luau` is deliberately empty: it
 replaces Roblox's default regen. SessionService calls `Enroll`, `SetOpen`, `Reset`. Death refills stats to `RespawnValue` on respawn;
 M9 owns death proper. Not in M8: stamina (Phase 2), cooking.
-Next: verify M1-M8 in Studio, then M9 (combat and death).
+M9 written (type-checked, arc math unit-tested outside Studio, NOT run in Studio): `CombatService` (`AttackRequest` with no args;
+server picks best hotbar weapon or fists from `CombatConfig`, cone + range + line of sight, no damage to teammates / in safe zones /
+to protected players; walls and doors via `BuildingService.DamagePiece`; combat tag, 15 s kill credit, `PlayerKilled(victim, killer?)`;
+respawn in own base or Gathering Point away from enemies with 10 s protection), `LootService` (full loot bags, server ProximityPrompt
+instead of a LootPickup remote, merge, cap 60, 5 min despawn), client `CombatHUD` (R / Attack button).
+Not in M9: recruitment choice (M15), ranged, swing animation, per-death growing respawn timer (Roblox default used), offline raid
+protection (M11), Night Record / stats hooks (M16). Known gap: GDD 8.2 spawn-kill stat penalty waits for M16.
+Next: verify M1-M9 in Studio, then M10 (monster AI).
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

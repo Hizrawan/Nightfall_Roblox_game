@@ -1,0 +1,179 @@
+--!strict
+-- LootService (GDD Bab 7, 19.3.8): server-owned loot bags and validated pickup. Items are moved,
+-- never copied, and nothing here yields between check and transfer, so two players cannot take
+-- the same stack. Bags live under Workspace/Runtime/LootBags, tagged `LootBag`.
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Locale = require(ReplicatedStorage.Shared.Locale)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
+local InventoryService = require(ServerScriptService.Services.InventoryService)
+
+local CONFIG = GameConfig.Loot
+
+type Bag = {
+	id: number,
+	position: Vector3,
+	items: { Types.ItemStack },
+	part: Part,
+	expiresAt: number, -- os.clock time
+}
+
+local bags: { Bag } = {} -- oldest first
+local nextId = 0
+local lastPickup: { [Player]: number } = {}
+local feedbackRemote: RemoteEvent
+
+local LootService = {}
+
+local function getFolder(): Folder
+	local runtime = workspace:FindFirstChild("Runtime") :: Instance
+	local folder = runtime:FindFirstChild("LootBags")
+	if not folder then
+		local created = Instance.new("Folder")
+		created.Name = "LootBags"
+		created.Parent = runtime
+		return created
+	end
+	return folder :: Folder
+end
+
+local function remove(bag: Bag)
+	local index = table.find(bags, bag)
+	if index then
+		table.remove(bags, index)
+		bag.part:Destroy()
+	end
+end
+
+-- A merge pushes `expiresAt` back, so re-check instead of removing on the first timer.
+local function expire(bag: Bag)
+	local left = bag.expiresAt - os.clock()
+	if left > 0 then
+		task.delay(left, expire, bag)
+	else
+		remove(bag)
+	end
+end
+
+local function countItems(bag: Bag): number
+	local total = 0
+	for _, stack in bag.items do
+		total += stack.qty
+	end
+	return total
+end
+
+local function pickup(player: Player, bag: Bag)
+	local now = os.clock()
+	if table.find(bags, bag) == nil or now - (lastPickup[player] or 0) < CONFIG.PickupCooldown then
+		return
+	end
+	lastPickup[player] = now
+	local character = player.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if
+		not humanoid
+		or humanoid.Health <= 0
+		or not root
+		or not root:IsA("BasePart")
+		or (root.Position - bag.position).Magnitude > CONFIG.MaxPickupDistance
+	then
+		return
+	end
+	local taken = 0
+	for index = #bag.items, 1, -1 do
+		local stack = bag.items[index]
+		taken += InventoryService.AddStack(player, stack)
+		if stack.qty <= 0 then
+			table.remove(bag.items, index)
+		end
+	end
+	local payload: Types.LootFeedbackPayload =
+		{ ok = taken > 0, taken = taken, remaining = countItems(bag) }
+	feedbackRemote:FireClient(player, payload)
+	if #bag.items == 0 then
+		remove(bag)
+	end
+end
+
+function LootService.Init()
+	feedbackRemote = Remotes.get("LootFeedback")
+end
+
+function LootService.Start()
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastPickup[player] = nil
+	end)
+end
+
+-- Creates a bag holding `items` at `position` (merged into a bag that is very close).
+function LootService.Drop(position: Vector3, items: { Types.ItemStack })
+	if #items == 0 then
+		return
+	end
+	for _, bag in bags do
+		if (bag.position - position).Magnitude < CONFIG.MergeDistance then
+			for _, stack in items do
+				table.insert(bag.items, stack)
+			end
+			bag.expiresAt = os.clock() + CONFIG.BagDespawn
+			return
+		end
+	end
+	while #bags >= CONFIG.MaxBags do
+		warn(`[Nightfall] loot bag limit reached, removing bag {bags[1].id}`)
+		remove(bags[1])
+	end
+
+	nextId += 1
+	local part = Instance.new("Part")
+	part.Name = `LootBag{nextId}`
+	part.Size = Vector3.new(2, 1.5, 2)
+	part.Color = Color3.fromRGB(150, 100, 50)
+	part.Material = Enum.Material.Fabric
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.Position = position + Vector3.new(0, 0.75, 0)
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = Locale.get("loot.take")
+	prompt.ObjectText = Locale.get("loot.bag")
+	prompt.HoldDuration = 0.3
+	prompt.MaxActivationDistance = CONFIG.PromptDistance
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = part
+
+	local bag: Bag = {
+		id = nextId,
+		position = part.Position,
+		items = items,
+		part = part,
+		expiresAt = os.clock() + CONFIG.BagDespawn,
+	}
+	table.insert(bags, bag)
+	prompt.Triggered:Connect(function(player: Player)
+		pickup(player, bag)
+	end)
+	CollectionService:AddTag(part, "LootBag")
+	part.Parent = getFolder()
+
+	task.delay(CONFIG.BagDespawn, expire, bag)
+end
+
+function LootService.Reset()
+	for _, bag in bags do
+		bag.part:Destroy()
+	end
+	table.clear(bags)
+	table.clear(lastPickup)
+end
+
+return LootService

@@ -94,6 +94,21 @@ export type ConsumeResultPayload = {
 	reason: string?,
 }
 
+-- Combat notice for one player. kind: Hit (you hit), Hurt (you were hit), Kill (you killed),
+-- Blocked (your swing could not damage; `reason` is SafeZone, Protected or Teammate).
+export type CombatFeedbackPayload = {
+	kind: "Hit" | "Hurt" | "Kill" | "Blocked",
+	amount: number?,
+	name: string?,
+	reason: string?,
+}
+
+export type LootFeedbackPayload = {
+	ok: boolean,
+	taken: number, -- items moved into the inventory
+	remaining: number, -- items still in the bag
+}
+
 -- Reply to a gather attempt. `reason` is a stable code the client maps to text, e.g.
 -- NeedAxe, NeedPickaxe, InventoryFull. On success itemId/qty say what was added.
 export type GatherFeedbackPayload = {

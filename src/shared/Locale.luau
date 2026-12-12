@@ -201,6 +201,17 @@ local INDONESIAN: StringTable = {
 	["survival.err.NotConsumable"] = "Tidak bisa dikonsumsi.",
 	["survival.err.AlreadyFull"] = "Masih penuh.",
 	["survival.err.NoItem"] = "Persediaan habis.",
+	["combat.attack"] = "Serang",
+	["combat.hit"] = "Kena! -%d",
+	["combat.hurt"] = "-%d dari %s",
+	["combat.kill"] = "Kamu mengalahkan %s",
+	["combat.blocked.SafeZone"] = "Tidak bisa menyerang di zona aman.",
+	["combat.blocked.Protected"] = "Target masih terlindungi.",
+	["combat.blocked.Teammate"] = "Itu rekan timmu.",
+	["loot.bag"] = "Tas Jarahan",
+	["loot.take"] = "Ambil",
+	["loot.taken"] = "Diambil %d (sisa %d)",
+	["loot.full"] = "Tasmu penuh.",
 }
 
 local ENGLISH: StringTable = {
@@ -397,6 +408,17 @@ local ENGLISH: StringTable = {
 	["survival.err.NotConsumable"] = "You cannot consume that.",
 	["survival.err.AlreadyFull"] = "Already full.",
 	["survival.err.NoItem"] = "You have none left.",
+	["combat.attack"] = "Attack",
+	["combat.hit"] = "Hit! -%d",
+	["combat.hurt"] = "-%d from %s",
+	["combat.kill"] = "You defeated %s",
+	["combat.blocked.SafeZone"] = "No fighting in a safe zone.",
+	["combat.blocked.Protected"] = "Target is still protected.",
+	["combat.blocked.Teammate"] = "That is your teammate.",
+	["loot.bag"] = "Loot Bag",
+	["loot.take"] = "Take",
+	["loot.taken"] = "Took %d (%d left)",
+	["loot.full"] = "Your bag is full.",
 }
 
 local function detectLanguage(): StringTable

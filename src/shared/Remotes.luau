@@ -39,6 +39,9 @@ export type RemoteName =
 	| "PieceStateChanged"
 	| "ConsumeItem"
 	| "ConsumeResult"
+	| "AttackRequest"
+	| "CombatFeedback"
+	| "LootFeedback"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -74,6 +77,9 @@ local REMOTE_NAMES: { RemoteName } = {
 	"PieceStateChanged", -- S->C: PieceStatePayload to the owning group (destroyed / decayed / under attack)
 	"ConsumeItem", -- C->S: (itemId: string) eat or drink one item from the inventory
 	"ConsumeResult", -- S->C: ConsumeResultPayload
+	"AttackRequest", -- C->S: swing once; no arguments, the server picks weapon and target
+	"CombatFeedback", -- S->C: CombatFeedbackPayload
+	"LootFeedback", -- S->C: LootFeedbackPayload
 }
 
 local FOLDER_NAME = "Remotes"

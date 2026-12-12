@@ -32,6 +32,8 @@ local SERVICE_ORDER: { string } = {
 	"BaseService", -- uses Group and Inventory; owns claims and permissions
 	"BuildingService", -- uses Base, Group, Inventory and Phase; owns every placed piece
 	"SurvivalService", -- uses Inventory; hunger, thirst and eating
+	"LootService", -- uses Inventory
+	"CombatService", -- uses Group, Inventory, Loot, Base, Building, Spawn and Survival
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 }
 
