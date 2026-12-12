@@ -84,7 +84,7 @@ implementasi langkah demi langkah.
                    base sendiri.
 
   **Siklus**       Day → Night Preparation → Raid Active → Night Ending.
-                   Nilai awal 10--12 / 2 / 8 / 2 menit, configurable.
+                   Nilai awal 1,5 / 0,5 / 2 / 0,5 menit, configurable.
 
   **Raid**         Raid base hanya aktif pada malam hari.
 
@@ -125,8 +125,8 @@ implementasi langkah demi langkah.
                     server dan AI. Naikkan setelah profiling (Bab 24).
 
   **Durasi sesi**   90--120 menit (rancangan awal) **\[DECIDED\]**.
-                    Sekitar 4--5 malam per sesi bila Day 10--12 menit dan
-                    malam 12 menit.
+                    Sekitar 20--27 malam per sesi bila Day 1,5 menit dan
+                    malam 3 menit.
 
   **Target          **\[PROPOSED\]** Remaja dan dewasa muda penyuka
   audiens**         survival/PvP. Tetapkan rating lewat kuesioner
@@ -865,25 +865,25 @@ height="1.1979166666666667in"}
   **Fase**        **Durasi   **Monster**    **PvP**     **Raid     **Catatan**
                   awal**                                base**     
   --------------- ---------- -------------- ----------- ---------- -------------
-  **Day**         10--12     Hewan liar     Aktif (open Tidak      Persiapan dan
-                  menit      saja           PvP)        aktif      eksplorasi.
+  **Day**         1,5 menit  Hewan liar     Aktif (open Tidak      Persiapan dan
+                               saja           PvP)        aktif      eksplorasi.
 
-  **Night         2 menit    Mulai spawn    Aktif       Belum      Peringatan
+  **Night         0,5 menit  Mulai spawn    Aktif       Belum      Peringatan
   Preparation**              bertahap                   aktif      malam; pemain
                                                                    kembali ke
                                                                    base.
 
-  **Raid Active** 8 menit    Spawn penuh,   Aktif       Aktif      Objective
+  **Raid Active** 2 menit    Spawn penuh,   Aktif       Aktif      Objective
                              agresif                               PvP, CTF,
                                                                    raid.
 
-  **Night         2 menit    Despawn        Aktif       Berakhir   Night Report
+  **Night         0,5 menit  Despawn        Aktif       Berakhir   Night Report
   Ending**                   bertahap saat              di awal    dibuat di
                              fajar                      fase       akhir fase.
   ------------------------------------------------------------------------------
 
-Satu siklus penuh ≈ 22--24 menit. Dengan sesi 90--120 menit, jumlah
-malam per sesi ≈ 4--5.
+Satu siklus penuh ≈ 4,5 menit. Dengan sesi 90--120 menit, jumlah
+malam per sesi ≈ 20--27.
 
 ## 10.1 Implementasi Waktu
 
@@ -3082,10 +3082,10 @@ logika service.
   ------------------------------------------------------------------------
   **Parameter**                   **Nilai awal**       **Bagian config**
   ------------------------------- -------------------- -------------------
-  **Day duration**                10--12 menit         Phases.Day
+  **Day duration**                1 menit 30 detik     Phases.Day
 
-  **Night Preparation / Raid /    2 / 8 / 2 menit      Phases.\*
-  Night Ending**                                       
+  **Night Preparation / Raid /    30 detik / 2 menit / Phases.\*
+  Night Ending**                  30 detik
 
   **Resource drop**               Per node/tier        Resources
 

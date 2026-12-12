@@ -55,10 +55,10 @@ local GameConfig = {
 	Phases = {
 		-- Order of the cycle: Day -> NightPreparation -> RaidActive -> NightEnding
 		Order = { "Day", "NightPreparation", "RaidActive", "NightEnding" },
-		Day = { Duration = 11 * MINUTE, MinDuration = 30 }, -- 10-12 min
-		NightPreparation = { Duration = 2 * MINUTE, MinDuration = 10 },
-		RaidActive = { Duration = 8 * MINUTE, MinDuration = 10 },
-		NightEnding = { Duration = 2 * MINUTE, MinDuration = 10 },
+		Day = { Duration = 90, MinDuration = 30 }, -- 1 min 30 sec
+		NightPreparation = { Duration = 30, MinDuration = 10 },
+		RaidActive = { Duration = 2 * MINUTE, MinDuration = 10 },
+		NightEnding = { Duration = 30, MinDuration = 10 },
 	},
 
 	-- Visual only. Gameplay decisions use server timers, never ClockTime (GDD Bab 10.1).
