@@ -205,6 +205,24 @@ local GameConfig = {
 		DisconnectGrace = 180,
 	},
 
+	-- M13 Flee the Island (GDD 13.1). Values PROPOSED (P-10, P-11).
+	Extraction = {
+		Group = {
+			MinPlayers = 2,
+			Duration = 4 * MINUTE,
+			Cost = { Fuel = 2, SignalFlare = 1, RadioPart = 2, MedicalSupply = 1, NavigationDevice = 1 },
+		},
+		Solo = {
+			MinPlayers = 1,
+			Duration = 6 * MINUTE,
+			Cost = { Fuel = 4, SignalFlare = 2, RadioPart = 4, MedicalSupply = 2, NavigationDevice = 2 },
+		},
+		ZoneRadius = 40,
+		LeaveGraceSeconds = 10,
+		FailDropFraction = 0.5,
+		Cooldown = 3 * MINUTE,
+	},
+
 	Monsters = {
 		TickRate = 10, -- Hz of the single central AI loop
 		Batches = 2, -- each monster is updated every Batches ticks

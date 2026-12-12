@@ -42,6 +42,7 @@ export type RemoteName =
 	| "AttackRequest"
 	| "CombatFeedback"
 	| "LootFeedback"
+	| "ExtractionUpdate"
 	| "AllianceInvite"
 	| "AllianceRespond"
 	| "AllianceLeave"
@@ -50,6 +51,7 @@ export type RemoteName =
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
+	"ExtractionUpdate",
 	"AllianceInvite",
 	"AllianceRespond",
 	"AllianceLeave",

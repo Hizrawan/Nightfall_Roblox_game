@@ -37,6 +37,8 @@ local SERVICE_ORDER: { string } = {
 	"CombatService", -- uses Group, Inventory, Loot, Base, Building, Spawn and Survival
 	"RaidService", -- uses Phase
 	"AllianceService", -- uses Group; registers the relation resolver
+	"VictoryService",
+	"ExtractionService", -- uses Group, Inventory, Loot, Spawn and Victory
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 }
 

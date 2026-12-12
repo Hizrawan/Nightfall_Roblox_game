@@ -57,6 +57,22 @@ local RECIPES: { [string]: Recipe } = {
 		Station = "Hand",
 		Time = 8,
 	},
+	SignalFlare = {
+		Id = "SignalFlare",
+		ResultItem = "SignalFlare",
+		ResultQty = 1,
+		Ingredients = { Fuel = 1, Fiber = 2 },
+		Station = "Hand",
+		Time = 5,
+	},
+	NavigationDevice = {
+		Id = "NavigationDevice",
+		ResultItem = "NavigationDevice",
+		ResultQty = 1,
+		Ingredients = { Scrap = 10, RadioPart = 1 },
+		Station = "Workbench",
+		Time = 12,
+	},
 	ClaimFlag = {
 		Id = "ClaimFlag",
 		ResultItem = "ClaimFlag",
@@ -75,6 +91,8 @@ local ORDER: { string } = {
 	"Campfire",
 	"Workbench",
 	"ClaimFlag",
+	"SignalFlare",
+	"NavigationDevice",
 }
 
 for _, recipe in RECIPES do

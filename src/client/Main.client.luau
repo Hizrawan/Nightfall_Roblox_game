@@ -27,6 +27,7 @@ local CONTROLLER_ORDER: { string } = {
 	"SurvivalHUD",
 	"CombatHUD",
 	"RaidUI",
+	"ExtractionUI",
 	"AllianceUI",
 	-- "InputController",
 	-- "UIController",

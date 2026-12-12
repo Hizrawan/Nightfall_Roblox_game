@@ -135,6 +135,10 @@ as soon as no original member is in the server, needs a reconnect grace first), 
 M12 first pass (NOT run in Studio, not type-checked): `AllianceService` (invite/accept/leave, max 4, 30 s invite, 3 min disconnect
 grace, values in `GameConfig.Alliance`, registers `GroupService.SetAllianceResolver`), client `AllianceUI` (H / button, blue ally names).
 Members are UserIds (GDD PROPOSED). Friendly fire follows `GameConfig.Social.FriendlyFire`. Extraction manifest comes with M13.
+M13 first pass (NOT run in Studio, not type-checked): `ExtractionService` (terminal at the ExtractionPoint zone, Group/Solo,
+`GameConfig.Extraction`), `VictoryService` (Flee records, `Recorded` signal for M16), client `ExtractionUI`, 5 new items, 2 recipes,
+3 resource nodes (Shipwreck, Ruins). Fled players go back to the lobby with an empty bag; open: stop their survival drain and block
+re-entry until the next session.
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

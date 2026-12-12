@@ -285,6 +285,13 @@ function SpawnService.SpawnLateJoiner(group: Types.GroupData)
 	spawnMembers(group, center)
 end
 
+-- Takes a player out of the island (Flee Victory); they respawn on the lobby platform.
+function SpawnService.SendToLobby(player: Player)
+	inWorld[player] = nil
+	pending[player] = nil
+	task.spawn(player.LoadCharacter, player)
+end
+
 function SpawnService.Reset()
 	table.clear(zoneUsage)
 	table.clear(placedPositions)

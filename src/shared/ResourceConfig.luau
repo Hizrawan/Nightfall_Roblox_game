@@ -69,6 +69,33 @@ local NODES: { [string]: NodeSpec } = {
 		MinTier = 1,
 		Respawn = 5 * MINUTE,
 	},
+	FuelDrum = {
+		NodeType = "FuelDrum",
+		ItemId = "Fuel",
+		MaxHealth = 60,
+		BaseYield = 1,
+		ToolClass = nil,
+		MinTier = 0,
+		Respawn = 7 * MINUTE,
+	},
+	RadioCrate = {
+		NodeType = "RadioCrate",
+		ItemId = "RadioPart",
+		MaxHealth = 60,
+		BaseYield = 1,
+		ToolClass = nil,
+		MinTier = 0,
+		Respawn = 7 * MINUTE,
+	},
+	MedCrate = {
+		NodeType = "MedCrate",
+		ItemId = "MedicalSupply",
+		MaxHealth = 60,
+		BaseYield = 1,
+		ToolClass = nil,
+		MinTier = 0,
+		Respawn = 7 * MINUTE,
+	},
 	WaterSpring = {
 		NodeType = "WaterSpring",
 		ItemId = "Water",
@@ -92,7 +119,8 @@ local ZONE_NODES: { [string]: { [string]: number } } = {
 	Beach = { Bush = 8, WaterSpring = 4, ScrapPile = 6 },
 	Forest = { Tree = 40, Bush = 15, BerryBush = 12 },
 	RockyHighlands = { Rock = 30, ScrapPile = 8 },
-	Shipwreck = { ScrapPile = 10 }, -- Phase 2 zone: only spawns if the graybox includes it
+	Shipwreck = { ScrapPile = 10, FuelDrum = 8 },
+	Ruins = { RadioCrate = 6, MedCrate = 6 }, -- Phase 2 zone: only spawns if the graybox includes it
 }
 
 for _, spec in NODES do

@@ -168,6 +168,12 @@ local function buildModel(nodeType: string, ground: Vector3, yaw: number): (Mode
 			Enum.Material.CorrodedMetal,
 			false
 		)
+	elseif nodeType == "FuelDrum" or nodeType == "RadioCrate" or nodeType == "MedCrate" then
+		local color = if nodeType == "FuelDrum"
+			then Color3.fromRGB(190, 70, 50)
+			elseif nodeType == "MedCrate" then Color3.fromRGB(230, 230, 230)
+			else Color3.fromRGB(70, 110, 90)
+		main = addPart(model, "Crate", block, Vector3.new(3, 3, 3), base * CFrame.new(0, 1.5, 0), color, Enum.Material.Metal, true)
 	else -- WaterSpring
 		main = addPart(
 			model,
