@@ -37,6 +37,8 @@ export type RemoteName =
 	| "DemolishPiece"
 	| "BuildResult"
 	| "PieceStateChanged"
+	| "ConsumeItem"
+	| "ConsumeResult"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -70,6 +72,8 @@ local REMOTE_NAMES: { RemoteName } = {
 	"DemolishPiece", -- C->S: (pieceId: string) Builder+ removes a piece of their base
 	"BuildResult", -- S->C: BuildResultPayload
 	"PieceStateChanged", -- S->C: PieceStatePayload to the owning group (destroyed / decayed / under attack)
+	"ConsumeItem", -- C->S: (itemId: string) eat or drink one item from the inventory
+	"ConsumeResult", -- S->C: ConsumeResultPayload
 }
 
 local FOLDER_NAME = "Remotes"

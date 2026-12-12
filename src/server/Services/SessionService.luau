@@ -31,6 +31,7 @@ local PhaseService = require(ServerScriptService.Services.PhaseService)
 local ResourceService = require(ServerScriptService.Services.ResourceService)
 local SpawnService = require(ServerScriptService.Services.SpawnService)
 local StationService = require(ServerScriptService.Services.StationService)
+local SurvivalService = require(ServerScriptService.Services.SurvivalService)
 
 local ZONE_EXIT_MARGIN = 4 -- studs of tolerance around the Gathering Point box
 
@@ -172,6 +173,10 @@ local function grantDevKit(player: Player)
 		InventoryService.AddItem(player, "StoneAxe", 1)
 		InventoryService.AddItem(player, "StonePickaxe", 1)
 	end
+	if GameConfig.Dev.GrantSurvivalSupplies then
+		InventoryService.AddItem(player, "Food", 5)
+		InventoryService.AddItem(player, "Water", 5)
+	end
 	if GameConfig.Dev.GrantClaimFlag then
 		InventoryService.AddItem(player, "ClaimFlag", 1)
 	end
@@ -199,6 +204,7 @@ local function handleLatePlayer(player: Player)
 		local group = GroupService.ForceSolo(player)
 		SpawnService.SpawnLateJoiner(group)
 		grantDevKit(player)
+		SurvivalService.Enroll(player)
 	else
 		spectators[player.UserId] = true
 	end
@@ -364,8 +370,10 @@ function SessionService.BeginSession(): boolean
 	for _, player in Players:GetPlayers() do
 		if GroupService.GetGroupOf(player) then
 			grantDevKit(player)
+			SurvivalService.Enroll(player)
 		end
 	end
+	SurvivalService.SetOpen(true)
 	PhaseService.Begin()
 
 	task.delay(sessionDuration(), function()
@@ -391,6 +399,7 @@ function SessionService.End(reason: string)
 	StationService.SetOpen(false)
 	BaseService.SetOpen(false)
 	BuildingService.SetOpen(false)
+	SurvivalService.SetOpen(false)
 	SessionService.Ended:Fire(reason)
 
 	task.delay(GameConfig.Session.EndingDuration, function()
@@ -414,6 +423,7 @@ function SessionService.Wipe()
 	StationService.Reset()
 	BaseService.Reset()
 	BuildingService.Reset()
+	SurvivalService.Reset()
 	InventoryService.Reset()
 	table.clear(spectators)
 	session = nil

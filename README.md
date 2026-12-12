@@ -89,6 +89,12 @@ boulders and scrap piles need a pickaxe; bushes, fruit and springs work bare-han
 the Bag button or the B key. Node counts, yields, respawn times and the soft cap are in
 `src/shared/ResourceConfig.luau` and `GameConfig.Resources`.
 
+## Testing survival (M8)
+
+Start a session; Health, Food and Water bars appear on the left. Studio grants 5 Food and 5 Water. Press **F** to eat and **G** to
+drink. Set `GameConfig.Dev.SurvivalTimeScale = 20` to watch the bars empty in under 2 minutes: at 0 you take damage, and above 50%
+on both, health regenerates. After a death both stats return to 50.
+
 ## Structure (GDD Bab 19.2)
 
 | Repo path | Roblox location | Purpose |

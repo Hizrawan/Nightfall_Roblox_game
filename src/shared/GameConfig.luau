@@ -45,6 +45,8 @@ local GameConfig = {
 		GrantClaimFlag = true, -- one Claim Flag on spawn so M6 can be tested without crafting first
 		GrantStarterMaterials = true, -- test materials so the whole recipe list can be crafted
 		StarterMaterials = { Wood = 60, Stone = 30, Fiber = 20, Scrap = 6 },
+		SurvivalTimeScale = 1, -- multiplies survival decay speed; 20 = empty in under 2 minutes
+		GrantSurvivalSupplies = true, -- some Food and Water on spawn so eating can be tested
 		GrantBuildingMaterials = true, -- extra raw materials so a small house can be built right away (M7)
 		BuildingMaterials = { Wood = 120, Stone = 40, Fiber = 30 },
 	},
@@ -140,6 +142,25 @@ local GameConfig = {
 		PlaceRateLimit = { Max = 8, Window = 2 },
 		DemolishRateLimit = { Max = 6, Window = 3 },
 		DoorRateLimit = { Max = 6, Window = 3 },
+	},
+
+	-- Survival stats (GDD Bab 6.1). Decay intervals are the GDD starting values; restore,
+	-- damage and regen numbers are PROPOSED (the GDD gives none) and tuned by playtest.
+	Survival = {
+		MaxHunger = 100,
+		MaxThirst = 100,
+		HungerSecondsPerPoint = 20,
+		ThirstSecondsPerPoint = 15,
+		TickSeconds = 1,
+		DamageInterval = 5, -- seconds between damage ticks while a stat is at 0
+		StarveDamage = 2,
+		DehydrateDamage = 3,
+		RegenThreshold = 0.5, -- both stats must be above this share of max
+		RegenPerSecond = 0.5, -- health per second
+		RespawnValue = 50, -- hunger and thirst after a death (M9 may revisit)
+		FoodRestore = 20,
+		WaterRestore = 25,
+		RateLimit = { Max = 4, Window = 2 }, -- consume requests per player per window
 	},
 
 	Social = {

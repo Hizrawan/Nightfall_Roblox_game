@@ -95,7 +95,12 @@ inside a wall that gets placed on them. Verify in Studio: the foundation obstacl
 `CraftingStation`; foundation ground samples need Terrain or Workspace/World geometry (same as M6).
 Tooling note: `selene` could not fetch the Roblox std (API dump blocked here), so selene has NOT been run on M5-M7 code; stylua and
 luau-lsp are clean.
-Next: verify M1-M7 in Studio, then M8 (survival stats), then M9 (combat and death).
+M8 written (type-checked, math unit-tested outside Studio, NOT run in Studio): `SurvivalService` (hunger/thirst decay, damage at 0,
+regen when both > 50%, `ConsumeItem`/`ConsumeResult`, values in `GameConfig.Survival`, replicated as Player attributes `Hunger`/`Thirst`),
+`SurvivalMath` (shared, pure), client `SurvivalHUD` (bars, F eat, G drink). `src/character/Health.server.luau` is deliberately empty: it
+replaces Roblox's default regen. SessionService calls `Enroll`, `SetOpen`, `Reset`. Death refills stats to `RespawnValue` on respawn;
+M9 owns death proper. Not in M8: stamina (Phase 2), cooking.
+Next: verify M1-M8 in Studio, then M9 (combat and death).
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

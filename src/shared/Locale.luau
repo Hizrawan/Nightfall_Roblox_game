@@ -190,6 +190,17 @@ local INDONESIAN: StringTable = {
 	["build.err.MissingMaterials"] = "Bahan tidak cukup.",
 	["build.err.NotFound"] = "Bagian bangunan tidak ditemukan.",
 	["build.err.Unknown"] = "Tidak bisa membangun sekarang.",
+	["survival.health"] = "Darah",
+	["survival.hunger"] = "Makanan",
+	["survival.thirst"] = "Air",
+	["survival.eat"] = "Makan",
+	["survival.drink"] = "Minum",
+	["survival.ok.Food"] = "Kamu makan.",
+	["survival.ok.Water"] = "Kamu minum.",
+	["survival.err.NotAlive"] = "Belum bisa sekarang.",
+	["survival.err.NotConsumable"] = "Tidak bisa dikonsumsi.",
+	["survival.err.AlreadyFull"] = "Masih penuh.",
+	["survival.err.NoItem"] = "Persediaan habis.",
 }
 
 local ENGLISH: StringTable = {
@@ -375,6 +386,17 @@ local ENGLISH: StringTable = {
 	["build.err.MissingMaterials"] = "Not enough materials.",
 	["build.err.NotFound"] = "Building piece not found.",
 	["build.err.Unknown"] = "Cannot build right now.",
+	["survival.health"] = "Health",
+	["survival.hunger"] = "Hunger",
+	["survival.thirst"] = "Thirst",
+	["survival.eat"] = "Eat",
+	["survival.drink"] = "Drink",
+	["survival.ok.Food"] = "You ate.",
+	["survival.ok.Water"] = "You drank.",
+	["survival.err.NotAlive"] = "Not right now.",
+	["survival.err.NotConsumable"] = "You cannot consume that.",
+	["survival.err.AlreadyFull"] = "Already full.",
+	["survival.err.NoItem"] = "You have none left.",
 }
 
 local function detectLanguage(): StringTable

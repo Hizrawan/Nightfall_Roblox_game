@@ -1,0 +1,3 @@
+--!strict
+-- Intentionally empty. A Script named "Health" in StarterCharacterScripts replaces Roblox's
+-- default health regeneration; SurvivalService owns regen (GDD Bab 6.1).

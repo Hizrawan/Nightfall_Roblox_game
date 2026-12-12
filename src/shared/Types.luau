@@ -87,6 +87,13 @@ export type InventoryPayload = {
 	hotbar: { ItemStack | false },
 }
 
+-- Reply to ConsumeItem. `reason` is a stable code: NotAlive, NotConsumable, AlreadyFull, NoItem.
+export type ConsumeResultPayload = {
+	ok: boolean,
+	itemId: string,
+	reason: string?,
+}
+
 -- Reply to a gather attempt. `reason` is a stable code the client maps to text, e.g.
 -- NeedAxe, NeedPickaxe, InventoryFull. On success itemId/qty say what was added.
 export type GatherFeedbackPayload = {
