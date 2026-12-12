@@ -12,7 +12,7 @@
 --   never requires CombatService; CombatService requires this module for player -> monster hits.
 -- * Population follows the phase (PhaseService): Day = wildlife, Night Preparation ramps night
 --   monsters up, Raid Active full, Night Ending walks them away and removes them.
--- Not in M10: structure damage / Base Brute (raid, M11), animations, sounds, HP bars, ranged.
+-- M11 adds wall/door breaching (tryBreach). Not yet: Base Brute (Phase 3), animations, sounds, HP bars, ranged.
 
 local CollectionService = game:GetService("CollectionService")
 local PathfindingService = game:GetService("PathfindingService")
@@ -30,6 +30,7 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local BaseService = require(ServerScriptService.Services.BaseService)
+local BuildingService = require(ServerScriptService.Services.BuildingService)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local LootService = require(ServerScriptService.Services.LootService)
 local PhaseService = require(ServerScriptService.Services.PhaseService)
@@ -724,6 +725,42 @@ HANDLERS.Detect = function(m, t, position)
 	end
 end
 
+-- Raid breach (M11): a wall or door between the monster and its goal gets hit instead.
+-- True while the monster is busy with a structure.
+local function tryBreach(m: Monster, t: number, goal: Vector3): boolean
+	local damage = (GameConfig.Raid.BreachDamage :: { [string]: number })[m.def.Id]
+	local runtime = workspace:FindFirstChild("Runtime")
+	local structures = if runtime then runtime:FindFirstChild("Structures") else nil
+	if not damage or not structures or not PhaseService.IsRaidActive() then
+		return false
+	end
+	local position = m.root.Position
+	local direction = flat(goal - position)
+	if direction.Magnitude < 0.1 then
+		return false
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { structures }
+	local hit = workspace:Raycast(position, direction.Unit * (m.def.AttackRange + 2), params)
+	local instance: Instance? = if hit then hit.Instance else nil
+	while instance and instance ~= structures and instance:GetAttribute("PieceId") == nil do
+		instance = instance.Parent
+	end
+	if not instance or instance == structures then
+		return false
+	end
+	face(m, goal)
+	m.humanoid:MoveTo(position)
+	m.stuckSince = t
+	m.stuckPos = position
+	if t >= m.nextAttack then
+		m.nextAttack = t + GameConfig.Raid.BreachCooldown
+		BuildingService.DamagePiece(instance:GetAttribute("PieceId") :: string, damage, nil)
+	end
+	return true
+end
+
 HANDLERS.Chase = function(m, t, position)
 	local def = m.def
 	local info = if m.targetId then playerById[m.targetId] else nil
@@ -740,6 +777,9 @@ HANDLERS.Chase = function(m, t, position)
 	if visible then
 		m.lastSeen = info.position
 		m.lastSeenAt = t
+	end
+	if not visible and tryBreach(m, t, info.position) then
+		return
 	end
 	if
 		(not visible and t - m.lastSeenAt > def.LoseSightSeconds)
@@ -795,6 +835,9 @@ HANDLERS.Search = function(m, t, position)
 		return
 	end
 	local goal = m.lastSeen
+	if goal and tryBreach(m, t, goal) then
+		return
+	end
 	if not goal or t >= m.stateUntil or flatDistance(position, goal) < 4 or checkStuck(m, t) then
 		toReturn(m, t)
 		return

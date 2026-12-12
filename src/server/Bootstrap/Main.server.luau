@@ -35,6 +35,7 @@ local SERVICE_ORDER: { string } = {
 	"LootService", -- uses Inventory
 	"MonsterService", -- uses Phase, Group, Base and Loot; combat registers itself as its damage bridge
 	"CombatService", -- uses Group, Inventory, Loot, Base, Building, Spawn and Survival
+	"RaidService", -- uses Phase
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 }
 

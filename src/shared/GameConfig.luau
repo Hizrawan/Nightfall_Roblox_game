@@ -55,10 +55,10 @@ local GameConfig = {
 	Phases = {
 		-- Order of the cycle: Day -> NightPreparation -> RaidActive -> NightEnding
 		Order = { "Day", "NightPreparation", "RaidActive", "NightEnding" },
-		Day = { Duration = 90, MinDuration = 30 }, -- 1 min 30 sec
-		NightPreparation = { Duration = 30, MinDuration = 10 },
-		RaidActive = { Duration = 2 * MINUTE, MinDuration = 10 },
-		NightEnding = { Duration = 30, MinDuration = 10 },
+		Day = { Duration = 11 * MINUTE, MinDuration = 30 }, -- 10-12 min
+		NightPreparation = { Duration = 2 * MINUTE, MinDuration = 10 },
+		RaidActive = { Duration = 8 * MINUTE, MinDuration = 10 },
+		NightEnding = { Duration = 2 * MINUTE, MinDuration = 10 },
 	},
 
 	-- Visual only. Gameplay decisions use server timers, never ClockTime (GDD Bab 10.1).
@@ -190,6 +190,13 @@ local GameConfig = {
 	-- Monsters and wildlife (GDD Bab 11). Per-archetype stats live in MonsterConfig. All PROPOSED
 	-- except the GDD 11.4 values (budget 30, max 4 per player in 120 studs, 10 Hz AI, spawn >= 60 studs
 	-- out of sight, despawn beyond 300 studs).
+	-- M11 raid (GDD Bab 12.3).
+	Raid = {
+		WarningLeadSeconds = 30, -- banner this long before Raid Active
+		BreachDamage = { NightStalker = 8 }, -- PROPOSED: per swing on a wall/door; archetypes not listed never breach
+		BreachCooldown = 1.5,
+	},
+
 	Monsters = {
 		TickRate = 10, -- Hz of the single central AI loop
 		Batches = 2, -- each monster is updated every Batches ticks

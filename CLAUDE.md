@@ -128,6 +128,10 @@ SetOpen(false) (removes all monsters) at End, Reset at Wipe. Studio helpers: `Ga
 Not in M10: structure damage / Base Brute (raid, M11: until then a closed door fully stops stalkers), animations, sounds, HP bars, MonsterAlert
 remote, boar fleeing at low HP, per-night stat scaling beyond head-count.
 Next: verify M1-M10 in Studio (esp. M10: Humanoid rig with only a root part, ground/water spawn checks, pathing around structures), then M11.
+M11 first pass (NOT run in Studio, not type-checked): `RaidService` + client `RaidUI` (warning 30 s before Raid Active, start, end),
+Night Stalkers breach walls/doors in their way during Raid Active (`GameConfig.Raid`, PROPOSED). Already there from M7/M9: raid-only
+structure damage, melee x0.3, attack notice to the owning group. Not done: offline raid protection (blocked: BaseService releases a base
+as soon as no original member is in the server, needs a reconnect grace first), Storage piece/raid loot, repair remote.
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.
