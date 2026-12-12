@@ -19,6 +19,9 @@ export type RemoteName =
 	| "GroupSetLock"
 	| "GroupListUpdated"
 	| "GroupResult"
+	| "InventoryChanged"
+	| "RequestInventory"
+	| "GatherFeedback"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -34,6 +37,9 @@ local REMOTE_NAMES: { RemoteName } = {
 	"GroupSetLock", -- C->S: (locked: boolean) leader only
 	"GroupListUpdated", -- S->C: GroupListPayload
 	"GroupResult", -- S->C: GroupResultPayload
+	"InventoryChanged", -- S->C: InventoryPayload (full snapshot, small enough for MVP)
+	"RequestInventory", -- C->S: ask for the inventory snapshot (controller start)
+	"GatherFeedback", -- S->C: GatherFeedbackPayload
 }
 
 local FOLDER_NAME = "Remotes"

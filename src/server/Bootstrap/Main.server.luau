@@ -25,8 +25,9 @@ local SERVICE_ORDER: { string } = {
 	"PhaseService",
 	"GroupService",
 	"SpawnService",
-	"SessionService", -- commands Phase, Group and Spawn, so it loads after them
-	-- "InventoryService",
+	"InventoryService",
+	"ResourceService", -- uses Group and Inventory
+	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 }
 
 local loaded: { { name: string, service: Service } } = {}

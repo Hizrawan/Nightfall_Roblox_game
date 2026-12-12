@@ -19,6 +19,14 @@ local CLOCK_TIME: { [Types.PhaseName]: { From: number, To: number } } = {
 	NightEnding = GameConfig.Visual.ClockTime.NightEnding,
 }
 
+local PHASE_CONFIG: { [Types.PhaseName]: { Duration: number, MinDuration: number } } = {
+	Day = GameConfig.Phases.Day,
+	NightPreparation = GameConfig.Phases.NightPreparation,
+	RaidActive = GameConfig.Phases.RaidActive,
+	NightEnding = GameConfig.Phases.NightEnding,
+}
+local PHASE_ORDER: { Types.PhaseName } = { "Day", "NightPreparation", "RaidActive", "NightEnding" }
+
 local currentPhase: Types.PhaseState? = nil
 local sessionState: Types.SessionState = "Lobby"
 
@@ -42,8 +50,42 @@ local function clockTimeFor(phase: Types.PhaseState): number
 	return (from + (to - from) * alpha) % 24
 end
 
+-- Same clamp PhaseService applies, so client and server agree on every phase length.
+local function configuredDuration(name: Types.PhaseName): number
+	local config = PHASE_CONFIG[name]
+	return math.max(config.Duration, config.MinDuration)
+end
+
 function PhaseController.GetPhase(): Types.PhaseState?
 	return currentPhase
+end
+
+export type Countdowns = {
+	phaseRemaining: number, -- seconds left in the current phase
+	untilNight: number?, -- seconds until NightPreparation starts (nil during the night)
+	untilDawn: number?, -- seconds until the next Day starts (nil during the day)
+}
+
+-- Display-only countdowns derived from the server phase timestamps (GDD Bab 10.1).
+-- Returns nil while no session phase is running. Never use these for gameplay decisions.
+function PhaseController.GetCountdowns(): Countdowns?
+	local phase = currentPhase
+	if not phase then
+		return nil
+	end
+	local remaining = math.max(0, phase.startedAt + phase.duration - workspace:GetServerTimeNow())
+
+	if phase.name == "Day" then
+		return { phaseRemaining = remaining, untilNight = remaining, untilDawn = nil }
+	end
+
+	-- Night phases: add the full length of every night phase still to come.
+	local untilDawn = remaining
+	local currentIndex = table.find(PHASE_ORDER, phase.name) or #PHASE_ORDER
+	for index = currentIndex + 1, #PHASE_ORDER do
+		untilDawn += configuredDuration(PHASE_ORDER[index])
+	end
+	return { phaseRemaining = remaining, untilNight = nil, untilDawn = untilDawn }
 end
 
 function PhaseController.GetSessionState(): Types.SessionState

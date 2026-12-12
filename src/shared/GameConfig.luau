@@ -42,6 +42,7 @@ local GameConfig = {
 		MinPlayers = 1,
 		LobbyCountdown = 15, -- seconds to pick Solo/Team when testing alone
 		SessionDuration = 30 * MINUTE, -- short session for testing (GDD Bab 23.4)
+		GrantStarterTools = true, -- Axe + Pickaxe on spawn until crafting (M5) exists
 	},
 
 	Phases = {
@@ -63,8 +64,25 @@ local GameConfig = {
 		},
 	},
 
+	Inventory = {
+		BagSlots = 20, -- GDD Bab 6.4, PROPOSED
+		HotbarSlots = 5,
+	},
+
+	-- Per-node tables (drops, tiers, zone counts) live in ResourceConfig.
 	Resources = {
-		Respawn = { Min = 3 * MINUTE, Max = 7 * MINUTE }, -- plus jitter
+		Respawn = { Min = 3 * MINUTE, Max = 7 * MINUTE }, -- clamp for the jittered node timer
+		RespawnJitter = 0.2, -- +/- fraction applied to each node's base respawn time
+		GatherCooldown = 0.5, -- seconds between accepted gathers per player
+		MaxGatherDistance = 12, -- studs, server-checked (prompt range is a little smaller)
+		PromptDistance = 9, -- ProximityPrompt activation range
+		PromptHoldDuration = 0.3, -- swing time, seconds
+		MinNodeSpacing = 8, -- studs between nodes
+		SpawnZoneClearance = 25, -- studs kept free around beach SpawnZone parts
+		-- Anti-farm soft cap (GDD 6.3): above PerMinute items in a minute, yield is scaled down
+		-- (never below 1 item per hit).
+		SoftCap = { PerMinute = 60, OverCapMultiplier = 0.25 },
+		RateLimit = { Max = 8, Window = 5 }, -- gather triggers per player per window
 	},
 
 	Social = {

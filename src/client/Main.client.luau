@@ -14,6 +14,10 @@ local CONTROLLER_ORDER: { string } = {
 	"PhaseController",
 	"GroupController",
 	"LobbyUI",
+	"PhaseHUD",
+	"InventoryController",
+	"ResourceController",
+	"InventoryUI",
 	-- "InputController",
 	-- "UIController",
 }

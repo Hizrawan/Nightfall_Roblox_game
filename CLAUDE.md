@@ -33,7 +33,18 @@ M3 written (unverified in Studio): `GroupService`, `SpawnService`, lobby countdo
 `SessionService`, client `GroupController` + `LobbyUI`, `Locale` (id/en strings; add keys to BOTH tables).
 Group actions are lobby-only (formation gate opened by SessionService); reasons are stable codes
 (`err.<Code>` keys in Locale). Studio testing uses `GameConfig.Dev` (MinPlayers 1, 15 s countdown).
-Next: verify M1-M3 in Studio, then M4 resource gathering.
+M4 written (unverified in Studio): `InventoryService` (bag 20 + hotbar 5, atomic Add/Remove/Move, no
+yields), `ResourceService` (nodes spawned at session start under `Workspace/Runtime/Resources`, tagged
+`ResourceNode`, gathered through server-created ProximityPrompts; server checks distance, cooldown, tool
+tier, bag space, soft cap), `ItemConfig` and `ResourceConfig` (derived configs for keyed tables; scalar
+tunables stay in `GameConfig.Resources` / `Inventory`), client `InventoryController`, `ResourceController`,
+`InventoryUI`. Studio gives testers a stone axe + pickaxe (`GameConfig.Dev.GrantStarterTools`) until M5.
+Not in M4: InventoryMove/Drop remotes, tool durability use, equip (hotbar stands in for "tools in hand").
+HUD: `PhaseHUD` shows the phase and two countdowns (night falls in / dawn in), derived from server phase
+timestamps via `PhaseController.GetCountdowns()`. Display only.
+Type-check: `rojo sourcemap default.project.json -o sourcemap.json` then
+`luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src` (clean as of M4).
+Next: verify M1-M4 in Studio, then M5 crafting (consumes `InventoryService.HasItems/RemoveItem/AddItem`).
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

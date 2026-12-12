@@ -41,6 +41,15 @@ Build the graybox first (above), then Play. In Studio the session countdown is 1
 Test > Clients and Servers (2-4 players, Start) to try teams, joining, locking and kicking.
 Production values are `GameConfig.Lobby` (4 players, 60 s countdown, both placeholders).
 
+## Testing resource gathering (M4)
+
+Build the graybox first, then Play (Studio grants a stone axe and pickaxe, `GameConfig.Dev`). When the
+session starts, nodes appear in the Forest (trees, bushes, fruit), Rocky Highlands (boulders, scrap) and
+Beach (bushes, springs, scrap). Walk up and hold the prompt (E on keyboard). Trees need an axe,
+boulders and scrap piles need a pickaxe; bushes, fruit and springs work bare-handed. The bag opens with
+the Bag button or the B key. Node counts, yields, respawn times and the soft cap are in
+`src/shared/ResourceConfig.luau` and `GameConfig.Resources`.
+
 ## Structure (GDD Bab 19.2)
 
 | Repo path | Roblox location | Purpose |

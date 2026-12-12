@@ -69,12 +69,32 @@ export type GroupResultPayload = {
 	reason: string?,
 }
 
+export type NodeType = "Tree" | "Rock" | "Bush" | "BerryBush" | "ScrapPile" | "WaterSpring"
+
 export type ItemStack = { id: string, qty: number, durability: number? }
 
 export type InventoryData = {
 	slots: { [number]: ItemStack? }, -- 1..capacity
 	hotbar: { [number]: ItemStack? }, -- 1..5
 	capacity: number,
+}
+
+-- Payload of the InventoryChanged remote. Remotes drop the array shape of tables with gaps,
+-- so both lists are dense and an empty slot is `false`.
+export type InventoryPayload = {
+	capacity: number,
+	slots: { ItemStack | false },
+	hotbar: { ItemStack | false },
+}
+
+-- Reply to a gather attempt. `reason` is a stable code the client maps to text, e.g.
+-- NeedAxe, NeedPickaxe, InventoryFull. On success itemId/qty say what was added.
+export type GatherFeedbackPayload = {
+	ok: boolean,
+	nodeType: string?,
+	itemId: string?,
+	qty: number?,
+	reason: string?,
 }
 
 export type PlayerSession = {

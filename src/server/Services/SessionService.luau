@@ -3,7 +3,7 @@
 -- Lobby -> Starting -> InSession -> Ending -> Wipe -> Lobby, the lobby countdown, the session
 -- id, late join and the wipe. It is the only service allowed to end a session.
 -- Lifecycle note: Init/Start are the bootstrap hooks, so the GDD's "Start()" is BeginSession().
--- Not yet implemented (later milestones): PlayerSession records (need inventory, M4),
+-- Not yet implemented (later milestones): PlayerSession records (inventory lives in InventoryService),
 -- Night Record / PlayerStats hooks on Ending (M16), reconnect grace (M9+), empty-server pause.
 
 local HttpService = game:GetService("HttpService")
@@ -18,7 +18,9 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local GroupService = require(ServerScriptService.Services.GroupService)
+local InventoryService = require(ServerScriptService.Services.InventoryService)
 local PhaseService = require(ServerScriptService.Services.PhaseService)
+local ResourceService = require(ServerScriptService.Services.ResourceService)
 local SpawnService = require(ServerScriptService.Services.SpawnService)
 
 local state: Types.SessionState = "Lobby"
@@ -170,6 +172,14 @@ local function clearRuntime()
 	end
 end
 
+-- Studio-only: crafting (M5) does not exist yet, so testers get a stone axe and pickaxe.
+local function grantDevKit(player: Player)
+	if RunService:IsStudio() and GameConfig.Dev.GrantStarterTools then
+		InventoryService.AddItem(player, "StoneAxe", 1)
+		InventoryService.AddItem(player, "StonePickaxe", 1)
+	end
+end
+
 -- Late join (GDD Bab 5.4, PROPOSED): Solo until Night 1 ends, otherwise wait as a spectator.
 local function handleLatePlayer(player: Player)
 	if state ~= "InSession" then
@@ -179,6 +189,7 @@ local function handleLatePlayer(player: Player)
 	if phase and phase.day <= GameConfig.LateJoin.LastDay then
 		local group = GroupService.ForceSolo(player)
 		SpawnService.SpawnLateJoiner(group)
+		grantDevKit(player)
 	else
 		spectators[player.UserId] = true
 	end
@@ -252,10 +263,17 @@ function SessionService.BeginSession(): boolean
 	SpawnService.AllocateInitialSpawns(created.groups)
 
 	setState("InSession")
+	InventoryService.Reset()
+	ResourceService.SpawnNodes()
+	for _, player in Players:GetPlayers() do
+		if GroupService.GetGroupOf(player) then
+			grantDevKit(player)
+		end
+	end
 	PhaseService.Begin()
 
 	task.delay(sessionDuration(), function()
-		if token == sessionToken and state == "InSession" then
+		if token == sessionToken and SessionService.GetState() == "InSession" then
 			SessionService.End("Timeout")
 		end
 	end)
@@ -272,10 +290,11 @@ function SessionService.End(reason: string)
 
 	setState("Ending")
 	PhaseService.Stop()
+	ResourceService.SetGatheringOpen(false)
 	SessionService.Ended:Fire(reason)
 
 	task.delay(GameConfig.Session.EndingDuration, function()
-		if token == sessionToken and state == "Ending" then
+		if token == sessionToken and SessionService.GetState() == "Ending" then
 			SessionService.Wipe()
 		end
 	end)
@@ -290,6 +309,8 @@ function SessionService.Wipe()
 	clearRuntime()
 	GroupService.Reset()
 	SpawnService.Reset()
+	ResourceService.Reset()
+	InventoryService.Reset()
 	table.clear(spectators)
 	session = nil
 	SessionService.Wiped:Fire()

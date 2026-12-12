@@ -336,8 +336,9 @@ local function setVisible(show: boolean)
 	end
 	if show then
 		main.Visible = true
-		fadeTween = TweenService:Create(main, FADE_INFO, { GroupTransparency = 0 })
-		fadeTween:Play()
+		local tween = TweenService:Create(main, FADE_INFO, { GroupTransparency = 0 })
+		fadeTween = tween
+		tween:Play()
 	else
 		local tween = TweenService:Create(main, FADE_INFO, { GroupTransparency = 1 })
 		fadeTween = tween
