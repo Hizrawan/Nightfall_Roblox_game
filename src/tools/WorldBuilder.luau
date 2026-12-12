@@ -7,7 +7,9 @@
 --
 -- It writes terrain (heightmap island, ocean at SeaLevel) and creates, under
 -- Workspace/World/<IslandId>: zone marker discs (tagged Zone / SafeZone / NoBuildZone /
--- ResourceZone), SpawnZone parts on the beach, and a SpawnLocation at the Gathering Point.
+-- ResourceZone) and SpawnZone parts on the beach. The pre-game lobby (a separate platform with
+-- the only SpawnLocation) is built by LobbyBuilder; run `WorldBuilder.buildLobby()` alone to
+-- add it to an existing graybox without touching terrain.
 -- The result is saved in the place file; Rojo does not sync it.
 -- WARNING: build() calls Terrain:Clear(); hand-sculpted terrain is lost. Re-running needs
 -- build({ rebuild = true }).
@@ -17,7 +19,10 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ServerScriptService = game:GetService("ServerScriptService")
+
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
+local LobbyBuilder = require(ServerScriptService.Systems.LobbyBuilder)
 
 type Zone = WorldConfig.Zone
 
@@ -286,25 +291,15 @@ local function buildSpawnZones(parent: Instance): number
 	return built
 end
 
-local function buildLobbySpawn(parent: Instance)
-	local zone = WorldConfig.GetZone("GatheringPoint")
-	if not zone then
-		warn("[WorldBuilder] no GatheringPoint zone defined")
-		return
-	end
-	local h = heightAt(zone.Center.X, zone.Center.Y)
-	local spawn = Instance.new("SpawnLocation")
-	spawn.Name = "GatheringSpawn"
-	spawn.Anchored = true
-	spawn.Neutral = true
-	spawn.Duration = 0
-	spawn.Size = Vector3.new(14, 1, 14)
-	spawn.Transparency = 0.5
-	spawn.CFrame = CFrame.new(zone.Center.X, h + 0.5, zone.Center.Y)
-	spawn:SetAttribute("IslandId", WorldConfig.IslandId)
-	spawn:SetAttribute("ZoneId", zone.Id)
-	CollectionService:AddTag(spawn, "LobbySpawn")
-	spawn.Parent = parent
+-- Builds only the separate lobby (edit mode) and removes the old in-world lobby spawn.
+-- Use this on a place built before the lobby was split from the island.
+function WorldBuilder.buildLobby(): boolean
+	assert(not RunService:IsRunning(), "WorldBuilder runs in edit mode only")
+	ChangeHistoryService:SetWaypoint("Before Nightfall lobby")
+	LobbyBuilder.ensure()
+	ChangeHistoryService:SetWaypoint("Nightfall lobby built")
+	print("[WorldBuilder] lobby ready. Save the place (Ctrl+S).")
+	return true
 end
 
 function WorldBuilder.heightAt(x: number, z: number): number
@@ -352,7 +347,6 @@ function WorldBuilder.build(options: BuildOptions?): boolean
 	island:SetAttribute("IslandId", WorldConfig.IslandId)
 	local zonesFolder = getOrCreateFolder(island, "Zones")
 	local spawnFolder = getOrCreateFolder(island, "SpawnZones")
-	local lobbyFolder = getOrCreateFolder(island, "Lobby")
 
 	local zoneCount = 0
 	for _, zone in WorldConfig.Zones do
@@ -362,7 +356,7 @@ function WorldBuilder.build(options: BuildOptions?): boolean
 		end
 	end
 	local spawnCount = buildSpawnZones(spawnFolder)
-	buildLobbySpawn(lobbyFolder)
+	LobbyBuilder.ensure() -- the separate pre-game lobby (WorldConfig.Lobby)
 
 	ChangeHistoryService:SetWaypoint("Nightfall graybox built")
 	print(

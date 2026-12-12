@@ -28,9 +28,8 @@ local GameConfig = {
 	},
 
 	Lobby = {
-		MinPlayers = 4, -- PROPOSED (GDD Bab 5.2): countdown starts at this many players
-		CountdownDuration = 60, -- placeholder, seconds
-		MaxWait = 5 * MINUTE, -- placeholder: start anyway once anyone has waited this long
+		MinPlayers = 4, -- PROPOSED (GDD Bab 5.2): the Start button needs this many players
+		CountdownDuration = 30, -- seconds between pressing Start and the teleport
 	},
 
 	LateJoin = {
@@ -40,7 +39,7 @@ local GameConfig = {
 	-- Studio-only conveniences; the server ignores these outside Studio.
 	Dev = {
 		MinPlayers = 1,
-		LobbyCountdown = 15, -- seconds to pick Solo/Team when testing alone
+		LobbyCountdown = 30, -- seconds between Start and teleport; lower it for quick tests
 		SessionDuration = 30 * MINUTE, -- short session for testing (GDD Bab 23.4)
 		GrantStarterTools = true, -- Axe + Pickaxe on spawn until crafting (M5) exists
 	},
@@ -106,6 +105,10 @@ local GameConfig = {
 	},
 
 	Spawn = {
+		-- Where groups appear when the session starts: "GatheringPoint" (the safe zone inside
+		-- the world, spread on a ring) or "Beach" (the SpawnZone arc, GDD Bab 5.3).
+		InitialMode = "GatheringPoint",
+		GatheringRingRadius = 34, -- studs from the zone centre
 		RespawnTimer = { Min = 5, Max = 15 }, -- grows gradually
 		MinGroupDistance = 150, -- PROPOSED (GDD Bab 5.3), best-effort on the beach arc
 		MemberSpawnRadius = 10, -- team members spawn within this radius of their zone centre

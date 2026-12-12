@@ -22,6 +22,7 @@ export type RemoteName =
 	| "InventoryChanged"
 	| "RequestInventory"
 	| "GatherFeedback"
+	| "LobbyStartRequest"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -40,6 +41,7 @@ local REMOTE_NAMES: { RemoteName } = {
 	"InventoryChanged", -- S->C: InventoryPayload (full snapshot, small enough for MVP)
 	"RequestInventory", -- C->S: ask for the inventory snapshot (controller start)
 	"GatherFeedback", -- S->C: GatherFeedbackPayload
+	"LobbyStartRequest", -- C->S: press the Start button (starts the lobby countdown)
 }
 
 local FOLDER_NAME = "Remotes"

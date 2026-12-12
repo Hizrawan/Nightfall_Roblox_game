@@ -19,6 +19,7 @@ local joinRemote: RemoteEvent? = nil
 local leaveRemote: RemoteEvent? = nil
 local kickRemote: RemoteEvent? = nil
 local lockRemote: RemoteEvent? = nil
+local startRemote: RemoteEvent? = nil
 
 local GroupController = {}
 
@@ -47,6 +48,7 @@ function GroupController.Start()
 	leaveRemote = Remotes.get("GroupLeave")
 	kickRemote = Remotes.get("GroupKick")
 	lockRemote = Remotes.get("GroupSetLock")
+	startRemote = Remotes.get("LobbyStartRequest")
 
 	listRemote.OnClientEvent:Connect(function(payload: Types.GroupListPayload)
 		groupList = payload
@@ -97,6 +99,13 @@ end
 function GroupController.SetLock(locked: boolean)
 	if lockRemote then
 		lockRemote:FireServer(locked)
+	end
+end
+
+-- Start button: asks the server to begin the lobby countdown (it validates and may refuse).
+function GroupController.StartSession()
+	if startRemote then
+		startRemote:FireServer()
 	end
 end
 

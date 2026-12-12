@@ -44,7 +44,13 @@ HUD: `PhaseHUD` shows the phase and two countdowns (night falls in / dawn in), d
 timestamps via `PhaseController.GetCountdowns()`. Display only.
 Type-check: `rojo sourcemap default.project.json -o sourcemap.json` then
 `luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src` (clean as of M4).
-Next: verify M1-M4 in Studio, then M5 crafting (consumes `InventoryService.HasItems/RemoveItem/AddItem`).
+Lobby split (after M4, unverified in Studio): players spawn on a separate platform (`WorldConfig.Lobby`,
+built by `src/server/Systems/LobbyBuilder.luau`), a Start button (`LobbyStartRequest` remote ->
+`SessionService.RequestStart`) begins a 30 s countdown, nothing auto-starts, and `SpawnService` teleports
+groups to the in-world Gathering Point ring (`GameConfig.Spawn.InitialMode`; "Beach" keeps the old arc).
+Players placed in the world respawn at the Gathering Point until M9 respawn points exist. This changes GDD
+Bab 5 (lobby was the in-world Gathering Point, spawn on the beach): record it in the GDD when confirmed.
+Next: verify M1-M4 and the lobby flow in Studio, then M5 crafting (consumes `InventoryService.HasItems/RemoveItem/AddItem`).
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

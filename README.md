@@ -34,12 +34,25 @@ It writes terrain plus zone markers, 12 beach `SpawnZone` parts and a `Gathering
 editing `WorldConfig` (this clears ALL terrain). Pass `maxPhase = 2` to also build Ruins, Shipwreck
 and Extraction Point. The generated geometry is stored in the place file, not synced by Rojo.
 
+## Pre-game lobby (separate from the island)
+
+Players spawn on a walled platform far from the island (`WorldConfig.Lobby`), pick Solo/Team, and
+anyone presses **Start**. A 30 s countdown runs (`GameConfig.Lobby.CountdownDuration`; Studio uses
+`GameConfig.Dev.LobbyCountdown`), then the session starts and every group is teleported to the
+Gathering Point zone inside the world (`GameConfig.Spawn.InitialMode`, set it to `"Beach"` for the old
+beach spawns). The platform is created at server start if missing. To save it in the place file and
+remove the old in-world lobby spawn from an existing graybox, run in edit mode:
+
+```lua
+require(game.ServerStorage.Tools.WorldBuilder).buildLobby()
+```
+
 ## Testing the lobby (M3)
 
-Build the graybox first (above), then Play. In Studio the session countdown is 15 s with a
-1-player minimum (`GameConfig.Dev`); pick Solo or create a team before it ends. Use
+Build the graybox first (above), then Play. In Studio the Start button needs only 1 player
+(`GameConfig.Dev`); pick Solo or create a team, then press Start. Use
 Test > Clients and Servers (2-4 players, Start) to try teams, joining, locking and kicking.
-Production values are `GameConfig.Lobby` (4 players, 60 s countdown, both placeholders).
+Production values are `GameConfig.Lobby` (4 players to enable Start, 30 s countdown, both placeholders).
 
 ## Testing resource gathering (M4)
 

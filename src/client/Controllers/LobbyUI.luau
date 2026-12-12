@@ -32,6 +32,7 @@ local statusLabel: any
 local teamList: any
 local myTeamContent: any
 local modeButtons: { solo: any, create: any, nameBox: any }
+local startButton: any
 local fadeTween: Tween? = nil
 local errorText: string? = nil
 local errorUntil = 0
@@ -167,6 +168,8 @@ local function renderStatus()
 		if endsAt then
 			local remaining = math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
 			text = Locale.format("status.countdown", remaining)
+		elseif lobby.playerCount >= lobby.minPlayers then
+			text = Locale.format("status.ready", lobby.playerCount)
 		else
 			text = Locale.format("status.waiting", lobby.playerCount, lobby.minPlayers)
 		end
@@ -175,6 +178,12 @@ local function renderStatus()
 	end
 	statusLabel.Text = text
 	statusLabel.TextColor3 = color
+
+	-- The server validates the request; this only greys the button when it would be refused.
+	local canStart = sessionState == "Lobby"
+		and lobby.countdownEndsAt == nil
+		and lobby.playerCount >= lobby.minPlayers
+	setEnabled(startButton, canStart)
 end
 
 local function renderMyTeam()
@@ -473,10 +482,17 @@ local function build()
 
 	statusLabel = makeLabel("", main, {
 		Position = UDim2.fromScale(0.03, 0.9),
-		Size = UDim2.fromScale(0.94, 0.07),
+		Size = UDim2.fromScale(0.6, 0.07),
 		TextXAlignment = Enum.TextXAlignment.Center,
+		TextWrapped = true,
 		Font = Enum.Font.GothamMedium,
 	})
+
+	startButton = makeButton(Locale.get("lobby.start"), COLOR_ACCENT, main, function()
+		GroupController.StartSession()
+	end)
+	startButton.Position = UDim2.fromScale(0.66, 0.895)
+	startButton.Size = UDim2.fromScale(0.32, 0.085)
 
 	-- Shown over the game when the player waits for the next session.
 	banner = make("TextLabel", {

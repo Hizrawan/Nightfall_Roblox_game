@@ -1,6 +1,7 @@
 --!strict
 -- SessionService (GDD Bab 5, 14, 19.3.1): owns the session state machine
--- Lobby -> Starting -> InSession -> Ending -> Wipe -> Lobby, the lobby countdown, the session
+-- Lobby -> Starting -> InSession -> Ending -> Wipe -> Lobby, the lobby Start button and its
+-- countdown (the lobby is a separate platform; the session teleports players into the world), the session
 -- id, late join and the wipe. It is the only service allowed to end a session.
 -- Lifecycle note: Init/Start are the bootstrap hooks, so the GDD's "Start()" is BeginSession().
 -- Not yet implemented (later milestones): PlayerSession records (inventory lives in InventoryService),
@@ -28,14 +29,15 @@ local session: Types.SessionData? = nil
 local sessionToken = 0
 local countdownEndsAt: number? = nil
 local countdownToken = 0
-local forceToken = 0
-local forceScheduled = false
 local spectators: { [number]: boolean } = {}
 
 local stateRemote: RemoteEvent
 local requestRemote: RemoteEvent
 local lobbyRemote: RemoteEvent
 local snapshotLimiter = RateLimiter.new(5, 10)
+local startLimiter = RateLimiter.new(3, 5)
+local startRemote: RemoteEvent
+local resultRemote: RemoteEvent
 
 local SessionService = {}
 
@@ -93,28 +95,24 @@ local function cancelCountdown()
 	countdownEndsAt = nil
 end
 
-local function cancelForce()
-	forceToken += 1
-	forceScheduled = false
-end
-
--- Start anyway once anyone has waited this long (GDD Bab 5.2: "atau timer habis").
-local function scheduleForceStart()
-	if forceScheduled then
-		return
-	end
-	forceScheduled = true
-	forceToken += 1
-	local token = forceToken
-	task.delay(GameConfig.Lobby.MaxWait, function()
-		if token == forceToken and state == "Lobby" and #Players:GetPlayers() > 0 then
+-- Starts the lobby countdown; when it ends the session begins and everyone is teleported
+-- from the lobby platform into the world.
+local function startCountdown()
+	countdownToken += 1
+	local token = countdownToken
+	local duration = countdownDuration()
+	countdownEndsAt = workspace:GetServerTimeNow() + duration
+	task.delay(duration, function()
+		if token == countdownToken and SessionService.GetState() == "Lobby" then
 			SessionService.BeginSession()
 		end
 	end)
+	broadcastLobby(#Players:GetPlayers())
 end
 
--- Re-checks whether the lobby countdown should run. `excluding` is a player who is leaving
--- (still listed in Players during PlayerRemoving).
+-- Keeps the lobby status fresh when players come and go. A running countdown is cancelled
+-- if too many players leave; nothing ever starts on its own (only the Start button does).
+-- `excluding` is a player who is leaving (still listed in Players during PlayerRemoving).
 local function evaluateLobby(excluding: Player?)
 	if state ~= "Lobby" then
 		return
@@ -123,26 +121,7 @@ local function evaluateLobby(excluding: Player?)
 	if excluding then
 		count -= 1
 	end
-
-	if count >= 1 then
-		scheduleForceStart()
-	else
-		cancelForce()
-	end
-
-	if count >= minPlayers() then
-		if countdownEndsAt == nil then
-			countdownToken += 1
-			local token = countdownToken
-			local duration = countdownDuration()
-			countdownEndsAt = workspace:GetServerTimeNow() + duration
-			task.delay(duration, function()
-				if token == countdownToken and state == "Lobby" then
-					SessionService.BeginSession()
-				end
-			end)
-		end
-	else
+	if countdownEndsAt ~= nil and count < minPlayers() then
 		cancelCountdown()
 	end
 	broadcastLobby(count)
@@ -155,7 +134,6 @@ local function setState(newState: Types.SessionState)
 	GroupService.SetFormationOpen(newState == "Lobby")
 	if newState ~= "Lobby" then
 		cancelCountdown()
-		cancelForce()
 		broadcastLobby(#Players:GetPlayers())
 	end
 	stateRemote:FireAllClients(buildPayload())
@@ -199,6 +177,8 @@ function SessionService.Init()
 	stateRemote = Remotes.get("SessionStateChanged")
 	requestRemote = Remotes.get("RequestSessionState")
 	lobbyRemote = Remotes.get("LobbyStatusChanged")
+	startRemote = Remotes.get("LobbyStartRequest")
+	resultRemote = Remotes.get("GroupResult")
 end
 
 function SessionService.Start()
@@ -213,6 +193,19 @@ function SessionService.Start()
 		GroupService.SendSnapshot(player)
 	end)
 
+	startRemote.OnServerEvent:Connect(function(player: Player)
+		-- Takes no arguments, so only rate limiting is needed; the rest is state validation.
+		if not startLimiter:check(player) then
+			return
+		end
+		local ok, reason = SessionService.RequestStart()
+		if not ok then
+			local payload: Types.GroupResultPayload =
+				{ action = "LobbyStart", ok = false, reason = reason }
+			resultRemote:FireClient(player, payload)
+		end
+	end)
+
 	Players.PlayerAdded:Connect(function(player: Player)
 		if state == "Lobby" then
 			evaluateLobby(nil)
@@ -223,6 +216,7 @@ function SessionService.Start()
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		snapshotLimiter:clear(player)
+		startLimiter:clear(player)
 		spectators[player.UserId] = nil
 		if state == "Lobby" then
 			evaluateLobby(player)
@@ -230,6 +224,22 @@ function SessionService.Start()
 	end)
 
 	evaluateLobby(nil)
+end
+
+-- Start button: begins the lobby countdown. Returns (false, reason) with a stable error code
+-- (NotInLobby, AlreadyCounting, NotEnoughPlayers) when it cannot start.
+function SessionService.RequestStart(): (boolean, string?)
+	if SessionService.GetState() ~= "Lobby" then
+		return false, "NotInLobby"
+	end
+	if countdownEndsAt ~= nil then
+		return false, "AlreadyCounting"
+	end
+	if #Players:GetPlayers() < minPlayers() then
+		return false, "NotEnoughPlayers"
+	end
+	startCountdown()
+	return true, nil
 end
 
 -- Starts a session from the lobby. Returns false if one is already running.

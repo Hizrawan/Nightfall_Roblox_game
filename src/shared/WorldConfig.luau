@@ -39,6 +39,15 @@ WorldConfig.Size = 1024 -- studs per side, PROPOSED (GDD Bab 3.3)
 WorldConfig.IslandRadius = 430
 WorldConfig.SeaLevel = 0
 
+-- Separate pre-game lobby: a floating platform far from the island, so players never see or
+-- reach the world before the session starts. The session teleports them to the island's
+-- Gathering Point zone. Built by LobbyBuilder (WorldBuilder.buildLobby or at server start).
+WorldConfig.Lobby = table.freeze({
+	Center = Vector3.new(3000, 300, 0), -- centre of the platform surface
+	PlatformSize = 120, -- studs per side
+	WallHeight = 14,
+})
+
 -- Initial spawn points: a ring along the beach (GDD Bab 3.2, Beach = initial spawn).
 -- The builder drops points that would land in water and pulls them inland instead.
 WorldConfig.SpawnZones = table.freeze({
