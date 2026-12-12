@@ -20,6 +20,7 @@ local leaveRemote: RemoteEvent? = nil
 local kickRemote: RemoteEvent? = nil
 local lockRemote: RemoteEvent? = nil
 local startRemote: RemoteEvent? = nil
+local exitZoneRemote: RemoteEvent? = nil
 
 local GroupController = {}
 
@@ -49,6 +50,7 @@ function GroupController.Start()
 	kickRemote = Remotes.get("GroupKick")
 	lockRemote = Remotes.get("GroupSetLock")
 	startRemote = Remotes.get("LobbyStartRequest")
+	exitZoneRemote = Remotes.get("LobbyZoneExit")
 
 	listRemote.OnClientEvent:Connect(function(payload: Types.GroupListPayload)
 		groupList = payload
@@ -106,6 +108,13 @@ end
 function GroupController.StartSession()
 	if startRemote then
 		startRemote:FireServer()
+	end
+end
+
+-- Close / Leave in the lobby GUI: asks the server to walk the player out of the Gathering Point box.
+function GroupController.ExitLobbyZone()
+	if exitZoneRemote then
+		exitZoneRemote:FireServer()
 	end
 end
 

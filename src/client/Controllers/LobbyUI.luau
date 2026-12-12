@@ -2,8 +2,15 @@
 -- LobbyUI: Gathering Point screen (GDD Bab 5.1): mode panel, team list, my group panel and a
 -- status bar with the countdown and validation errors. It only renders server state and
 -- sends requests through GroupController; the server decides every outcome.
+-- The screen is not shown from the start: it opens when the local character walks into the
+-- Gathering Point box on the lobby platform (part tagged `LobbyZone`) and goes away when the
+-- player walks out, presses Close, or leaves their group (Close and Leave also ask the server to
+-- walk the character out of the box). While outside, a small hint banner shows what to do or the
+-- running countdown. Start is only enabled once the player has picked Solo or a Team (the server
+-- checks this too).
 -- Layout uses Scale + constraints so it holds on phones; rows use a fixed pixel height.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -33,6 +40,14 @@ local teamList: any
 local myTeamContent: any
 local modeButtons: { solo: any, create: any, nameBox: any }
 local startButton: any
+local hint: any
+local zonePart: BasePart? = nil
+local inZone = false
+local dismissed = false -- Close was pressed; stays true until the player has left the box
+local dismissedAt = 0
+local retriedExit = false
+local EXIT_RETRY_AFTER = 1.5 -- seconds: ask the server again if we are still inside the box
+local EXIT_GIVE_UP_AFTER = 3.5 -- then reopen the panel rather than leave the player stuck
 local fadeTween: Tween? = nil
 local errorText: string? = nil
 local errorUntil = 0
@@ -157,6 +172,7 @@ end
 local function renderStatus()
 	local sessionState = PhaseController.GetSessionState()
 	local lobby = GroupController.GetLobbyStatus()
+	local hasGroup = GroupController.GetState().mine ~= nil
 	local text = ""
 	local color = COLOR_TEXT
 
@@ -168,6 +184,8 @@ local function renderStatus()
 		if endsAt then
 			local remaining = math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
 			text = Locale.format("status.countdown", remaining)
+		elseif hasGroup == false then
+			text = Locale.get("status.chooseMode")
 		elseif lobby.playerCount >= lobby.minPlayers then
 			text = Locale.format("status.ready", lobby.playerCount)
 		else
@@ -181,6 +199,7 @@ local function renderStatus()
 
 	-- The server validates the request; this only greys the button when it would be refused.
 	local canStart = sessionState == "Lobby"
+		and hasGroup
 		and lobby.countdownEndsAt == nil
 		and lobby.playerCount >= lobby.minPlayers
 	setEnabled(startButton, canStart)
@@ -362,10 +381,34 @@ end
 
 local lastShown = false
 
+local function isPanelOpen(): boolean
+	return PhaseController.GetSessionState() == "Lobby" and inZone and not dismissed
+end
+
+-- Small banner while the panel is closed: the running countdown, or what to do next.
+local function renderHint()
+	local text: string? = nil
+	if PhaseController.GetSessionState() == "Lobby" and not isPanelOpen() then
+		local endsAt = GroupController.GetLobbyStatus().countdownEndsAt
+		if endsAt then
+			local remaining = math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
+			text = Locale.format("status.countdown", remaining)
+		elseif GroupController.GetState().mine == nil then
+			text = Locale.get("lobby.hintEnter")
+		else
+			text = Locale.get("lobby.hintStart")
+		end
+	end
+	hint.Visible = text ~= nil
+	if text then
+		hint.Text = text
+	end
+end
+
 local function renderVisibility()
 	local sessionState = PhaseController.GetSessionState()
 	local mine = GroupController.GetState().mine
-	local show = sessionState == "Lobby" or sessionState == "Starting"
+	local show = isPanelOpen()
 	if show ~= lastShown then
 		lastShown = show
 		setVisible(show)
@@ -373,6 +416,63 @@ local function renderVisibility()
 	local spectating = sessionState == "InSession" and mine == nil
 	banner.Visible = spectating
 	banner.Text = Locale.get("status.spectate")
+	renderHint()
+end
+
+-- Close button and Leave: hide the panel now and have the server walk us out of the box.
+local function closeAndExit()
+	dismissed = true
+	dismissedAt = os.clock()
+	retriedExit = false
+	renderVisibility()
+	GroupController.ExitLobbyZone()
+end
+
+local function computeInZone(): boolean
+	local zone = zonePart
+	if not zone or zone.Parent == nil then
+		return false
+	end
+	local character = localPlayer.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not root or not root:IsA("BasePart") then
+		return false
+	end
+	local relative = zone.CFrame:PointToObjectSpace(root.Position)
+	local half = zone.Size / 2
+	return math.abs(relative.X) <= half.X
+		and math.abs(relative.Y) <= half.Y
+		and math.abs(relative.Z) <= half.Z
+end
+
+-- Display-only check (the server never trusts it): opens / closes the panel on enter / exit.
+local function updateZone()
+	local nowInside = computeInZone()
+	if nowInside and dismissed then
+		-- The server did not move us out (rate limit, respawning...): retry once, then reopen.
+		local waited = os.clock() - dismissedAt
+		if waited >= EXIT_GIVE_UP_AFTER then
+			dismissed = false
+			renderVisibility()
+		elseif waited >= EXIT_RETRY_AFTER and not retriedExit then
+			retriedExit = true
+			GroupController.ExitLobbyZone()
+		end
+	end
+	if nowInside == inZone then
+		return
+	end
+	inZone = nowInside
+	if not nowInside then
+		dismissed = false
+	end
+	renderVisibility()
+end
+
+local function trackZone(instance: Instance)
+	if instance:IsA("BasePart") then
+		zonePart = instance
+	end
 end
 
 local function renderAll()
@@ -414,6 +514,10 @@ local function build()
 		Size = UDim2.fromScale(0.6, 0.08),
 		Font = Enum.Font.GothamBlack,
 	})
+
+	local closeButton = makeButton(Locale.get("lobby.close"), COLOR_DANGER, main, closeAndExit)
+	closeButton.Position = UDim2.fromScale(0.84, 0.015)
+	closeButton.Size = UDim2.fromScale(0.14, 0.075)
 
 	-- Left column: mode panel (top) and my group (bottom).
 	local _, modeContent = makePanel(
@@ -511,6 +615,23 @@ local function build()
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, banner)
 	make("UITextSizeConstraint", { MaxTextSize = 22 }, banner)
 
+	-- Shown while the panel is closed (outside the box): countdown or what to do next.
+	hint = make("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.04),
+		Size = UDim2.fromScale(0.6, 0.06),
+		Text = "",
+		TextScaled = true,
+		Font = Enum.Font.GothamMedium,
+		TextColor3 = COLOR_TEXT,
+		BackgroundColor3 = COLOR_PANEL,
+		BackgroundTransparency = 0.2,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, gui)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, hint)
+	make("UITextSizeConstraint", { MaxTextSize = 22 }, hint)
+
 	gui.Parent = playerGui
 end
 
@@ -520,20 +641,47 @@ function LobbyUI.Start()
 	GroupController.Updated:Connect(renderAll)
 	GroupController.LobbyChanged:Connect(renderStatus)
 	GroupController.Result:Connect(function(result: Types.GroupResultPayload)
-		if not result.ok then
+		if result.ok then
+			-- Leaving the group also leaves the box and hides the panel.
+			if result.action == "LeaveGroup" then
+				closeAndExit()
+			end
+		else
 			showError(result.reason)
 			renderStatus()
 		end
 	end)
-	PhaseController.SessionChanged:Connect(renderAll)
+	PhaseController.SessionChanged:Connect(function()
+		if PhaseController.GetSessionState() ~= "Lobby" then
+			-- The character leaves the lobby platform: forget where we stood.
+			inZone = false
+			dismissed = false
+		end
+		renderAll()
+	end)
+
+	for _, instance in CollectionService:GetTagged("LobbyZone") do
+		trackZone(instance)
+	end
+	CollectionService:GetInstanceAddedSignal("LobbyZone"):Connect(trackZone)
+	CollectionService:GetInstanceRemovedSignal("LobbyZone"):Connect(function(instance: Instance)
+		if instance == zonePart then
+			zonePart = nil
+		end
+	end)
 
 	renderAll()
 
-	-- Keeps the countdown and error text fresh.
+	-- Watches the box, and keeps the countdown and error text fresh.
 	task.spawn(function()
 		while true do
-			task.wait(0.25)
-			renderStatus()
+			task.wait(0.1)
+			-- Nothing to watch once a session runs (SessionChanged resets the state).
+			if PhaseController.GetSessionState() == "Lobby" then
+				updateZone()
+				renderStatus()
+				renderHint()
+			end
 		end
 	end)
 end

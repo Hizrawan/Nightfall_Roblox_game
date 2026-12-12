@@ -163,14 +163,9 @@ function InventoryService.CanAdd(player: Player, itemId: string, qty: number): b
 	return roomFor(inventoryOf(player), def) >= qty
 end
 
--- Adds as much as fits and returns how many were added (0..qty). Callers that need
--- all-or-nothing check CanAdd first; nothing is ever deleted when the bag is full.
-function InventoryService.AddItem(player: Player, itemId: string, qty: number): number
-	local def = ItemConfig.Get(itemId)
-	if not def or qty ~= math.floor(qty) or qty <= 0 then
-		return 0
-	end
-	local inv = inventoryOf(player)
+-- Adds as much as fits to `inv` and returns how many were added (0..qty). Pure data change:
+-- callers decide about markDirty.
+local function addTo(inv: Types.InventoryData, def: ItemConfig.ItemDef, qty: number): number
 	local remaining = qty
 
 	if def.StackSize > 1 then
@@ -206,15 +201,10 @@ function InventoryService.AddItem(player: Player, itemId: string, qty: number): 
 		end
 	end
 
-	local added = qty - remaining
-	if added > 0 then
-		markDirty(player)
-	end
-	return added
+	return qty - remaining
 end
 
-function InventoryService.CountItem(player: Player, itemId: string): number
-	local inv = inventoryOf(player)
+local function countIn(inv: Types.InventoryData, itemId: string): number
 	local total = 0
 	for _, entry in listsOf(inv, false) do
 		for index = 1, entry.size do
@@ -225,6 +215,59 @@ function InventoryService.CountItem(player: Player, itemId: string): number
 		end
 	end
 	return total
+end
+
+-- Removes `qty` of an item from `inv`. The caller has already checked that enough exist.
+local function removeFrom(inv: Types.InventoryData, itemId: string, qty: number)
+	local remaining = qty
+	for _, entry in listsOf(inv, false) do
+		for index = 1, entry.size do
+			local stack = entry.list[index]
+			if remaining > 0 and stack ~= nil and stack.id == itemId then
+				local take = math.min(remaining, stack.qty)
+				stack.qty -= take
+				remaining -= take
+				if stack.qty <= 0 then
+					entry.list[index] = nil
+				end
+			end
+		end
+	end
+end
+
+local function cloneInventory(inv: Types.InventoryData): Types.InventoryData
+	local copy = newInventory()
+	for index = 1, BAG_SLOTS do
+		local stack = inv.slots[index]
+		if stack then
+			copy.slots[index] = { id = stack.id, qty = stack.qty, durability = stack.durability }
+		end
+	end
+	for index = 1, HOTBAR_SLOTS do
+		local stack = inv.hotbar[index]
+		if stack then
+			copy.hotbar[index] = { id = stack.id, qty = stack.qty, durability = stack.durability }
+		end
+	end
+	return copy
+end
+
+-- Adds as much as fits and returns how many were added (0..qty). Callers that need
+-- all-or-nothing check CanAdd first; nothing is ever deleted when the bag is full.
+function InventoryService.AddItem(player: Player, itemId: string, qty: number): number
+	local def = ItemConfig.Get(itemId)
+	if not def or qty ~= math.floor(qty) or qty <= 0 then
+		return 0
+	end
+	local added = addTo(inventoryOf(player), def, qty)
+	if added > 0 then
+		markDirty(player)
+	end
+	return added
+end
+
+function InventoryService.CountItem(player: Player, itemId: string): number
+	return countIn(inventoryOf(player), itemId)
 end
 
 -- items: { [itemId]: quantity }. True only if every entry is present.
@@ -243,26 +286,73 @@ end
 
 -- All-or-nothing removal. Returns false (and changes nothing) if the items are not all there.
 function InventoryService.RemoveItem(player: Player, itemId: string, qty: number): boolean
-	if qty ~= math.floor(qty) or qty <= 0 or InventoryService.CountItem(player, itemId) < qty then
+	local inv = inventoryOf(player)
+	if qty ~= math.floor(qty) or qty <= 0 or countIn(inv, itemId) < qty then
 		return false
 	end
-	local inv = inventoryOf(player)
-	local remaining = qty
-	for _, entry in listsOf(inv, false) do
-		for index = 1, entry.size do
-			local stack = entry.list[index]
-			if remaining > 0 and stack ~= nil and stack.id == itemId then
-				local take = math.min(remaining, stack.qty)
-				stack.qty -= take
-				remaining -= take
-				if stack.qty <= 0 then
-					entry.list[index] = nil
-				end
-			end
-		end
-	end
+	removeFrom(inv, itemId, qty)
 	markDirty(player)
 	return true
+end
+
+-- Runs "remove `remove`, then add `addQty` x `addItemId`" on a copy of the inventory. Returns the
+-- copy on success, or (nil, reason): UnknownItem, MissingMaterials, InventoryFull. Removing first
+-- matters: the ingredients free the slots the result may need.
+local function simulateExchange(
+	player: Player,
+	remove: { [string]: number },
+	addItemId: string,
+	addQty: number
+): (Types.InventoryData?, string?)
+	local def = ItemConfig.Get(addItemId)
+	if not def or addQty ~= math.floor(addQty) or addQty <= 0 then
+		return nil, "UnknownItem"
+	end
+	local live = inventoryOf(player)
+	for itemId, qty in remove do
+		if ItemConfig.Get(itemId) == nil or qty ~= math.floor(qty) or qty <= 0 then
+			return nil, "UnknownItem"
+		end
+		if countIn(live, itemId) < qty then
+			return nil, "MissingMaterials"
+		end
+	end
+	local copy = cloneInventory(live)
+	for itemId, qty in remove do
+		removeFrom(copy, itemId, qty)
+	end
+	if addTo(copy, def, addQty) < addQty then
+		return nil, "InventoryFull"
+	end
+	return copy, nil
+end
+
+-- Dry run of Exchange: true if it would succeed right now.
+function InventoryService.CanExchange(
+	player: Player,
+	remove: { [string]: number },
+	addItemId: string,
+	addQty: number
+): (boolean, string?)
+	local copy, reason = simulateExchange(player, remove, addItemId, addQty)
+	return copy ~= nil, reason
+end
+
+-- Atomic swap used by crafting: either every ingredient is removed and the whole result is
+-- added, or nothing changes. Synchronous (no yields), so nothing can interleave.
+function InventoryService.Exchange(
+	player: Player,
+	remove: { [string]: number },
+	addItemId: string,
+	addQty: number
+): (boolean, string?)
+	local copy, reason = simulateExchange(player, remove, addItemId, addQty)
+	if not copy then
+		return false, reason
+	end
+	inventories[player.UserId] = copy
+	markDirty(player)
+	return true, nil
 end
 
 -- Highest tier of a `toolClass` tool in the hotbar, or nil if none. Until equipping exists

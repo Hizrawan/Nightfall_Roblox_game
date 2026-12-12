@@ -41,7 +41,10 @@ local GameConfig = {
 		MinPlayers = 1,
 		LobbyCountdown = 30, -- seconds between Start and teleport; lower it for quick tests
 		SessionDuration = 30 * MINUTE, -- short session for testing (GDD Bab 23.4)
-		GrantStarterTools = true, -- Axe + Pickaxe on spawn until crafting (M5) exists
+		GrantStarterTools = true, -- Stone Axe + Pickaxe on spawn (see the hand-gathering note in ResourceConfig)
+		GrantClaimFlag = true, -- one Claim Flag on spawn so M6 can be tested without crafting first
+		GrantStarterMaterials = true, -- test materials so the whole recipe list can be crafted
+		StarterMaterials = { Wood = 60, Stone = 30, Fiber = 20, Scrap = 6 },
 	},
 
 	Phases = {
@@ -82,6 +85,34 @@ local GameConfig = {
 		-- (never below 1 item per hit).
 		SoftCap = { PerMinute = 60, OverCapMultiplier = 0.25 },
 		RateLimit = { Max = 8, Window = 5 }, -- gather triggers per player per window
+	},
+
+	-- Crafting (GDD Bab 6.5). Recipes themselves live in RecipeConfig.
+	Crafting = {
+		StationRange = 12, -- studs from the player to a Workbench, server-checked (PROPOSED)
+		TimeScale = 1, -- multiplies every recipe time; 0 = instant (handy for testing)
+		RateLimit = { Max = 5, Window = 2 }, -- craft requests per player per window
+		-- Temporary placement until BuildingService (M7) takes over: Campfire / Workbench go on
+		-- the ground in front of the player, never in safe or no-build zones.
+		MaxStationsPerPlayer = 6,
+		PlaceDistance = 6, -- studs in front of the player
+		StationSpacing = 5, -- minimum studs between two stations
+		MaxPlaceHeightDelta = 10, -- studs: the ground must be this close in height to the player
+	},
+
+	-- Base claiming (GDD Bab 9.1). All values PROPOSED (GDD P-07).
+	Bases = {
+		FlagItemId = "ClaimFlag",
+		ClaimRadius = 60, -- studs from the flag; building (M7) is only allowed inside
+		MinFlagDistance = 120, -- minimum studs between two active flags
+		MaxSlopeDegrees = 25, -- steepest ground a flag may stand on
+		PlaceDistance = 5, -- studs in front of the player
+		MaxPlaceHeightDelta = 10, -- ground must be this close in height to the player's feet
+		SampleSpacing = 4, -- studs: extra ground samples around the flag spot (4 directions)
+		MaxHeightSpread = 3, -- studs: tallest minus lowest sample may differ by at most this
+		LeaderOnlyClaim = true, -- teams: only the group leader may spend the Claim Flag (PROPOSED)
+		DefaultMemberLevel = "Builder", -- level teammates get when the base is claimed
+		RateLimit = { Max = 4, Window = 3 },
 	},
 
 	Social = {

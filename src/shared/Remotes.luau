@@ -23,6 +23,16 @@ export type RemoteName =
 	| "RequestInventory"
 	| "GatherFeedback"
 	| "LobbyStartRequest"
+	| "LobbyZoneExit"
+	| "CraftRequest"
+	| "CraftCancel"
+	| "CraftResult"
+	| "PlaceStation"
+	| "StationResult"
+	| "ClaimBaseRequest"
+	| "SetBasePermission"
+	| "BaseUpdated"
+	| "BaseResult"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -42,6 +52,16 @@ local REMOTE_NAMES: { RemoteName } = {
 	"RequestInventory", -- C->S: ask for the inventory snapshot (controller start)
 	"GatherFeedback", -- S->C: GatherFeedbackPayload
 	"LobbyStartRequest", -- C->S: press the Start button (starts the lobby countdown)
+	"LobbyZoneExit", -- C->S: Close / Leave pressed; the server walks the player out of the lobby box
+	"CraftRequest", -- C->S: (recipeId: string) start a craft
+	"CraftCancel", -- C->S: cancel the running craft
+	"CraftResult", -- S->C: CraftResultPayload (Started / Completed / Failed / Cancelled)
+	"PlaceStation", -- C->S: (itemId: string) put a Campfire / Workbench from the bag into the world
+	"StationResult", -- S->C: StationResultPayload
+	"ClaimBaseRequest", -- C->S: claim a base with a Claim Flag from the bag, in front of the player
+	"SetBasePermission", -- C->S: (userId: number, level: "Builder" | "Access" | "None") owner only
+	"BaseUpdated", -- S->C: BaseUpdatedPayload to the owning group's members
+	"BaseResult", -- S->C: BaseResultPayload
 }
 
 local FOLDER_NAME = "Remotes"

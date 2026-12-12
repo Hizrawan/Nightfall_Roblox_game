@@ -18,6 +18,10 @@ local CONTROLLER_ORDER: { string } = {
 	"InventoryController",
 	"ResourceController",
 	"InventoryUI",
+	"CraftingController",
+	"CraftingUI",
+	"BaseController",
+	"BaseUI",
 	-- "InputController",
 	-- "UIController",
 }

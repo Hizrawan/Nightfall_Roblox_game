@@ -5,6 +5,9 @@
 -- as a fallback; WorldBuilder.buildLobby() calls it in edit mode so the lobby is saved in the
 -- place file. Any LobbySpawn left over from the old in-world lobby is removed (edit mode) or
 -- disabled (running game), otherwise players would still spawn on the island.
+-- The platform also holds the Gathering Point box (tag `LobbyZone`): the client opens the lobby
+-- GUI only while the player stands inside it. GetExitCFrame is where the server puts a player
+-- who closes the GUI or leaves their group.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -37,6 +40,83 @@ local function newPart(name: string, size: Vector3, cframe: CFrame, parent: Inst
 	part.BottomSurface = Enum.SurfaceType.Smooth
 	part.Parent = parent
 	return part
+end
+
+local function lobbyFolder(): Folder
+	local world = getOrCreateFolder(workspace, "World")
+	return getOrCreateFolder(world, "Lobby")
+end
+
+-- Centre of the zone box (it stands on the platform surface).
+local function zoneCenter(): Vector3
+	local config = WorldConfig.Lobby
+	return config.Center + config.ZoneOffset + Vector3.new(0, config.ZoneSize.Y / 2, 0)
+end
+
+local function findZone(): BasePart?
+	local center = WorldConfig.Lobby.Center
+	for _, instance in CollectionService:GetTagged("LobbyZone") do
+		if instance:IsA("BasePart") and (instance.Position - center).Magnitude <= LOBBY_RADIUS then
+			return instance
+		end
+	end
+	return nil
+end
+
+-- Creates the Gathering Point box, or re-syncs size/position of an existing one with the config.
+local function ensureZone(folder: Folder)
+	local config = WorldConfig.Lobby
+	local size = config.ZoneSize
+	local zone = findZone()
+	if zone then
+		zone.Size = size
+		zone.CFrame = CFrame.new(zoneCenter())
+		return
+	end
+
+	zone = newPart("LobbyZone", size, CFrame.new(zoneCenter()), folder)
+	if not zone then
+		return
+	end
+	zone.Material = Enum.Material.Neon
+	zone.Color = Color3.fromRGB(70, 130, 220)
+	zone.Transparency = 0.85
+	zone.CanCollide = false
+	zone.CanTouch = false
+	zone.CanQuery = false
+	CollectionService:AddTag(zone, "LobbyZone")
+
+	local floorPlate = newPart(
+		"LobbyZoneFloor",
+		Vector3.new(size.X, 0.2, size.Z),
+		CFrame.new(config.Center + config.ZoneOffset + Vector3.new(0, 0.1, 0)),
+		folder
+	)
+	floorPlate.Material = Enum.Material.Neon
+	floorPlate.Color = Color3.fromRGB(70, 130, 220)
+	floorPlate.Transparency = 0.4
+	floorPlate.CanCollide = false
+	floorPlate.CanTouch = false
+	floorPlate.CanQuery = false
+
+	-- "Gathering Point" is the same in every language, so the sign needs no localization.
+	local sign = Instance.new("BillboardGui")
+	sign.Name = "Sign"
+	sign.Adornee = zone
+	sign.Size = UDim2.fromOffset(260, 44)
+	sign.StudsOffsetWorldSpace = Vector3.new(0, size.Y / 2 + 3, 0)
+	sign.AlwaysOnTop = true
+	sign.MaxDistance = 250
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = "Gathering Point"
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBold
+	label.TextColor3 = Color3.fromRGB(235, 238, 245)
+	label.TextStrokeTransparency = 0.5
+	label.Parent = sign
+	sign.Parent = zone
 end
 
 -- Removes (edit mode) or disables (running game) spawns outside the lobby.
@@ -76,11 +156,11 @@ function LobbyBuilder.ensure(): SpawnLocation
 
 	local existing = findLobbySpawn(center)
 	if existing then
+		ensureZone(lobbyFolder())
 		return existing
 	end
 
-	local world = getOrCreateFolder(workspace, "World")
-	local folder = getOrCreateFolder(world, "Lobby")
+	local folder = lobbyFolder()
 	local size = config.PlatformSize
 
 	local platform = newPart(
@@ -136,7 +216,17 @@ function LobbyBuilder.ensure(): SpawnLocation
 	spawn.Transparency = 0.5
 	CollectionService:AddTag(spawn, "LobbySpawn")
 	spawn.Parent = folder
+	ensureZone(folder)
 	return spawn
+end
+
+-- Where a player is placed after closing the lobby GUI or leaving their group: just outside the
+-- box on the side facing the spawn pad, looking at the box.
+function LobbyBuilder.GetExitCFrame(): CFrame
+	local config = WorldConfig.Lobby
+	local boxCenter = config.Center + config.ZoneOffset
+	local position = boxCenter + Vector3.new(0, 3, config.ZoneSize.Z / 2 + config.ZoneExitMargin)
+	return CFrame.lookAt(position, Vector3.new(boxCenter.X, position.Y, boxCenter.Z))
 end
 
 return LobbyBuilder

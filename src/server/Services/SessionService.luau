@@ -4,6 +4,8 @@
 -- countdown (the lobby is a separate platform; the session teleports players into the world), the session
 -- id, late join and the wipe. It is the only service allowed to end a session.
 -- Lifecycle note: Init/Start are the bootstrap hooks, so the GDD's "Start()" is BeginSession().
+-- The lobby GUI only opens inside the Gathering Point box on the lobby platform: Close / Leave
+-- send LobbyZoneExit and the server walks the player out of the box (see LobbyBuilder).
 -- Not yet implemented (later milestones): PlayerSession records (inventory lives in InventoryService),
 -- Night Record / PlayerStats hooks on Ending (M16), reconnect grace (M9+), empty-server pause.
 
@@ -14,15 +16,22 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+local LobbyBuilder = require(ServerScriptService.Systems.LobbyBuilder)
+local BaseService = require(ServerScriptService.Services.BaseService)
+local CraftingService = require(ServerScriptService.Services.CraftingService)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 local PhaseService = require(ServerScriptService.Services.PhaseService)
 local ResourceService = require(ServerScriptService.Services.ResourceService)
 local SpawnService = require(ServerScriptService.Services.SpawnService)
+local StationService = require(ServerScriptService.Services.StationService)
+
+local ZONE_EXIT_MARGIN = 4 -- studs of tolerance around the Gathering Point box
 
 local state: Types.SessionState = "Lobby"
 local session: Types.SessionData? = nil
@@ -36,7 +45,9 @@ local requestRemote: RemoteEvent
 local lobbyRemote: RemoteEvent
 local snapshotLimiter = RateLimiter.new(5, 10)
 local startLimiter = RateLimiter.new(3, 5)
+local exitLimiter = RateLimiter.new(4, 5)
 local startRemote: RemoteEvent
+local exitRemote: RemoteEvent
 local resultRemote: RemoteEvent
 
 local SessionService = {}
@@ -150,11 +161,24 @@ local function clearRuntime()
 	end
 end
 
--- Studio-only: crafting (M5) does not exist yet, so testers get a stone axe and pickaxe.
+-- Studio-only test kit: tools (so gathering works without crafting first) and raw materials
+-- (so every recipe can be crafted right away). Never granted in a live server.
 local function grantDevKit(player: Player)
-	if RunService:IsStudio() and GameConfig.Dev.GrantStarterTools then
+	if not RunService:IsStudio() then
+		return
+	end
+	if GameConfig.Dev.GrantStarterTools then
 		InventoryService.AddItem(player, "StoneAxe", 1)
 		InventoryService.AddItem(player, "StonePickaxe", 1)
+	end
+	if GameConfig.Dev.GrantClaimFlag then
+		InventoryService.AddItem(player, "ClaimFlag", 1)
+	end
+	if GameConfig.Dev.GrantStarterMaterials then
+		local materials: { [string]: number } = GameConfig.Dev.StarterMaterials
+		for itemId, qty in materials do
+			InventoryService.AddItem(player, itemId, qty)
+		end
 	end
 end
 
@@ -178,6 +202,7 @@ function SessionService.Init()
 	requestRemote = Remotes.get("RequestSessionState")
 	lobbyRemote = Remotes.get("LobbyStatusChanged")
 	startRemote = Remotes.get("LobbyStartRequest")
+	exitRemote = Remotes.get("LobbyZoneExit")
 	resultRemote = Remotes.get("GroupResult")
 end
 
@@ -191,6 +216,7 @@ function SessionService.Start()
 		lobbyRemote:FireClient(player, buildLobbyStatus(#Players:GetPlayers()))
 		PhaseService.SendSnapshot(player)
 		GroupService.SendSnapshot(player)
+		BaseService.SendSnapshot(player)
 	end)
 
 	startRemote.OnServerEvent:Connect(function(player: Player)
@@ -198,12 +224,20 @@ function SessionService.Start()
 		if not startLimiter:check(player) then
 			return
 		end
-		local ok, reason = SessionService.RequestStart()
+		local ok, reason = SessionService.RequestStart(player)
 		if not ok then
 			local payload: Types.GroupResultPayload =
 				{ action = "LobbyStart", ok = false, reason = reason }
 			resultRemote:FireClient(player, payload)
 		end
+	end)
+
+	exitRemote.OnServerEvent:Connect(function(player: Player)
+		-- Takes no arguments, so only rate limiting is needed; the rest is state validation.
+		if not exitLimiter:check(player) then
+			return
+		end
+		SessionService.ExitLobbyZone(player)
 	end)
 
 	Players.PlayerAdded:Connect(function(player: Player)
@@ -217,6 +251,7 @@ function SessionService.Start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		snapshotLimiter:clear(player)
 		startLimiter:clear(player)
+		exitLimiter:clear(player)
 		spectators[player.UserId] = nil
 		if state == "Lobby" then
 			evaluateLobby(player)
@@ -226,20 +261,60 @@ function SessionService.Start()
 	evaluateLobby(nil)
 end
 
--- Start button: begins the lobby countdown. Returns (false, reason) with a stable error code
--- (NotInLobby, AlreadyCounting, NotEnoughPlayers) when it cannot start.
-function SessionService.RequestStart(): (boolean, string?)
+-- Start button: begins the lobby countdown. The player who presses it must already have chosen
+-- Solo or a Team. Returns (false, reason) with a stable error code (NotInLobby, AlreadyCounting,
+-- NeedGroup, NotEnoughPlayers) when it cannot start.
+function SessionService.RequestStart(player: Player): (boolean, string?)
 	if SessionService.GetState() ~= "Lobby" then
 		return false, "NotInLobby"
 	end
 	if countdownEndsAt ~= nil then
 		return false, "AlreadyCounting"
 	end
+	if GroupService.GetGroupOf(player) == nil then
+		return false, "NeedGroup"
+	end
 	if #Players:GetPlayers() < minPlayers() then
 		return false, "NotEnoughPlayers"
 	end
 	startCountdown()
 	return true, nil
+end
+
+-- Walks a player out of the Gathering Point box (Close / Leave in the lobby GUI). Only valid in
+-- the Lobby state and only for a living character on the lobby platform, so it cannot be used to
+-- teleport out of the world.
+function SessionService.ExitLobbyZone(player: Player): boolean
+	if state ~= "Lobby" then
+		return false
+	end
+	local character = player.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if
+		not character
+		or not humanoid
+		or humanoid.Health <= 0
+		or not root
+		or not root:IsA("BasePart")
+	then
+		return false
+	end
+	-- Only from inside the box (plus a small margin for lag), so it is not a free teleport.
+	local lobby = WorldConfig.Lobby
+	local boxCenter = lobby.Center + lobby.ZoneOffset + Vector3.new(0, lobby.ZoneSize.Y / 2, 0)
+	local offset = root.Position - boxCenter
+	local half = lobby.ZoneSize / 2
+	if
+		math.abs(offset.X) > half.X + ZONE_EXIT_MARGIN
+		or math.abs(offset.Y) > half.Y + ZONE_EXIT_MARGIN
+		or math.abs(offset.Z) > half.Z + ZONE_EXIT_MARGIN
+	then
+		return false
+	end
+	character:PivotTo(LobbyBuilder.GetExitCFrame())
+	root.AssemblyLinearVelocity = Vector3.zero
+	return true
 end
 
 -- Starts a session from the lobby. Returns false if one is already running.
@@ -275,6 +350,9 @@ function SessionService.BeginSession(): boolean
 	setState("InSession")
 	InventoryService.Reset()
 	ResourceService.SpawnNodes()
+	CraftingService.SetOpen(true)
+	StationService.SetOpen(true)
+	BaseService.SetOpen(true)
 	for _, player in Players:GetPlayers() do
 		if GroupService.GetGroupOf(player) then
 			grantDevKit(player)
@@ -301,6 +379,9 @@ function SessionService.End(reason: string)
 	setState("Ending")
 	PhaseService.Stop()
 	ResourceService.SetGatheringOpen(false)
+	CraftingService.SetOpen(false)
+	StationService.SetOpen(false)
+	BaseService.SetOpen(false)
 	SessionService.Ended:Fire(reason)
 
 	task.delay(GameConfig.Session.EndingDuration, function()
@@ -320,6 +401,9 @@ function SessionService.Wipe()
 	GroupService.Reset()
 	SpawnService.Reset()
 	ResourceService.Reset()
+	CraftingService.Reset()
+	StationService.Reset()
+	BaseService.Reset()
 	InventoryService.Reset()
 	table.clear(spectators)
 	session = nil

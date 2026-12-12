@@ -54,6 +54,21 @@ Build the graybox first (above), then Play. In Studio the Start button needs onl
 Test > Clients and Servers (2-4 players, Start) to try teams, joining, locking and kicking.
 Production values are `GameConfig.Lobby` (4 players to enable Start, 30 s countdown, both placeholders).
 
+## Testing crafting (M5)
+
+Press **C** (or the Craft button) during a session. Studio gives you test materials and tools. Craft a Workbench
+(Hand), press Place, then stand within 12 studs of it to craft the Claim Flag. Set `GameConfig.Crafting.TimeScale = 0`
+for instant crafts. The lobby panel only opens inside the blue Gathering Point box; if you already built the lobby in
+edit mode, the box is added at runtime (or re-run `WorldBuilder.buildLobby()` to save it).
+
+## Testing base claiming (M6)
+
+In Studio you spawn with one Claim Flag (`GameConfig.Dev.GrantClaimFlag`; turn it off to test the full loop: craft a
+Workbench, place it, craft the flag next to it). Walk to flat ground outside the Gathering Point, press **B**, then
+**Claim in front of me**. A red flag and a faint radius ring appear. Try claiming again (refused), claiming near
+a second player's base (needs 120 studs of distance), on the beach water, or in the Gathering Point. The owner
+can cycle teammates between Builder / Access / No access in the same panel.
+
 ## Testing resource gathering (M4)
 
 Build the graybox first, then Play (Studio grants a stone axe and pickaxe, `GameConfig.Dev`). When the

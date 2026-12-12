@@ -8,12 +8,13 @@ export type Rarity = "Common" | "Uncommon" | "Rare"
 
 export type ItemDef = {
 	Id: string,
-	Kind: "Resource" | "Tool",
+	Kind: "Resource" | "Tool" | "Weapon" | "Placeable",
 	StackSize: number, -- 1 for non-stackable items
 	Rarity: Rarity,
 	ToolClass: string?, -- "Axe" | "Pickaxe" (tools only)
 	Tier: number?, -- tool tier (tools only)
-	MaxDurability: number?, -- tools only
+	MaxDurability: number?, -- tools and weapons
+	StationType: string?, -- "Campfire" | "Workbench": placeable as a crafting station (M5 stand-in)
 }
 
 local ITEMS: { [string]: ItemDef } = {
@@ -42,6 +43,30 @@ local ITEMS: { [string]: ItemDef } = {
 		Tier = 1,
 		MaxDurability = 100,
 	},
+	-- M5 crafting results. Stack sizes and durability are PROPOSED (GDD does not list them).
+	WoodenSpear = {
+		Id = "WoodenSpear",
+		Kind = "Weapon",
+		StackSize = 1,
+		Rarity = "Common",
+		MaxDurability = 60,
+	},
+	Campfire = {
+		Id = "Campfire",
+		Kind = "Placeable",
+		StackSize = 5,
+		Rarity = "Common",
+		StationType = "Campfire",
+	},
+	Workbench = {
+		Id = "Workbench",
+		Kind = "Placeable",
+		StackSize = 1,
+		Rarity = "Common",
+		StationType = "Workbench",
+	},
+	-- Placed by base claiming (M6), not by the station placement in M5.
+	ClaimFlag = { Id = "ClaimFlag", Kind = "Placeable", StackSize = 1, Rarity = "Common" },
 }
 
 for _, item in ITEMS do

@@ -50,7 +50,32 @@ built by `src/server/Systems/LobbyBuilder.luau`), a Start button (`LobbyStartReq
 groups to the in-world Gathering Point ring (`GameConfig.Spawn.InitialMode`; "Beach" keeps the old arc).
 Players placed in the world respawn at the Gathering Point until M9 respawn points exist. This changes GDD
 Bab 5 (lobby was the in-world Gathering Point, spawn on the beach): record it in the GDD when confirmed.
-Next: verify M1-M4 and the lobby flow in Studio, then M5 crafting (consumes `InventoryService.HasItems/RemoveItem/AddItem`).
+Lobby GUI (unverified in Studio): `LobbyUI` opens only while the local character is inside the Gathering Point box
+(part tagged `LobbyZone`, built by `LobbyBuilder`, size/offset in `WorldConfig.Lobby`). Walking out, Close, or Leave hides
+it; Close/Leave fire `LobbyZoneExit` and `SessionService.ExitLobbyZone` walks the player to `LobbyBuilder.GetExitCFrame()`.
+Start needs a chosen group: `SessionService.RequestStart(player)` returns `NeedGroup` otherwise (button disabled too).
+M5 written (type-checked, unverified in Studio): `RecipeConfig` (6 MVP recipes, data only), `CraftingService` (timed craft,
+one at a time, rules re-checked at completion, ingredients->result is one atomic `InventoryService.Exchange`, remotes
+CraftRequest/CraftCancel/CraftResult), `StationService` (STAND-IN for M7: places Campfire/Workbench from the bag, tagged
+`CraftingStation` with StationType/OwnerUserId/OwnerGroupId/IslandId; BuildingService must keep that contract), client
+`CraftingController` + `CraftingUI` (C key / Craft button). Workbench recipes need a Workbench within
+`GameConfig.Crafting.StationRange`. ClaimFlag is craftable but placed by M6. `GameConfig.Dev.GrantStarterMaterials` gives Studio
+testers raw materials.
+Open design gap: GDD says bare hands only gather Fiber/Water, but Stone Axe needs Wood+Stone, so a real player cannot start.
+Decide: starter kit, hand-gathering at tier 0 (edit `ResourceConfig`), or loose pickups. Dev kit hides it in Studio.
+M6 written (type-checked, unverified in Studio): `BaseService` (ClaimBase via `ClaimBaseRequest`, one active base per group,
+radius 60 / min flag distance 120 / max slope in `GameConfig.Bases`; Owner > Builder > Access > None, owner changes teammates
+with `SetBasePermission`; `GetBaseAt`, `GetBaseOf`, `HasPermission` are the API BuildingService (M7) must use; Release when no
+original member is left in the server, `BaseService.Released` signal so M7 can decay structures 25%; owner leaving passes
+Owner to the next original member), `GroundProbe` (shared ground raycast, also used by StationService), client
+`BaseController` + `BaseUI` (B key / Base button). Flag model is a graybox tagged `BaseFlag` under Runtime/Bases.
+`GameConfig.Dev.GrantClaimFlag` gives Studio testers one Claim Flag. Not in M6: respawn at base (M9), building inside the
+radius (M7), reconnect grace and recruitment-driven Release (later), flag capture (CTF).
+M6 notes for M7: the claim only checks the flag spot against Safe/NoBuild zones, so BuildingService must check `ZoneAt` for every
+piece; `Released` fires synchronously (no yielding listeners) and not on `Reset`, so clear M7 state on `SessionService.Wiped`.
+Claiming is leader-only for teams (`GameConfig.Bases.LeaderOnlyClaim`, PROPOSED). Ground must be Terrain-or-World geometry hit by
+`GroundProbe`; real map props under Workspace/World need CanQuery=false or a ground tag.
+Next: verify M1-M6 in Studio, then M7 (building system).
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

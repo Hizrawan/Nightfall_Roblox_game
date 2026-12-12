@@ -46,6 +46,11 @@ WorldConfig.Lobby = table.freeze({
 	Center = Vector3.new(3000, 300, 0), -- centre of the platform surface
 	PlatformSize = 120, -- studs per side
 	WallHeight = 14,
+	-- The Gathering Point box: the lobby GUI (Solo/Team, Start) only opens while the player stands
+	-- inside it. Offset is from Center on the platform surface; the box sits on the floor.
+	ZoneOffset = Vector3.new(0, 0, -34),
+	ZoneSize = Vector3.new(26, 12, 26),
+	ZoneExitMargin = 6, -- studs in front of the box (towards the spawn pad) where Close/Leave drop you
 })
 
 -- Initial spawn points: a ring along the beach (GDD Bab 3.2, Beach = initial spawn).

@@ -97,6 +97,57 @@ export type GatherFeedbackPayload = {
 	reason: string?,
 }
 
+-- Payload of the CraftResult remote. `reason` is a stable code the client maps to text
+-- (craft.err.<Code>): NotInSession, NoGroup, UnknownRecipe, Busy, NoCharacter, NeedStation,
+-- MissingMaterials, InventoryFull.
+export type CraftResultPayload = {
+	event: "Started" | "Completed" | "Failed" | "Cancelled",
+	recipeId: string?,
+	reason: string?,
+	startedAt: number?, -- workspace:GetServerTimeNow(), Started only
+	duration: number?, -- seconds, Started only
+}
+
+-- Payload of the StationResult remote. `reason` maps to station.err.<Code>.
+export type StationResultPayload = {
+	ok: boolean,
+	itemId: string?,
+	reason: string?,
+}
+
+export type BasePermissionLevel = "Owner" | "Builder" | "Access" | "None"
+
+export type BaseMemberInfo = {
+	userId: number,
+	name: string,
+	level: BasePermissionLevel,
+}
+
+-- What a group member sees of their base. `myLevel` is the receiving player's level.
+export type BaseInfoPayload = {
+	id: string,
+	position: Vector3,
+	radius: number,
+	state: "Active" | "Released",
+	ownerUserId: number,
+	myLevel: BasePermissionLevel,
+	members: { BaseMemberInfo },
+}
+
+-- `base` is nil when the group has no base.
+export type BaseUpdatedPayload = {
+	base: BaseInfoPayload?,
+	releasedReason: string?, -- set when the update announces a Release (AllLeft, ...)
+}
+
+-- `reason` maps to base.err.<Code>: NotInSession, NoGroup, AlreadyHasBase, NotLeader, NoCharacter, NoFlag,
+-- NoBuildZone, NoGround, TooSteep, TooCloseToBase, NoBase, NotOwner, InvalidTarget.
+export type BaseResultPayload = {
+	action: "Claim" | "SetPermission",
+	ok: boolean,
+	reason: string?,
+}
+
 export type PlayerSession = {
 	userId: number,
 	groupId: string,
