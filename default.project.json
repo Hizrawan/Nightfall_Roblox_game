@@ -45,11 +45,6 @@
 			}
 		},
 		"StarterPlayer": {
-			"StarterCharacterScripts": {
-				"Health": {
-					"$path": "src/character/Health.server.luau"
-				}
-			},
 			"StarterPlayerScripts": {
 				"Main": {
 					"$path": "src/client/Main.client.luau"
