@@ -189,6 +189,21 @@ player (never overwrites with defaults) and the report says "not saved". Saves: 
 BindToClose. Test in Studio needs Game Settings > Security > "Enable Studio Access to API Services"; without it stats are simply "not saved".
 No remote writes stats; `StatsUpdated` (optional in the GDD) was not added: the report carries the lifetime numbers.
 Not in M16: Victory Summary screen / session ranking (M17), a stats screen outside the Night Report, `VictoryAnnounced` banners for Flee/CTF.
+M17 PARTIAL (type-checked with luau-lsp, NOT run in Studio): the screens GDD Bab 16 listed but we did not have yet, plus mobile scaling.
+New client modules (Controllers/): `DeathScreenUI` (cause + respawn countdown from the new `DeathInfo` remote, fired by CombatService with
+Players.RespawnTime), `VictoryUI` (every `VictoryAnnounced` banner + the Victory Summary from `VictorySummary` at session end; it is the ONLY
+announcer for Flee/CTF/Surrender - the old Surrender banner in RecruitmentUI/SurrenderService and the CTF "Captured" banner in CaptureFlagUI were
+removed), `ObjectiveUI` (Flee / CTF / Surrender how-to, live status, [x]/[ ] of my victories; button top-right + O key), `CompassHUD` (strip with
+N/E/S/W and [B] base, [C] Capture Point, [X] Extraction Point, [F] own dropped flag + distance), `UIState` (tiny shared store: "flags",
+"extraction", "myVictories"; display data only; not a controller, like UIKit).
+Server: `VictoryService` now stores winner/target/player names + night, announces (`VictoryAnnounced`), `GetSummary()` and
+`SendSummary(reason, duration, personal)` which SessionService calls in End() with `NightRecordService.GetTotals(userId)`.
+`VictoryService.Record(kind, ids, info?)` takes optional {winnerName, targetName}; CTF and Surrender pass them.
+UIKit: `applyScale(gui)` (UIScale = viewport height / 800 clamped 0.7-1.2, opt-in) and `touchHeight(h, gui)` (>= 44 screen px). Applied to the M14-M17 guis
+only; the older panels (Inventory, Crafting, Build, Base, Lobby, HUDs) still use fixed sizes and were NOT audited for phones.
+Not done in M17 (needs Studio device-emulator playtests): mobile/touch audit of the older panels, a shared notification stack (each UI still has
+its own toast), UI polish/icons/sounds, gamepad support, Alliance/Team UI restyle. Glyphs are ASCII on purpose ([x], [B]) because Gotham has no
+check-mark/emoji support.
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

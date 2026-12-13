@@ -1,6 +1,6 @@
 --!strict
--- RecruitmentUI (M15): the Join / Reject & Rebuild choice shown after a PvP defeat (GDD 8.2),
--- the result toast, and the Surrender Victory banner. Display only: the server validates the
+-- RecruitmentUI (M15): the Join / Reject & Rebuild choice shown after a PvP defeat (GDD 8.2)
+-- and the result toast (the Surrender Victory banner is VictoryUI's). Display only: the server validates the
 -- choice, the capacity and the timeout; the countdown here is just a mirror of the server's.
 
 local Players = game:GetService("Players")
@@ -27,6 +27,7 @@ function RecruitmentUI.Start()
 		{ Name = "RecruitmentUI", ResetOnSpawn = false },
 		Players.LocalPlayer:WaitForChild("PlayerGui")
 	)
+	UIKit.applyScale(gui)
 
 	local panel = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -60,7 +61,7 @@ function RecruitmentUI.Start()
 	})
 	local joinButton = UIKit.make("TextButton", {
 		Position = UDim2.fromOffset(16, 140),
-		Size = UDim2.new(0.5, -22, 0, 48),
+		Size = UDim2.new(0.5, -22, 0, UIKit.touchHeight(48, gui)),
 		BackgroundColor3 = UIKit.COLOR_ACCENT,
 		BorderSizePixel = 0,
 		Text = Locale.get("recruit.join"),
@@ -74,7 +75,7 @@ function RecruitmentUI.Start()
 	local rejectButton = UIKit.make("TextButton", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -16, 0, 140),
-		Size = UDim2.new(0.5, -22, 0, 48),
+		Size = UDim2.new(0.5, -22, 0, UIKit.touchHeight(48, gui)),
 		BackgroundColor3 = UIKit.COLOR_DANGER,
 		BorderSizePixel = 0,
 		Text = Locale.get("recruit.reject"),
@@ -157,14 +158,6 @@ function RecruitmentUI.Start()
 				payload.groupName or ""
 			)
 			showToast(text)
-		elseif payload.kind == "Surrender" then
-			showToast(
-				Locale.format(
-					"recruit.surrender",
-					payload.groupName or "?",
-					payload.targetName or "?"
-				)
-			)
 		end
 	end)
 

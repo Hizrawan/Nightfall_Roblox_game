@@ -487,7 +487,7 @@ local function capture(flag: Flag, carrier: Player)
 	local baseId = flag.baseId
 
 	removeFlag(flag) -- also frees the carrier
-	VictoryService.Record("CTF", attackerIds)
+	VictoryService.Record("CTF", attackerIds, { winnerName = attackerName, targetName = targetName })
 	-- Release first: it still needs the owner group to notify its members.
 	BaseService.ReleaseBase(baseId, "Captured")
 	if targetGroup then

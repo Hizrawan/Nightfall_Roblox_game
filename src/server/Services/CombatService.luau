@@ -46,6 +46,7 @@ local rng = Random.new()
 local limiter = RateLimiter.new(CONFIG.RateLimit.Max, CONFIG.RateLimit.Window)
 local attackRemote: RemoteEvent
 local feedbackRemote: RemoteEvent
+local deathRemote: RemoteEvent
 
 local CombatService = {}
 
@@ -330,6 +331,11 @@ local function onDied(player: Player)
 	elseif os.clock() - state.lastMonsterHitAt <= CONFIG.MonsterDeathWindow then
 		cause = "Monster"
 	end
+	deathRemote:FireClient(player, {
+		cause = cause,
+		killerName = if killer then killer.DisplayName else nil,
+		respawnAt = workspace:GetServerTimeNow() + Players.RespawnTime,
+	} :: Types.DeathInfoPayload)
 	CombatService.PlayerKilled:Fire(player, killer, cause)
 end
 
@@ -470,6 +476,7 @@ end
 function CombatService.Init()
 	attackRemote = Remotes.get("AttackRequest")
 	feedbackRemote = Remotes.get("CombatFeedback")
+	deathRemote = Remotes.get("DeathInfo")
 end
 
 function CombatService.Start()

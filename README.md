@@ -92,6 +92,15 @@ until you come within 10 studs or hit them; killing a boar drops a Food bag; dyi
 choice; nothing walks into the Gathering Point. `GameConfig.Dev.MonsterScale` multiplies the population. Watch the Output for
 "AI error" warnings (a faulty monster is removed, the loop keeps running).
 
+## Testing the M17 screens
+
+Die (any cause): a red tint, "You died", the cause and a respawn countdown appear until the new character spawns; after a PvP death the
+Join / Reject panel shows below it. Press **O** (or the Objectives button, top right) in a session for the Flee / CTF / Surrender card list; take a
+flag and the CTF card shows the carry and capture percentage. The strip under the phase timer is the compass: N/E/S/W plus [B] [C] [X] [F] with
+distances. Any victory shows a banner to everybody. When the session ends (e.g. everybody fled, or shorten `GameConfig.Session`) the Victory
+Summary lists the victories, your own results and the countdown to the lobby. To check phones use Studio > Test > Device (emulator) and look
+at the M14-M17 panels first: they use `UIKit.applyScale`; the older panels were not adapted.
+
 ## Testing Night Report & stats (M16)
 
 Optional but recommended: Game Settings > Security > **Enable Studio Access to API Services** (otherwise stats play as "not saved"; the

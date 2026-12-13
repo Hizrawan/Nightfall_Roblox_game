@@ -11,8 +11,7 @@
 --   * Joins split between two different winners do not count.
 --   * A one-player group surrenders with its single Join.
 -- The base of the conquered group is Released by the Join itself (GDD 8.5, BaseService).
--- VictoryService records "Surrender" for the winner group's current members; the winner and the
--- conquered group names are broadcast to everybody as a banner (RecruitmentOffer, kind "Surrender").
+-- VictoryService records "Surrender" for the winner group's current members and announces it.
 -- SessionService commands this service (SetOpen / Reset).
 
 local Players = game:GetService("Players")
@@ -20,7 +19,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
-local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Services = ServerScriptService.Services
@@ -46,7 +44,6 @@ SurrenderService.Surrendered = Signal.new()
 local targets: { [string]: Target } = {} -- conquered group id -> tracking
 local disconnectedAt: { [number]: number } = {} -- UserId -> os.clock
 local open = false
-local remote: RemoteEvent
 
 local function isActive(userId: number): boolean
 	if Players:GetPlayerByUserId(userId) then
@@ -83,11 +80,12 @@ function SurrenderService.EvaluateSurrender(targetGroupId: string)
 
 	target.done = true
 	local playerIds = table.clone(winner.members)
-	VictoryService.Record("Surrender", playerIds)
-	SurrenderService.Surrendered:Fire(winnerId, target.name, playerIds)
-	remote:FireAllClients(
-		{ kind = "Surrender", groupName = winner.name, targetName = target.name } :: Types.RecruitmentPayload
+	VictoryService.Record(
+		"Surrender",
+		playerIds,
+		{ winnerName = winner.name, targetName = target.name }
 	)
+	SurrenderService.Surrendered:Fire(winnerId, target.name, playerIds)
 end
 
 local function onResolved(record: Types.RecruitmentRecord, original: { number }, name: string)
@@ -103,9 +101,7 @@ local function onResolved(record: Types.RecruitmentRecord, original: { number },
 	SurrenderService.EvaluateSurrender(record.fromGroupId)
 end
 
-function SurrenderService.Init()
-	remote = Remotes.get("RecruitmentOffer")
-end
+function SurrenderService.Init() end
 
 function SurrenderService.Start()
 	RecruitmentService.Resolved:Connect(onResolved)

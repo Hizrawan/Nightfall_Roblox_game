@@ -292,9 +292,9 @@ export type RecruitmentRecord = {
 
 -- Payload of the RecruitmentOffer remote (S->C).
 export type RecruitmentPayload = {
-	kind: "Offer" | "Closed" | "Error" | "Surrender",
+	kind: "Offer" | "Closed" | "Error",
 	killerName: string?,
-	groupName: string?, -- Offer / Closed(Join): the killer's group; Surrender: the winner
+	groupName: string?, -- Offer / Closed(Join): the killer's group
 	groupSize: number?,
 	capacity: number?,
 	canJoin: boolean?,
@@ -302,7 +302,6 @@ export type RecruitmentPayload = {
 	expiresAt: number?, -- server time
 	result: string?, -- Closed: Join | Reject | Timeout | GroupGone
 	reason: string?, -- Error / Closed: stable code
-	targetName: string?, -- Surrender: the conquered group
 }
 
 export type NightRecord = {
@@ -334,6 +333,30 @@ export type VictoryRecord = {
 	playerIds: { number },
 	nightNumber: number,
 	sessionTime: number,
+}
+
+-- M17: Victory announcements / summary and the death screen (S->C payloads).
+export type VictoryEntry = {
+	type: string, -- "Flee" | "CTF" | "Surrender"
+	winnerName: string,
+	targetName: string?, -- CTF / Surrender: the defeated group
+	playerIds: { number },
+	playerNames: { string },
+	night: number,
+}
+
+export type VictorySummaryPayload = {
+	reason: string,
+	duration: number, -- session length in seconds
+	nights: number,
+	victories: { VictoryEntry },
+	mine: { victories: { string }, nightsSurvived: number, kills: number, deaths: number }?,
+}
+
+export type DeathInfoPayload = {
+	cause: string, -- "Player" | "Monster" | "Environment"
+	killerName: string?,
+	respawnAt: number, -- server time
 }
 
 export type SessionData = {

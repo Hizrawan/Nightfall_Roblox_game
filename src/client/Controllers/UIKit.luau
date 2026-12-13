@@ -43,6 +43,38 @@ function UIKit.makeLabel(text: string, parent: Instance, props: { [string]: any 
 	return label
 end
 
+-- Smallest comfortable touch target in screen pixels (GDD 16). New panels size their buttons with
+-- UIKit.touchHeight so they keep this size after applyScale shrinks them.
+UIKit.TOUCH_MIN = 44
+
+-- Scales a ScreenGui with the viewport height so fixed-size panels still fit a phone (never below
+-- 0.7) and are not tiny on a big monitor (never above 1.2). Opt-in per ScreenGui.
+function UIKit.applyScale(gui: Instance): any
+	local scale = UIKit.make("UIScale", {}, gui)
+	local function update()
+		local camera = workspace.CurrentCamera
+		if camera then
+			scale.Scale = math.clamp(camera.ViewportSize.Y / 800, 0.7, 1.2)
+		end
+	end
+	update()
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
+	end
+	return scale
+end
+
+-- A button height (offset) that is at least TOUCH_MIN on screen once the gui's UIScale is applied.
+function UIKit.touchHeight(height: number, gui: Instance?): number
+	local scale = 1
+	local found = if gui then gui:FindFirstChildOfClass("UIScale") else nil
+	if found then
+		scale = found.Scale
+	end
+	return math.max(height, math.ceil(UIKit.TOUCH_MIN / scale))
+end
+
 -- "07:05" style clock from a number of seconds (rounded up so 0:00 only shows at zero).
 function UIKit.formatClock(seconds: number): string
 	local total = math.max(0, math.ceil(seconds))

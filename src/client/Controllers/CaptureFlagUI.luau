@@ -9,6 +9,7 @@ local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 local BANNER_SECONDS = 6
 local REFRESH_SECONDS = 0.25
@@ -25,7 +26,7 @@ local function eventText(event: Types.FlagEvent): string
 	elseif event.kind == "Returned" then
 		return Locale.format("ctf.Returned", owner)
 	elseif event.kind == "Captured" then
-		return Locale.format("ctf.Captured", actor, owner, event.target or owner)
+		return "" -- announced by VictoryUI (victory.CTF)
 	elseif event.kind == "Defeated" then
 		return Locale.get("ctf.Defeated")
 	elseif event.kind == "Denied" then
@@ -49,6 +50,7 @@ function CaptureFlagUI.Start()
 		{ Name = "CaptureFlagUI", ResetOnSpawn = false },
 		Players.LocalPlayer:WaitForChild("PlayerGui")
 	)
+	UIKit.applyScale(gui)
 
 	local banner = UIKit.makeLabel("", gui, {
 		AnchorPoint = Vector2.new(0.5, 0),
@@ -191,6 +193,7 @@ function CaptureFlagUI.Start()
 	remote.OnClientEvent:Connect(function(payload: Types.FlagUpdatePayload)
 		local previous = latest
 		latest = payload
+		UIState.set("flags", payload)
 		if not previous or #previous.capturePoints ~= #payload.capturePoints then
 			buildMarkers(payload.capturePoints)
 		end

@@ -23,6 +23,7 @@ function NightReportUI.Start()
 		{ Name = "NightReportUI", ResetOnSpawn = false },
 		Players.LocalPlayer:WaitForChild("PlayerGui")
 	)
+	UIKit.applyScale(gui)
 	local panel = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -50,7 +51,7 @@ function NightReportUI.Start()
 	local closeButton = UIKit.make("TextButton", {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -12),
-		Size = UDim2.fromOffset(160, 44),
+		Size = UDim2.fromOffset(160, UIKit.touchHeight(44, gui)),
 		BackgroundColor3 = UIKit.COLOR_ACCENT,
 		BorderSizePixel = 0,
 		Text = Locale.get("night.close"),

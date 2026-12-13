@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 local ExtractionUI = {}
 
@@ -43,6 +44,7 @@ function ExtractionUI.Start()
 				return
 			end
 		end
+		UIState.set("extraction", payload)
 		token += 1
 		local mine = token
 		endsAt = payload.endsAt

@@ -53,6 +53,9 @@ export type RemoteName =
 	| "RecruitmentOffer"
 	| "RecruitmentChoose"
 	| "NightReport"
+	| "VictoryAnnounced"
+	| "VictorySummary"
+	| "DeathInfo"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -67,6 +70,9 @@ local REMOTE_NAMES: { RemoteName } = {
 	"RecruitmentOffer", -- S->C: RecruitmentPayload (offer, result, errors, Surrender banner)
 	"RecruitmentChoose", -- C->S: (choice: "Join" | "Reject")
 	"NightReport", -- S->C: NightReportPayload (Night Record summary after Night Ending)
+	"VictoryAnnounced", -- S->C: VictoryEntry, to everybody when a victory is recorded
+	"VictorySummary", -- S->C: VictorySummaryPayload at session end
+	"DeathInfo", -- S->C: DeathInfoPayload (cause, killer, respawn time)
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)
