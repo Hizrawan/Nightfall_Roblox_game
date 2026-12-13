@@ -58,10 +58,10 @@ local function swing(attacker: Player, weaponId: string?)
 			return
 		end
 		-- Quick wind-up overhead, then a slower chop down and back to rest.
-		local angle = if alpha < 0.3
-			then 2.8 * (alpha / 0.3)
-			else 2.8 * (1 - (alpha - 0.3) / 0.7)
-		shoulder.Transform = if isR15 then CFrame.Angles(angle, 0, 0) else CFrame.Angles(0, 0, angle)
+		local angle = if alpha < 0.3 then 2.8 * (alpha / 0.3) else 2.8 * (1 - (alpha - 0.3) / 0.7)
+		shoulder.Transform = if isR15
+			then CFrame.Angles(angle, 0, 0)
+			else CFrame.Angles(0, 0, angle)
 	end)
 end
 

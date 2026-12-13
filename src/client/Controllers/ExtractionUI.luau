@@ -12,8 +12,11 @@ local UIState = require(script.Parent.UIState)
 local ExtractionUI = {}
 
 function ExtractionUI.Start()
-	local gui = UIKit.make("ScreenGui", { Name = "ExtractionUI", ResetOnSpawn = false },
-		Players.LocalPlayer:WaitForChild("PlayerGui"))
+	local gui = UIKit.make(
+		"ScreenGui",
+		{ Name = "ExtractionUI", ResetOnSpawn = false },
+		Players.LocalPlayer:WaitForChild("PlayerGui")
+	)
 	local banner = UIKit.makeLabel("", gui, {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0.26),
@@ -77,7 +80,10 @@ function ExtractionUI.Start()
 	while true do
 		task.wait(0.25)
 		if endsAt then
-			banner.Text = Locale.format("flee.Active", UIKit.formatClock(endsAt - workspace:GetServerTimeNow()))
+			banner.Text = Locale.format(
+				"flee.Active",
+				UIKit.formatClock(endsAt - workspace:GetServerTimeNow())
+			)
 		end
 	end
 end

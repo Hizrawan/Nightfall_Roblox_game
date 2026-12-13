@@ -210,12 +210,24 @@ local GameConfig = {
 		Group = {
 			MinPlayers = 2,
 			Duration = 4 * MINUTE,
-			Cost = { Fuel = 2, SignalFlare = 1, RadioPart = 2, MedicalSupply = 1, NavigationDevice = 1 },
+			Cost = {
+				Fuel = 2,
+				SignalFlare = 1,
+				RadioPart = 2,
+				MedicalSupply = 1,
+				NavigationDevice = 1,
+			},
 		},
 		Solo = {
 			MinPlayers = 1,
 			Duration = 6 * MINUTE,
-			Cost = { Fuel = 4, SignalFlare = 2, RadioPart = 4, MedicalSupply = 2, NavigationDevice = 2 },
+			Cost = {
+				Fuel = 4,
+				SignalFlare = 2,
+				RadioPart = 4,
+				MedicalSupply = 2,
+				NavigationDevice = 2,
+			},
 		},
 		ZoneRadius = 40,
 		LeaveGraceSeconds = 10,

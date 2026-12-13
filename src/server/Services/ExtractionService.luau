@@ -120,7 +120,12 @@ local function activate(activator: Player)
 	for _, player in team do
 		members[player] = now()
 	end
-	run = { mode = mode, members = members, spent = table.clone(cost), endsAt = now() + mode.Duration }
+	run = {
+		mode = mode,
+		members = members,
+		spent = table.clone(cost),
+		endsAt = now() + mode.Duration,
+	}
 	broadcast("Active", { endsAt = now() + mode.Duration })
 end
 
