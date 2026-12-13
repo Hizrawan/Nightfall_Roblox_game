@@ -92,6 +92,16 @@ until you come within 10 studs or hit them; killing a boar drops a Food bag; dyi
 choice; nothing walks into the Gathering Point. `GameConfig.Dev.MonsterScale` multiplies the population. Watch the Output for
 "AI error" warnings (a faulty monster is removed, the loop keeps running).
 
+## Lobby hub: shop, daily missions, leaderboard
+
+Enable Game Settings > Security > **Enable Studio Access to API Services** (leaderboards and saving need it; without it the profile runs in memory
+in Studio only). In the lobby press the **Shop & Missions** button (bottom-left). Shop: in Studio, Buy on an item whose id is still 0 grants it for
+free - then Equip/Unequip and respawn to see the title tag / trail. Missions: three per UTC day; play a session (gather, kill monsters, craft, ...)
+and watch the bars fill; finishing one gives stars and a toast, and stars unlock the free titles (5, 20, 60). Leaderboard: needs saved stats, so
+finish a night, leave and reopen the tab (boards refresh at most every 60 s).
+To sell for real: Creator Dashboard > your experience > Monetization: create the Developer Products and the Game Pass, paste their ids into
+`src/shared/ShopConfig.luau`, publish and test with a test account. Roblox sets the Robux price; PriceHint is only a fallback.
+
 ## Testing the M17 screens
 
 Die (any cause): a red tint, "You died", the cause and a respawn countdown appear until the new character spawns; after a PvP death the

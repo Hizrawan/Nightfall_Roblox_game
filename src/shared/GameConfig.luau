@@ -277,6 +277,19 @@ local GameConfig = {
 		FlushTimeoutSeconds = 25, -- how long BindToClose / session end wait for saves
 	},
 
+	-- Lobby hub profile: owned cosmetics, equipped items, processed purchases and daily missions.
+	-- One DataStore key per player. Studio only: if the DataStore cannot be reached the profile
+	-- runs in memory so the shop / missions UI can still be tested (never in a live server).
+	Profile = {
+		DataStoreName = "PlayerProfile_v1",
+		AutosaveSeconds = 5 * MINUTE,
+		Retries = 3,
+		BackoffSeconds = 1,
+		FlushTimeoutSeconds = 25,
+		MaxPurchaseHistory = 100, -- processed PurchaseIds kept for idempotency
+		StudioMemoryFallback = true,
+	},
+
 	Monsters = {
 		TickRate = 10, -- Hz of the single central AI loop
 		Batches = 2, -- each monster is updated every Batches ticks

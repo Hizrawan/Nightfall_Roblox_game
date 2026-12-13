@@ -359,6 +359,51 @@ export type DeathInfoPayload = {
 	respawnAt: number, -- server time
 }
 
+-- Lobby hub (shop, daily missions, leaderboard). Plain data only.
+export type HubItem = {
+	id: string,
+	kind: string, -- "Title" | "Trail"
+	source: string, -- "Product" | "GamePass" | "Stars"
+	priceRobux: number?, -- real price once loaded, else the config hint
+	available: boolean, -- can be bought / unlocked (its product or pass id is configured)
+	owned: boolean,
+	equipped: boolean,
+	starsRequired: number?,
+}
+
+export type HubMission = {
+	id: string,
+	target: number,
+	progress: number,
+	stars: number,
+	done: boolean,
+}
+
+export type HubNotice = {
+	kind: string, -- Purchased | Unlocked | MissionDone | Error
+	itemId: string?,
+	missionId: string?,
+	reason: string?,
+}
+
+export type HubStatePayload = {
+	profileAvailable: boolean, -- false: DataStore problem, nothing can be bought or saved
+	items: { HubItem },
+	missions: { HubMission },
+	stars: number,
+	resetsIn: number, -- seconds until the next UTC midnight (missions reset)
+	notice: HubNotice?,
+}
+
+export type LeaderboardEntry = { rank: number, userId: number, name: string, score: number }
+
+export type LeaderboardPayload = {
+	board: string,
+	entries: { LeaderboardEntry },
+	available: boolean, -- false: the OrderedDataStore could not be read
+	updatedAt: number, -- server time
+}
+
 export type SessionData = {
 	id: string,
 	state: SessionState,

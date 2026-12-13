@@ -56,6 +56,10 @@ export type RemoteName =
 	| "VictoryAnnounced"
 	| "VictorySummary"
 	| "DeathInfo"
+	| "HubState"
+	| "HubAction"
+	| "LeaderboardRequest"
+	| "LeaderboardData"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -73,6 +77,10 @@ local REMOTE_NAMES: { RemoteName } = {
 	"VictoryAnnounced", -- S->C: VictoryEntry, to everybody when a victory is recorded
 	"VictorySummary", -- S->C: VictorySummaryPayload at session end
 	"DeathInfo", -- S->C: DeathInfoPayload (cause, killer, respawn time)
+	"HubState", -- S->C: HubStatePayload (shop, missions, stars)
+	"HubAction", -- C->S: ("Buy" | "Equip" | "Unequip" | "Refresh", itemId?)
+	"LeaderboardRequest", -- C->S: (boardId)
+	"LeaderboardData", -- S->C: LeaderboardPayload
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)

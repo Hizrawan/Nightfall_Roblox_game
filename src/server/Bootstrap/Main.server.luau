@@ -43,7 +43,11 @@ local SERVICE_ORDER: { string } = {
 	"RecruitmentService", -- uses Alliance, Base, Combat, Group and Spawn; PvP defeat choice
 	"SurrenderService", -- uses Group, Recruitment and Victory
 	"PlayerStatsService", -- DataStore only; permanent counters
+	"PlayerProfileService", -- DataStore only; cosmetics, purchases and daily-mission progress
 	"NightRecordService", -- uses Base, Building, Combat, Group, Monster, Phase, PlayerStats, Recruitment, Resource and Victory
+	"MissionService", -- uses Combat, Crafting, Monster, NightRecord, PlayerProfile, Resource, Station and Victory; daily missions
+	"LeaderboardService", -- uses PlayerProfile and PlayerStats; OrderedDataStore boards
+	"ShopService", -- uses Mission and PlayerProfile; Robux cosmetic shop + hub state
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 }
 
