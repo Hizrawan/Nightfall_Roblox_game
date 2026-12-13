@@ -39,6 +39,9 @@ local SERVICE_ORDER: { string } = {
 	"AllianceService", -- uses Group; registers the relation resolver
 	"VictoryService",
 	"ExtractionService", -- uses Group, Inventory, Loot, Spawn and Victory
+	"CaptureFlagService", -- uses Base, Combat, Group, Inventory, Phase and Victory; flags of active bases
+	"RecruitmentService", -- uses Alliance, Base, Combat, Group and Spawn; PvP defeat choice
+	"SurrenderService", -- uses Group, Recruitment and Victory
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 }
 

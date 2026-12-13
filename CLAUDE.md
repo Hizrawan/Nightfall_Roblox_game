@@ -140,6 +140,39 @@ M13 first pass (NOT run in Studio, not type-checked): `ExtractionService` (termi
 3 resource nodes (Shipwreck, Ruins). Fled players go back to the lobby with an empty bag; they stop draining and stay
 spectators until the wipe.
 Added after M13 (not run in Studio): Machete weapon (Workbench recipe) and procedural swing animation (`CombatAnim`, `SwingAnimation`).
+M14 written (type-checked with luau-lsp, NOT run in Studio): `CaptureFlagService` (GDD 13.2). The Home flag IS the BaseService flag Model
+(`BaseService.GetFlagModel`; a ProximityPrompt is added to its Pole, the Cloth is hidden while the flag is away); a Dropped flag is a separate
+Model under `Workspace/Runtime/CaptureFlags`. Flag only takeable during Raid Active (P-13) by a group other than the owner (allies' flags are
+valid targets); carrier gets WalkSpeed x0.75, a back banner and a head marker visible to all, and the Player attribute `CarryingFlag`
+(BaseService.ClaimBase, BuildingService.ValidatePlacement/Demolish and StationService.Place refuse with reason `CarryingFlag`; no sprint or
+vehicles exist yet). Carrier dies/leaves -> Dropped; a defender walking within `DefenderTouchRadius` (or using the prompt) returns it at once;
+60 s auto-return; the raid ending, leaving the island, the void, a safe zone (`ReturnWhenCarrierInSafeZone`) or water return it home.
+Capture: carrier stays `CaptureSeconds` inside the Capture Point (zone `CapturePoint1` at the island centre in `WorldConfig`, NoBuild;
+`GameConfig.CaptureFlag.CapturePointRadius` must equal the zone radius) -> `VictoryService.Record("CTF", attackerGroupMembers)`, the target's
+base is Released, a Team is split into Solo groups (`GroupService.SplitToSolos`) and each defeated player gets `CaptureFlag.DefeatKit` (P-15).
+`CaptureFlagService.Captured(attackerIds, defenderIds, targetName)` is the hook for M16 (defeats). Remote: `FlagUpdate` (S->C, per-player
+payload). Client `CaptureFlagUI` (event banner, "your flag is away" alert, carrier panel with capture bar, Capture Point markers).
+Fixed while here: `GameConfig` had a second stale `Extraction = { SoloDuration, GroupDuration }` block at the bottom that overrode the real
+M13 table (ExtractionService would have indexed nil); it is removed.
+Not in M14: offline-owner flag protection (same gap as M11), more than one Capture Point (add zones + they are picked up automatically),
+flag carry animation, sounds, stats (M16). Known type-check noise from before M14: MonsterService HANDLERS indexing and `pcall(update)` arity,
+AllianceService `or {}` unions (luau-lsp only).
+M15 written (type-checked with luau-lsp, NOT run in Studio): `RecruitmentService` + `SurrenderService` (GDD 8, 13.3).
+RecruitmentService listens to `CombatService.PlayerKilled` (cause "Player" only; Hostile or Alliance killer) and offers the victim Join /
+Reject (`RecruitmentOffer` S->C, `RecruitmentChoose` C->S, rate limited; client `RecruitmentUI`). Anti-abuse in `GameConfig.Recruitment`:
+20 s timeout = Reject, 10 min cooldown per victim, one offer per killer-victim pair per session, Join disabled when the killer's team has
+4 members. Join: `BaseService.HandleMemberDeparture(old, victim, revoke=true)` (ownership passes on, base Released when no original member
+is left, leaver loses access), `GroupService.Recruit` (bypasses lock/formation, respects capacity, a Solo winner becomes a Team, recruits are
+NOT originalMembers), `AllianceService.LeaveAlliance`, `BaseService.HandleMemberArrival` (default level); a victim who already respawned is
+moved with `CombatService.PickBaseSpot` + `SpawnService.Teleport`, a dead one respawns at the new base by itself. Reject (config
+`RejectLeavesGroup`, GDD 8.2 "loses the old base claim"): a Solo victim's base is Released, a Team member leaves via `GroupService.DetachToSolo`
+(team and base stay). Interpretation note: the GDD does not say whether a Team member's Reject costs them their team; set it to false to make
+Reject change nothing. `RecruitmentService.Resolved(record, fromOriginal, fromName)` is the hook for M16 (Join vs Reject counts).
+SurrenderService tracks, per conquered group, the original roster snapshot taken at its first offer; Surrender Victory = every ACTIVE original
+member (online, or offline less than 3 min) chose Join on the same winner group (1-player groups too) -> `VictoryService.Record("Surrender",
+winner members)` + a banner via `RecruitmentOffer` kind "Surrender" (the GDD lists no remote for it; this one is only the banner). Re-checked
+every `Surrender.CheckSeconds`. `SurrenderService.Surrendered(winnerId, targetName, ids)` for M16.
+Not in M15: Temporary Alliance offer when the team is full (use the existing alliance UI), stats (M16), a dedicated Victory Summary screen (M17).
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.

@@ -202,6 +202,11 @@ function BaseService.GetBaseOf(group: Types.GroupData): Types.BaseData?
 	return if baseId then bases[baseId] else nil
 end
 
+-- The flag Model of an active base (CaptureFlagService adds its prompt to it).
+function BaseService.GetFlagModel(baseId: string): Instance?
+	return flagModels[baseId]
+end
+
 -- Base by id, active or Released (BuildingService keeps the id on every piece).
 function BaseService.GetBaseById(baseId: string): Types.BaseData?
 	return bases[baseId]
@@ -246,6 +251,9 @@ function BaseService.ClaimBase(player: Player): (boolean, string?)
 	end
 	if config.LeaderOnlyClaim and group.leaderId ~= player.UserId then
 		return false, "NotLeader"
+	end
+	if player:GetAttribute("CarryingFlag") == true then
+		return false, "CarryingFlag" -- set by CaptureFlagService (M14)
 	end
 
 	local character = player.Character
@@ -416,19 +424,20 @@ function BaseService.SetPermission(
 	return true, nil
 end
 
--- A player left the server: pass Ownership on if they owned a base, and Release the base when
--- no original member of the group is left (they are still in Players during PlayerRemoving).
-local function onPlayerLeaving(player: Player)
-	local group = GroupService.GetGroupOf(player)
-	local base = if group then BaseService.GetBaseOf(group) else nil
-	if not group or not base then
+-- A member leaves `group` (server exit, Recruitment Reject / Join): pass Ownership on and Release
+-- the base when no original member is left (GDD 8.5). Call it while the player is still in the
+-- group. `revoke` also removes the leaver's own access (a recruited player must not keep building
+-- in the base they left); a server exit keeps it so a rejoining player is not locked out.
+function BaseService.HandleMemberDeparture(group: Types.GroupData, player: Player, revoke: boolean?)
+	local base = BaseService.GetBaseOf(group)
+	if not base then
 		return
 	end
 
 	local remaining: { number } = {}
 	for _, userId in group.originalMembers do
 		local other = Players:GetPlayerByUserId(userId)
-		if other and other ~= player then
+		if other and other ~= player and table.find(group.members, userId) then
 			table.insert(remaining, userId)
 		end
 	end
@@ -449,8 +458,28 @@ local function onPlayerLeaving(player: Player)
 		base.permissions[player.UserId] = "Builder"
 		base.permissions[successor] = "Owner"
 	end
-	-- The leaving player is still in Players here, so refresh the roster once they are gone.
+	if revoke then
+		base.permissions[player.UserId] = nil
+	end
+	-- The leaving player may still be a member here, so refresh the roster once they are gone.
 	task.defer(broadcast, group, nil)
+end
+
+-- A recruited player joined `group` (Recruitment Join): give them the team's default level and
+-- refresh everyone's view of the base.
+function BaseService.HandleMemberArrival(group: Types.GroupData, player: Player)
+	local base = BaseService.GetBaseOf(group)
+	if base and base.permissions[player.UserId] == nil then
+		base.permissions[player.UserId] = if config.DefaultMemberLevel == "Access" then "Access" else "Builder"
+	end
+	broadcast(group, nil)
+end
+
+local function onPlayerLeaving(player: Player)
+	local group = GroupService.GetGroupOf(player)
+	if group then
+		BaseService.HandleMemberDeparture(group, player, false)
+	end
 end
 
 -- Sends the current base (or "no base") to one player, e.g. after a rejoin.

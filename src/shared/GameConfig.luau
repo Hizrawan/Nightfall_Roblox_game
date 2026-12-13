@@ -223,6 +223,49 @@ local GameConfig = {
 		Cooldown = 3 * MINUTE,
 	},
 
+	-- M14 Capture the Flag (GDD 13.2). Every number is PROPOSED except the existence of the carrier
+	-- speed penalty (DECIDED). Flags can only be taken during Raid Active (P-13); P-14: one neutral
+	-- Capture Point (zone "CapturePoint1" in WorldConfig) first, more later.
+	CaptureFlag = {
+		Enabled = true,
+		CarrierSpeedMultiplier = 0.75, -- GDD: -25% movement for the carrier
+		BaseWalkSpeed = 16, -- Humanoid default, restored when the flag is dropped
+		PickupDistance = 12, -- server check: flat distance from the flag
+		PickupMaxHeight = 10, -- server check: vertical distance
+		PromptDistance = 9,
+		PromptHoldSeconds = 1.5,
+		DefenderTouchRadius = 6, -- a defender this close to a dropped flag returns it at once
+		ReturnSeconds = 60, -- a dropped flag goes home by itself after this long
+		CaptureSeconds = 3, -- carrier must stay inside the Capture Point this long
+		CapturePointRadius = 28,
+		OutOfBoundsPadding = 40, -- beyond IslandRadius + this the flag returns home
+		KillY = -40, -- below this height the flag returns home
+		ReturnWhenCarrierInSafeZone = true, -- stops carriers hiding in the Gathering Point
+		TriggerCooldown = 0.5, -- per player, between prompt activations
+		-- P-15: a defeated group plays on as Solo with a small starter kit.
+		DefeatKit = { Wood = 15, Stone = 8, Fiber = 8, Food = 3, Water = 3 },
+	},
+
+	-- M15 Recruitment (GDD 8.2-8.4): after a valid PvP defeat the victim chooses Join / Reject.
+	-- All numbers PROPOSED (P-05 timeout, cooldown); the two choices themselves are DECIDED.
+	Recruitment = {
+		Enabled = true,
+		OfferSeconds = 20, -- no answer = Reject
+		CooldownSeconds = 10 * MINUTE, -- before the same player can be offered a choice again
+		OncePerPair = true, -- the same killer-victim pair is offered only once per session
+		-- GDD 8.2: Reject "loses the old base claim": a Solo victim's base is Released, a Team
+		-- member leaves the team and plays Solo (the team and its base stay). false = Reject
+		-- changes nothing.
+		RejectLeavesGroup = true,
+		RateLimit = { Max = 4, Window = 2 }, -- RecruitmentChoose per player
+	},
+
+	-- M15 Surrender Victory (GDD 13.3).
+	Surrender = {
+		DisconnectGraceSeconds = 3 * MINUTE, -- a member offline longer than this stops blocking
+		CheckSeconds = 5, -- how often the grace is re-evaluated
+	},
+
 	Monsters = {
 		TickRate = 10, -- Hz of the single central AI loop
 		Batches = 2, -- each monster is updated every Batches ticks
@@ -295,11 +338,6 @@ local GameConfig = {
 		RespawnTimer = { Min = 5, Max = 15 }, -- grows gradually
 		MinGroupDistance = 150, -- PROPOSED (GDD Bab 5.3), best-effort on the beach arc
 		MemberSpawnRadius = 10, -- team members spawn within this radius of their zone centre
-	},
-
-	Extraction = {
-		SoloDuration = 6 * MINUTE,
-		GroupDuration = 4 * MINUTE,
 	},
 }
 

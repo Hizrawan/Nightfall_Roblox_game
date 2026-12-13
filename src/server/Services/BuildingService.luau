@@ -238,6 +238,9 @@ function BuildingService.ValidatePlacement(
 	if group == nil then
 		return nil, "NoGroup"
 	end
+	if player:GetAttribute("CarryingFlag") == true then
+		return nil, "CarryingFlag" -- set by CaptureFlagService (M14): carriers cannot build
+	end
 	local def = BuildingConfig.Get(pieceType)
 	if not def then
 		return nil, "UnknownPiece"
@@ -748,6 +751,9 @@ function BuildingService.Demolish(player: Player, pieceId: string): (boolean, st
 	local group = GroupService.GetGroupOf(player)
 	if group == nil then
 		return false, "NoGroup"
+	end
+	if player:GetAttribute("CarryingFlag") == true then
+		return false, "CarryingFlag"
 	end
 	local piece = pieces[pieceId]
 	if not piece then

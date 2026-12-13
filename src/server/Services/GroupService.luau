@@ -359,6 +359,73 @@ function GroupService.ForceSolo(player: Player): Types.GroupData
 	return group
 end
 
+-- Breaks a group into one locked Solo group per member (CTF defeat, GDD 13.2). A Solo group is
+-- returned unchanged. Bypasses the formation gate. Returns the groups the members now belong to.
+function GroupService.SplitToSolos(group: Types.GroupData): { Types.GroupData }
+	if group.kind == "Solo" then
+		return { group }
+	end
+	local result: { Types.GroupData } = {}
+	local memberIds = table.clone(group.members)
+	for _, userId in memberIds do
+		removeMember(userId)
+	end
+	for _, userId in memberIds do
+		local player = Players:GetPlayerByUserId(userId)
+		if player then
+			local solo = addGroup("Solo", player.DisplayName, player)
+			solo.locked = true
+			solo.originalMembers = { userId }
+			table.insert(result, solo)
+		end
+	end
+	changed()
+	return result
+end
+
+-- Recruitment Join (GDD 8.2): moves a defeated player into the winner's group. Bypasses the
+-- formation gate and the lock but not the capacity. A Solo winner becomes a Team. The player is
+-- not added to originalMembers (those are the session-start roster for base / Surrender rules).
+function GroupService.Recruit(player: Player, targetGroupId: string): (boolean, string?)
+	local target = groups[targetGroupId]
+	if not target then
+		return false, "GroupNotFound"
+	end
+	if playerGroup[player.UserId] == targetGroupId then
+		return false, "AlreadyInGroup"
+	end
+	if #target.members >= GameConfig.Social.TeamCapacity then
+		return false, "GroupFull"
+	end
+	removeMember(player.UserId)
+	table.insert(target.members, player.UserId)
+	playerGroup[player.UserId] = target.id
+	if target.kind == "Solo" then
+		target.kind = "Team"
+	end
+	changed()
+	return true, nil
+end
+
+-- Recruitment Reject (GDD 8.2): a Team member leaves the team and plays as a locked Solo.
+-- A group of one is returned unchanged.
+function GroupService.DetachToSolo(player: Player): Types.GroupData?
+	local currentId = playerGroup[player.UserId]
+	local current = if currentId then groups[currentId] else nil
+	if not current then
+		return nil
+	end
+	if current.kind == "Solo" or #current.members <= 1 then
+		return current
+	end
+	removeMember(player.UserId)
+	local solo = addGroup("Solo", player.DisplayName, player)
+	solo.locked = true
+	solo.originalMembers = { player.UserId }
+	changed()
+	return solo
+end
+
 -- `name` must already be filtered (the remote handler does that).
 function GroupService.CreateTeam(player: Player, name: string): (boolean, string?)
 	if not formationOpen then

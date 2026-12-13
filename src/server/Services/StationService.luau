@@ -170,6 +170,9 @@ function StationService.Place(player: Player, itemId: string): (boolean, string?
 	if group == nil then
 		return false, "NoGroup"
 	end
+	if player:GetAttribute("CarryingFlag") == true then
+		return false, "CarryingFlag" -- set by CaptureFlagService (M14)
+	end
 	local def = ItemConfig.Get(itemId)
 	local stationType = if def then def.StationType else nil
 	if not def or not stationType then

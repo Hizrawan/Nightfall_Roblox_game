@@ -352,10 +352,9 @@ end
 
 -- Random point in the group's base (or the Gathering Point) far enough from enemies; if none
 -- qualifies, the candidate farthest from them.
-local function respawnSpot(player: Player): Vector3?
-	local state = states[player.UserId]
+local function pickSpot(player: Player, killerId: number?): Vector3?
 	local group = GroupService.GetGroupOf(player)
-	if not state or not state.died or not group then
+	if not group then
 		return nil
 	end
 	local centre: Vector3
@@ -378,7 +377,7 @@ local function respawnSpot(player: Player): Vector3?
 		local r = radius * math.sqrt(rng:NextNumber())
 		local point = centre + Vector3.new(math.cos(angle) * r, 0, math.sin(angle) * r)
 		if GroundProbe.Cast(point.X, point.Z) then
-			local distance = enemyDistance(player, point, state.killerId)
+			local distance = enemyDistance(player, point, killerId)
 			if distance >= CONFIG.RespawnMinEnemyDistance then
 				return point
 			end
@@ -388,6 +387,20 @@ local function respawnSpot(player: Player): Vector3?
 		end
 	end
 	return best
+end
+
+local function respawnSpot(player: Player): Vector3?
+	local state = states[player.UserId]
+	if not state or not state.died then
+		return nil
+	end
+	return pickSpot(player, state.killerId)
+end
+
+-- A spot in the player's current base (or the Gathering Point) away from enemies. Used when a
+-- living player changes team (Recruitment Join).
+function CombatService.PickBaseSpot(player: Player): Vector3?
+	return pickSpot(player, nil)
 end
 
 local function onCharacterAdded(player: Player, character: Model)

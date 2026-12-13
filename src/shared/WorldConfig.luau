@@ -15,6 +15,7 @@ export type ZoneKind =
 	| "Ruins"
 	| "Shipwreck"
 	| "ExtractionPoint"
+	| "CapturePoint"
 
 export type Zone = {
 	Id: string,
@@ -153,6 +154,18 @@ local ZONES: { Zone } = {
 		Risk = "Main conflict point",
 		FlattenHeight = 6,
 		Color = Color3.fromRGB(200, 80, 220),
+	},
+	{
+		Id = "CapturePoint1",
+		Kind = "CapturePoint",
+		Center = Vector2.new(0, 0),
+		Radius = 28,
+		Phase = 2,
+		Safe = false,
+		NoBuild = true,
+		Resources = {},
+		Risk = "Neutral flag drop-off",
+		Color = Color3.fromRGB(240, 170, 50),
 	},
 }
 

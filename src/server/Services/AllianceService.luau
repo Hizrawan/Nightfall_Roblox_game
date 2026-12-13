@@ -153,6 +153,11 @@ function AllianceService.IsAllied(a: Player, b: Player): boolean
 	return alliance ~= nil and alliance == allianceOf[b.UserId]
 end
 
+-- A player who changes team through Recruitment leaves their alliance (M15).
+function AllianceService.LeaveAlliance(player: Player)
+	remove(player.UserId)
+end
+
 function AllianceService.SetOpen(isOpen: boolean)
 	open = isOpen
 end

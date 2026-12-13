@@ -92,6 +92,24 @@ until you come within 10 studs or hit them; killing a boar drops a Food bag; dyi
 choice; nothing walks into the Gathering Point. `GameConfig.Dev.MonsterScale` multiplies the population. Watch the Output for
 "AI error" warnings (a faulty monster is removed, the loop keeps running).
 
+## Testing Recruitment & Surrender (M15)
+
+Needs 2+ players in different groups with a base each. In Studio use `Test > Clients and Servers`. Player B kills player A with the Machete
+(real PvP; a monster or fall never offers anything). A sees the Join / Reject panel with a 20 s countdown. **Join**: A moves into B's team
+(respawn at B's base; A's old base passes ownership on or is Released if A was its last original member). **Reject** (or wait 20 s): a Solo
+A loses the base claim, a Team member leaves the team and plays Solo. To get a Surrender Victory every original member of A's group
+must be killed and choose Join on the same winner team (a Solo group needs just one). Kill the same victim again within the session or
+within 10 minutes and nothing is offered. All numbers: `GameConfig.Recruitment` and `GameConfig.Surrender`.
+
+## Testing Capture the Flag (M14)
+
+Needs 2 players in different groups (Test > Clients and Servers), each with a claimed base (Studio gives a Claim Flag; claim
+outside the Gathering Point and the island centre, which is the Capture Point). Shorten `GameConfig.Phases` so Raid Active comes
+quickly. During Raid Active, player B walks to A's flag pole and holds **E** (Take flag): B is slowed, shows a marker and cannot
+build. Kill B (**R**) to drop the flag: A walks over it to return it, or it goes home after 60 s. To capture, B carries the flag into
+the orange Capture Point ring at the island centre for 3 s: B's group records a CTF victory, A's base is Released, A's team (if any)
+becomes Solo players and gets a small kit. Flags also return home when the raid ends. All numbers: `GameConfig.CaptureFlag`.
+
 ## Testing resource gathering (M4)
 
 Build the graybox first, then Play (Studio grants a stone axe and pickaxe, `GameConfig.Dev`). When the

@@ -292,6 +292,21 @@ function SpawnService.SendToLobby(player: Player)
 	task.spawn(player.LoadCharacter, player)
 end
 
+-- Moves a living player to `position` (Recruitment Join: they respawned before choosing).
+function SpawnService.Teleport(player: Player, position: Vector3)
+	local character = player.Character
+	if not character or not character:FindFirstChild("HumanoidRootPart") then
+		return
+	end
+	pcall(function()
+		player:RequestStreamAroundAsync(groundPosition(position), 5)
+	end)
+	local current = player.Character
+	if current and current:FindFirstChild("HumanoidRootPart") then
+		pivotCharacter(current, position)
+	end
+end
+
 function SpawnService.Reset()
 	table.clear(zoneUsage)
 	table.clear(placedPositions)

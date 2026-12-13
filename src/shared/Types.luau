@@ -249,6 +249,62 @@ export type FlagData = {
 	droppedAt: number?,
 }
 
+-- Payloads of the FlagUpdate remote (M14). Plain data only; `mine` is computed per recipient.
+export type FlagInfo = {
+	id: string,
+	ownerName: string,
+	state: "Home" | "Carried" | "Dropped",
+	carrierName: string?,
+	position: Vector3,
+	mine: boolean, -- the recipient's group owns this flag
+	returnsAt: number?, -- server time a dropped flag goes home
+}
+
+export type FlagEvent = {
+	kind: string, -- Taken | Dropped | Returned | Captured | Denied
+	actor: string?, -- player or group name
+	owner: string?, -- name of the group that owns the flag
+	target: string?, -- Captured: the defeated group
+	reason: string?, -- Denied / Returned: stable code
+}
+
+export type FlagUpdatePayload = {
+	flags: { FlagInfo },
+	capturePoints: { Vector3 },
+	captureRadius: number,
+	carrying: string?, -- id of the flag the recipient carries
+	captureProgress: number?, -- 0..1 while the carrier stands in a Capture Point
+	event: FlagEvent?,
+}
+
+-- M15 Recruitment / Surrender (GDD 8, 13.3).
+export type RecruitmentChoice = "Join" | "Reject"
+
+export type RecruitmentRecord = {
+	victimId: number,
+	killerId: number,
+	fromGroupId: string, -- the victim's group when they were defeated
+	toGroupId: string, -- the killer's group (the offered one)
+	choice: RecruitmentChoice,
+	timedOut: boolean, -- an unanswered offer counts as Reject
+	at: number, -- server time
+}
+
+-- Payload of the RecruitmentOffer remote (S->C).
+export type RecruitmentPayload = {
+	kind: "Offer" | "Closed" | "Error" | "Surrender",
+	killerName: string?,
+	groupName: string?, -- Offer / Closed(Join): the killer's group; Surrender: the winner
+	groupSize: number?,
+	capacity: number?,
+	canJoin: boolean?,
+	leavesGroup: boolean?, -- Reject costs the old base claim (config)
+	expiresAt: number?, -- server time
+	result: string?, -- Closed: Join | Reject | Timeout | GroupGone
+	reason: string?, -- Error / Closed: stable code
+	targetName: string?, -- Surrender: the conquered group
+}
+
 export type NightRecord = {
 	nightNumber: number,
 	deaths: { pvp: number, monster: number, environment: number },
