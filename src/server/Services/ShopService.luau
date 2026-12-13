@@ -21,7 +21,9 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local ShopConfig = require(ReplicatedStorage.Shared.ShopConfig)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local Types = require(ReplicatedStorage.Shared.Types)
+local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local Services = ServerScriptService.Services
 local MissionService = require(Services.MissionService)
@@ -306,12 +308,126 @@ local function loadPrices()
 	end
 end
 
+-- The shop kiosk on the lobby platform: a counter with a sign and a prompt. The client opens the
+-- hub when it triggers (ProximityPromptService.PromptTriggered, attribute "HubKiosk").
+local KIOSK_OFFSET = Vector3.new(34, 0, 12) -- from the lobby centre, east of the spawn pad
+
+local function lobbyFolder(): Folder
+	local world = workspace:FindFirstChild("World")
+	if not world then
+		local created = Instance.new("Folder")
+		created.Name = "World"
+		created.Parent = workspace
+		world = created
+	end
+	local lobby = world:FindFirstChild("Lobby")
+	if not lobby then
+		local created = Instance.new("Folder")
+		created.Name = "Lobby"
+		created.Parent = world
+		lobby = created
+	end
+	return lobby :: Folder
+end
+
+local function buildKiosk()
+	local folder = lobbyFolder()
+	if folder:FindFirstChild("ShopKiosk") then
+		return
+	end
+	local base = WorldConfig.Lobby.Center + KIOSK_OFFSET -- the platform surface
+	local model = Instance.new("Model")
+	model.Name = "ShopKiosk"
+
+	local function part(
+		name: string,
+		size: Vector3,
+		offset: Vector3,
+		color: Color3,
+		material: Enum.Material
+	): Part
+		local created = Instance.new("Part")
+		created.Name = name
+		created.Size = size
+		created.CFrame = CFrame.new(base + offset) * CFrame.Angles(0, math.rad(-90), 0) -- faces the spawn pad (-X)
+		created.Anchored = true
+		created.Color = color
+		created.Material = material
+		created.TopSurface = Enum.SurfaceType.Smooth
+		created.BottomSurface = Enum.SurfaceType.Smooth
+		created.Parent = model
+		return created
+	end
+
+	local counter = part(
+		"Counter",
+		Vector3.new(8, 3.5, 3),
+		Vector3.new(0, 1.75, 0),
+		Color3.fromRGB(120, 85, 55),
+		Enum.Material.Wood
+	)
+	part(
+		"BackPanel",
+		Vector3.new(8, 8, 0.6),
+		Vector3.new(2.2, 4, 0),
+		Color3.fromRGB(60, 62, 75),
+		Enum.Material.Metal
+	)
+	part(
+		"Awning",
+		Vector3.new(9, 0.6, 6),
+		Vector3.new(0.8, 8.4, 0),
+		Color3.fromRGB(200, 70, 60),
+		Enum.Material.Fabric
+	)
+	local sign = part(
+		"Sign",
+		Vector3.new(8, 1.6, 0.4),
+		Vector3.new(0, 10, 0),
+		Color3.fromRGB(255, 190, 70),
+		Enum.Material.Neon
+	)
+	sign.CanCollide = false
+
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "KioskSign"
+	gui.Adornee = sign
+	gui.AlwaysOnTop = true
+	gui.Size = UDim2.fromOffset(300, 40)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 2.2, 0)
+	gui.MaxDistance = 250
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = Locale.get("hub.kiosk")
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBold
+	label.TextColor3 = Color3.fromRGB(255, 220, 120)
+	label.TextStrokeTransparency = 0.3
+	label.Parent = gui
+	gui.Parent = sign
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "HubPrompt"
+	prompt.ActionText = Locale.get("hub.open")
+	prompt.ObjectText = Locale.get("hub.title")
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("HubKiosk", true)
+	prompt.Parent = counter
+
+	model.PrimaryPart = counter
+	model.Parent = folder
+end
+
 function ShopService.Init()
 	stateRemote = Remotes.get("HubState")
 	actionRemote = Remotes.get("HubAction")
 end
 
 function ShopService.Start()
+	buildKiosk()
 	loadPrices()
 
 	MarketplaceService.ProcessReceipt = function(

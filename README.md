@@ -95,7 +95,7 @@ choice; nothing walks into the Gathering Point. `GameConfig.Dev.MonsterScale` mu
 ## Lobby hub: shop, daily missions, leaderboard
 
 Enable Game Settings > Security > **Enable Studio Access to API Services** (leaderboards and saving need it; without it the profile runs in memory
-in Studio only). In the lobby press the **Shop & Missions** button (bottom-left). Shop: in Studio, Buy on an item whose id is still 0 grants it for
+in Studio only). In the lobby walk to the **shop kiosk** (east of the spawn pad, orange sign "TOKO - MISI - PERINGKAT") and press E, or use the **Shop & Missions** button (bottom-left) or the **H** key. Shop: in Studio, Buy on an item whose id is still 0 grants it for
 free - then Equip/Unequip and respawn to see the title tag / trail. Missions: three per UTC day; play a session (gather, kill monsters, craft, ...)
 and watch the bars fill; finishing one gives stars and a toast, and stars unlock the free titles (5, 20, 60). Leaderboard: needs saved stats, so
 finish a night, leave and reopen the tab (boards refresh at most every 60 s).

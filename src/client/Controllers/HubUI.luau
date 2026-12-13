@@ -9,7 +9,9 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -64,12 +66,12 @@ function HubUI.Start()
 		return created
 	end
 
-	local openButton = button(Locale.get("hub.button"), gui, {
+	local openButton = button(Locale.get("hub.buttonHint"), gui, {
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 12, 1, -12),
 		Size = UDim2.fromOffset(160, UIKit.touchHeight(44, gui)),
 		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		Visible = false,
+		Visible = PhaseController.GetSessionState() == "Lobby",
 	})
 
 	local toast = UIKit.makeLabel("", gui, {
@@ -425,6 +427,25 @@ function HubUI.Start()
 	openButton.Activated:Connect(function()
 		setOpen(not panel.Visible)
 	end)
+
+	-- The 3D kiosk in the lobby (server-built ProximityPrompt) and the H key open the same panel.
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
+		if
+			prompt:GetAttribute("HubKiosk") == true
+			and PhaseController.GetSessionState() == "Lobby"
+		then
+			setOpen(true)
+		end
+	end)
+	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+		if
+			not processed
+			and input.KeyCode == Enum.KeyCode.H
+			and PhaseController.GetSessionState() == "Lobby"
+		then
+			setOpen(not panel.Visible)
+		end
+	end)
 	closeButton.Activated:Connect(function()
 		setOpen(false)
 	end)
@@ -452,6 +473,7 @@ function HubUI.Start()
 	end)
 
 	actionRemote:FireServer("Refresh")
+	print("[Nightfall] HubUI ready (button bottom-left, key H, kiosk in the lobby)")
 
 	while true do
 		task.wait(1)
