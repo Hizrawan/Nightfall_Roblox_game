@@ -36,6 +36,12 @@ local GameConfig = {
 		LastDay = 1, -- PROPOSED: Solo late join allowed until Night 1 ends (during day 1)
 	},
 
+	-- M19: shown in the server log at boot and in Telemetry; bump on every publish (see docs/RELEASE_CHECKLIST.md).
+	Release = {
+		Version = "0.1.0",
+		Channel = "private-beta", -- "private-beta" | "public-alpha" | "live"
+	},
+
 	-- Studio-only conveniences; the server ignores these outside Studio.
 	Dev = {
 		MinPlayers = 1,

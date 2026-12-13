@@ -122,7 +122,10 @@ function SurrenderService.Start()
 				table.insert(ids, groupId)
 			end
 			for _, groupId in ids do
-				SurrenderService.EvaluateSurrender(groupId)
+				local ok, err = pcall(SurrenderService.EvaluateSurrender, groupId)
+				if not ok then
+					warn("[SurrenderService] evaluate error: " .. tostring(err))
+				end
 			end
 		end
 	end

@@ -165,7 +165,10 @@ function SurvivalService.Start()
 			for _, player in Players:GetPlayers() do
 				local entry = stats[player.UserId]
 				if entry then
-					step(player, entry, dt)
+					local ok, err = pcall(step, player, entry, dt)
+					if not ok then
+						warn("[SurvivalService] step error: " .. tostring(err))
+					end
 				end
 			end
 		end

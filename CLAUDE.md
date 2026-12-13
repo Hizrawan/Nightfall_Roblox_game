@@ -217,3 +217,13 @@ longer extends the despawn timer; `Sight` reuses one RaycastParams; PhaseControl
 Open from the performance audit (not fixed): CompassHUD/SurvivalHUD per-frame string and table allocation, CraftingUI full rebuild on every
 inventory change, BuildController per-frame RaycastParams, AllianceUI billboards rebuilt every 2 s, BuildingService `GetTagged` scans,
 ResourceService.SpawnNodes runs in one frame. Next: run stylua/selene/luau-lsp, then the Studio checklist in README, then the security audit.
+M18 second pass (NOT run in Studio, not type-checked): security audit done (no critical). Fixed: SessionService steps run through `safe()` (a throw no
+longer wedges Starting/InSession/Wipe; the timeout is scheduled right after InSession); a grouped player who rejoins is placed alone
+(`SpawnService.PlaceSingle`), not the whole team; Survival/Surrender/PlayerStats loops are pcall-protected; PlayerStats retries a failed load at
+autosave and never overwrites newer-schema or garbled records (`UpdateAsync` returns nil, unknown fields kept); Main.server isolates service
+require/Init failures (`BOOT INCOMPLETE` warning, Start skipped). Performance: CompassHUD (markers refreshed at 4 Hz, text only on change),
+SurvivalHUD (writes only on change), CraftingUI (rebuild debounced 0.1 s, still a full rebuild), BuildController (reused RaycastParams, ghost
+writes on change). Still open: AllianceUI billboards rebuilt every 2 s, BuildingService GetTagged scans, ResourceService.SpawnNodes in one
+frame, CraftingUI not retained-mode; design decisions listed at the end of docs/RELEASE_CHECKLIST.md.
+M19 first pass: `GameConfig.Release` (Version, Channel), boot log line, Telemetry carries the version, `scripts/release_check.py` (runs with plain
+Python, passes), `docs/RELEASE_CHECKLIST.md`. No monetisation (GDD 17). Branding/icon/thumbnail are manual in Creator Hub.

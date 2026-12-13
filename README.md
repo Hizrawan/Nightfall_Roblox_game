@@ -181,3 +181,7 @@ Key change: the Base panel moved from **B** to **N** (B was bound twice: bag and
 Studio checklist: `Test > Clients and Servers` with 2-4 clients. Play two full sessions in a row (the second must start clean: lighting,
 monsters, flags, loot), watch `perf` lines during Raid Active with `GameConfig.Dev.MonsterScale = 3`, and note Output warnings
 ("AI error", "tick error").
+
+## Release (M19)
+`python3 scripts/release_check.py` runs static checks (strict header, service registration, remotes, Dev flag guards). The full checklist for
+publishing and for the private beta is in `docs/RELEASE_CHECKLIST.md`. Bump `GameConfig.Release.Version` on every publish.

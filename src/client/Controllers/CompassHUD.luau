@@ -121,6 +121,11 @@ function CompassHUD.Start()
 		return markers
 	end
 
+	local markers: { Marker } = {}
+	local markersAt = 0
+	local lastText: { [TextLabel]: string } = {}
+	local MARKER_REFRESH = 0.25 -- seconds; positions of base/flags change rarely
+
 	RunService.RenderStepped:Connect(function()
 		local camera = workspace.CurrentCamera
 		local active = camera ~= nil and PhaseController.GetSessionState() == "InSession"
@@ -132,8 +137,14 @@ function CompassHUD.Start()
 		local heading = math.deg(math.atan2(look.X, -look.Z)) % 360
 		local origin = camera.CFrame.Position
 
+		local now = os.clock()
+		if now - markersAt >= MARKER_REFRESH then
+			markersAt = now
+			markers = collect()
+		end
+
 		local used = 0
-		for _, marker in collect() do
+		for _, marker in markers do
 			local bearing = marker.bearing or bearingTo(origin, marker.position :: Vector3)
 			local delta = (bearing - heading + 540) % 360 - 180
 			if math.abs(delta) <= FIELD_OF_VIEW / 2 then
@@ -143,12 +154,14 @@ function CompassHUD.Start()
 				label.Position = UDim2.fromScale(0.5 + delta / FIELD_OF_VIEW, 0.5)
 				label.TextColor3 = marker.color
 				local position = marker.position
+				local text = marker.label
 				if position then
-					local flat =
-						Vector3.new(position.X - origin.X, 0, position.Z - origin.Z).Magnitude
-					label.Text = `{marker.label} {math.floor(flat)}m`
-				else
-					label.Text = marker.label
+					local dx, dz = position.X - origin.X, position.Z - origin.Z
+					text = `{marker.label} {math.floor(math.sqrt(dx * dx + dz * dz))}m`
+				end
+				if lastText[label] ~= text then
+					lastText[label] = text
+					label.Text = text
 				end
 			end
 		end

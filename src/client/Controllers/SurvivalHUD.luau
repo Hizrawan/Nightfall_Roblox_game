@@ -56,7 +56,15 @@ local function makeBar(key: string, order: number, color: Color3)
 	bars[key] = { fill = fill, label = label }
 end
 
+local lastBar: { [string]: string } = {}
+
 local function setBar(key: string, value: number, maximum: number)
+	-- Called every Heartbeat: only touch the GUI when the displayed numbers change.
+	local signature = `{math.ceil(value)}/{maximum}`
+	if lastBar[key] == signature then
+		return
+	end
+	lastBar[key] = signature
 	local bar = bars[key]
 	bar.fill.Size = UDim2.fromScale(math.clamp(value / maximum, 0, 1), 1)
 	bar.label.Text = `{Locale.get("survival." .. key)} {math.ceil(value)}`

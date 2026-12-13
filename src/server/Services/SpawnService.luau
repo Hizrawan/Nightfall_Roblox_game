@@ -285,6 +285,23 @@ function SpawnService.SpawnLateJoiner(group: Types.GroupData)
 	spawnMembers(group, center)
 end
 
+-- Places ONE player (a grouped member who rejoined mid-session) without moving their teammates.
+function SpawnService.PlaceSingle(player: Player)
+	local position: Vector3? = if respawnResolver then respawnResolver(player) else nil
+	if not position and useGatheringPoint() then
+		position = gatheringPoint(nil)
+	end
+	if not position then
+		local index = pickZone()
+		if index then
+			position = zones[index].position
+		end
+	end
+	if position then
+		placeCharacter(player, position)
+	end
+end
+
 -- Takes a player out of the island (Flee Victory); they respawn on the lobby platform.
 function SpawnService.SendToLobby(player: Player)
 	inWorld[player] = nil

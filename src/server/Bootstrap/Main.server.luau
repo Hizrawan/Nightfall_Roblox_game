@@ -53,24 +53,41 @@ local loaded: { { name: string, service: Service } } = {}
 for _, name in SERVICE_ORDER do
 	local moduleScript = Services:FindFirstChild(name)
 	if moduleScript and moduleScript:IsA("ModuleScript") then
-		table.insert(loaded, { name = name, service = require(moduleScript) :: Service })
+		local ok, result = pcall(require, moduleScript)
+		if ok then
+			table.insert(loaded, { name = name, service = result :: Service })
+		else
+			warn(`[Nightfall] service "{name}" failed to load: {result}`)
+		end
 	else
 		warn(`[Nightfall] service module "{name}" not found in ServerScriptService.Services`)
 	end
 end
 
+local failed: { [string]: boolean } = {}
 for _, entry in loaded do
 	local init = entry.service.Init
 	if init then
-		init()
+		local ok, err = pcall(init)
+		if not ok then
+			failed[entry.name] = true
+			warn(`[Nightfall] {entry.name}.Init failed (Start skipped): {err}`)
+		end
 	end
 end
 
 for _, entry in loaded do
 	local start = entry.service.Start
-	if start then
+	if start and not failed[entry.name] then
 		task.spawn(start)
 	end
 end
+if next(failed) then
+	warn("[Nightfall] BOOT INCOMPLETE: some services failed, see the warnings above")
+end
 
-print(`[Nightfall] server started ({#loaded} services)`)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+print(
+	`[Nightfall] server started ({#loaded} services) v{GameConfig.Release.Version} {GameConfig.Release.Channel}`
+		.. (if game:GetService("RunService"):IsStudio() then " [Studio: Dev flags active]" else "")
+)

@@ -173,6 +173,10 @@ end
 
 -- Ray from the cursor into the world. While placing, walls, doors and roofs are skipped so the
 -- cursor reaches the floor behind them; while demolishing, any piece can be the target.
+local aimParams = RaycastParams.new() -- reused every frame (no per-frame allocation)
+aimParams.FilterType = Enum.RaycastFilterType.Exclude
+local aimExclude: { Instance } = {}
+
 local function castAim(): RaycastResult?
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -180,7 +184,8 @@ local function castAim(): RaycastResult?
 	end
 	local location = UserInputService:GetMouseLocation()
 	local ray = camera:ViewportPointToRay(location.X, location.Y)
-	local exclude: { Instance } = {}
+	local exclude = aimExclude
+	table.clear(exclude)
 	local character = Players.LocalPlayer.Character
 	if character then
 		table.insert(exclude, character)
@@ -188,8 +193,7 @@ local function castAim(): RaycastResult?
 	if ghost then
 		table.insert(exclude, ghost)
 	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
+	local params = aimParams
 	params.FilterDescendantsInstances = exclude
 	for _ = 1, MAX_SKIPS do
 		local result = workspace:Raycast(ray.Origin, ray.Direction * AIM_DISTANCE, params)
@@ -319,10 +323,20 @@ local function update()
 	local slot = BuildingConfig.Snap(def, result.Position)
 	local frame, size, valid = previewFor(def, slot, result.Position.Y)
 	local part = ensureGhost()
-	part.Parent = workspace.CurrentCamera
-	part.Size = size
-	part.CFrame = frame
-	part.Color = if valid then GREEN else RED
+	local camera = workspace.CurrentCamera
+	if part.Parent ~= camera then
+		part.Parent = camera
+	end
+	if part.Size ~= size then
+		part.Size = size
+	end
+	if part.CFrame ~= frame then
+		part.CFrame = frame
+	end
+	local color = if valid then GREEN else RED
+	if part.Color ~= color then
+		part.Color = color
+	end
 	aimPosition = result.Position
 end
 

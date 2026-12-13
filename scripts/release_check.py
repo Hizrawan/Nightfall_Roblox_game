@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Pre-release static checks (M19). Run from the project root: python3 scripts/release_check.py
+Needs only Python 3. Exit code 1 if any check fails."""
+import re, sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parent.parent
+src = root / "src"
+errors, warnings = [], []
+
+files = [p for p in src.rglob("*.luau")]
+
+# 1. strict header
+for p in files:
+    first = p.read_text(encoding="utf-8").splitlines()[:1]
+    if first != ["--!strict"]:
+        errors.append(f"{p.relative_to(root)}: first line must be --!strict")
+
+# 2. every service module is registered in SERVICE_ORDER
+main = (src / "server/Bootstrap/Main.server.luau").read_text(encoding="utf-8")
+order = set(re.findall(r'^\t"(\w+Service)"', main, re.M))
+for p in (src / "server/Services").glob("*.luau"):
+    if p.stem not in order:
+        errors.append(f"{p.stem}: not listed in SERVICE_ORDER (Main.server.luau)")
+for name in order:
+    if not (src / "server/Services" / f"{name}.luau").exists():
+        errors.append(f"SERVICE_ORDER lists {name} but the module does not exist")
+
+# 3. remotes used by code exist in Remotes.luau
+remotes_src = (src / "shared/Remotes.luau").read_text(encoding="utf-8")
+used = set()
+for p in files:
+    used |= set(re.findall(r'Remotes\.get\("(\w+)"\)', p.read_text(encoding="utf-8")))
+for name in sorted(used):
+    if not re.search(rf'\b{name}\b', remotes_src):
+        errors.append(f"remote {name} is used but not declared in Remotes.luau")
+
+# 4. Dev flags may only be read next to an IsStudio() check (same file)
+for p in files:
+    if p.name in ("GameConfig.luau",):
+        continue
+    text = p.read_text(encoding="utf-8")
+    if "GameConfig.Dev" in text and "IsStudio" not in text:
+        errors.append(f"{p.relative_to(root)}: reads GameConfig.Dev without an IsStudio() check")
+
+# 5. debug leftovers
+for p in files:
+    text = p.read_text(encoding="utf-8")
+    if re.search(r"\bDebugSpawn\b", text) and "IsStudio" not in text:
+        errors.append(f"{p.relative_to(root)}: DebugSpawn without IsStudio guard")
+    for i, line in enumerate(text.splitlines(), 1):
+        if re.search(r"\b(TODO|FIXME|XXX)\b", line):
+            warnings.append(f"{p.relative_to(root)}:{i}: {line.strip()[:70]}")
+
+# 6. release metadata present
+cfg = (src / "shared/GameConfig.luau").read_text(encoding="utf-8")
+if "Release = {" not in cfg:
+    errors.append("GameConfig.Release missing")
+
+for w in warnings:
+    print("WARN ", w)
+for e in errors:
+    print("ERROR", e)
+print(f"{len(files)} files checked, {len(errors)} errors, {len(warnings)} warnings")
+sys.exit(1 if errors else 0)

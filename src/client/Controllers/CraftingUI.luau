@@ -420,7 +420,19 @@ end
 function CraftingUI.Start()
 	build()
 
-	InventoryController.Changed:Connect(render)
+	-- Inventory changes can arrive in bursts (gather, pickup, craft result): rebuild at most once per
+	-- 0.1 s so the cards are not destroyed and recreated for every single event.
+	local renderPending = false
+	InventoryController.Changed:Connect(function()
+		if renderPending then
+			return
+		end
+		renderPending = true
+		task.delay(0.1, function()
+			renderPending = false
+			render()
+		end)
+	end)
 	PhaseController.SessionChanged:Connect(renderVisibility)
 
 	CraftingController.Result:Connect(function(payload: Types.CraftResultPayload)

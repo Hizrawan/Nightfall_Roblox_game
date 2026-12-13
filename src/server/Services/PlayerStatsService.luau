@@ -149,9 +149,23 @@ local function save(userId: number, entry: Entry): boolean
 	for attempt = 1, CONFIG.Retries do
 		local ok, result = pcall(function()
 			return dataStore:UpdateAsync(keyOf(userId), function(old: any)
-				local counts = migrate(old)
+				-- Cancel (return nil) instead of overwriting data this server does not understand.
+				if old ~= nil and type(old) ~= "table" then
+					return nil
+				end
+				if type(old) == "table" then
+					local stored = old.schemaVersion
+					if type(stored) == "number" and stored > SCHEMA_VERSION then
+						return nil
+					end
+				end
+				-- Keep unknown fields of the stored record; only the known counters are touched.
+				local counts: Counts = if type(old) == "table" then table.clone(old) else {}
+				for field, value in migrate(old) do
+					counts[field] = value
+				end
 				for field, amount in snapshot do
-					counts[field] += amount
+					counts[field] = (counts[field] or 0) + amount
 				end
 				return counts
 			end)
@@ -273,13 +287,25 @@ function PlayerStatsService.Start()
 
 	while true do
 		task.wait(CONFIG.AutosaveSeconds)
-		local list: { { userId: number, entry: Entry } } = {}
-		for userId, entry in entries do
-			table.insert(list, { userId = userId, entry = entry })
-		end
-		for _, item in list do
-			save(item.userId, item.entry)
-			task.wait(1) -- spread the requests (DataStore budget)
+		local ok, err = pcall(function()
+			local list: { { userId: number, entry: Entry } } = {}
+			for userId, entry in entries do
+				table.insert(list, { userId = userId, entry = entry })
+			end
+			for _, item in list do
+				local entry = item.entry
+				if not entry.available and not entry.loading and not entry.saving then
+					-- The first load failed (DataStore blip): try again instead of dropping stats all session.
+					entry.loading = true
+					task.spawn(load, item.userId, entry)
+				else
+					save(item.userId, entry)
+				end
+				task.wait(1) -- spread the requests (DataStore budget)
+			end
+		end)
+		if not ok then
+			warn("[PlayerStatsService] autosave error: " .. tostring(err))
 		end
 	end
 end

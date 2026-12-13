@@ -37,6 +37,7 @@ local function log(event: string, fields: { [string]: any }?)
 		event = event,
 		t = math.floor(workspace:GetServerTimeNow()),
 		session = SessionService.GetSessionId(),
+		version = GameConfig.Release.Version,
 	}
 	if fields then
 		for key, value in fields do
