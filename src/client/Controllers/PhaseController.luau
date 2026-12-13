@@ -101,6 +101,7 @@ function PhaseController.Start()
 		sessionState = payload.state
 		if payload.state ~= "InSession" and payload.state ~= "Starting" then
 			currentPhase = nil
+			Lighting.ClockTime = GameConfig.Visual.LobbyClockTime
 			PhaseController.Changed:Fire(nil)
 		end
 		PhaseController.SessionChanged:Fire(payload)

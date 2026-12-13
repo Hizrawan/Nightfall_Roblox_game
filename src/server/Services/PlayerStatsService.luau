@@ -18,7 +18,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
-local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local CONFIG = GameConfig.Stats
@@ -48,9 +47,6 @@ type Entry = {
 }
 
 local PlayerStatsService = {}
-
--- Fires (userId: number, totals: { [string]: number }) after a durable save (LeaderboardService).
-PlayerStatsService.Saved = Signal.new()
 
 local entries: { [number]: Entry } = {}
 local store: DataStore? = nil
@@ -180,7 +176,6 @@ local function save(userId: number, entry: Entry): boolean
 	for field, amount in snapshot do
 		entry.delta[field] = math.max(0, (entry.delta[field] or 0) - amount)
 	end
-	PlayerStatsService.Saved:Fire(userId, merged)
 	return true
 end
 

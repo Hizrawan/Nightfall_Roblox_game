@@ -105,6 +105,7 @@ local nextId = 0
 local open = false
 local loopToken = 0
 local pathsInFlight = 0
+local pathEpoch = 0 -- bumped by clearAll so stale path tasks do not touch the counter
 local bridge: Bridge? = nil
 
 local snapshot: { PlayerInfo } = {}
@@ -488,6 +489,7 @@ local function requestPath(m: Monster, goal: Vector3, t: number)
 	m.pathAt = t + CONFIG.Pathfinding.RepathInterval
 	pathsInFlight += 1
 	local token = m.pathToken
+	local epoch = pathEpoch
 	local origin = m.root.Position
 	local def = m.def
 	task.spawn(function()
@@ -500,7 +502,9 @@ local function requestPath(m: Monster, goal: Vector3, t: number)
 		local ok = pcall(function()
 			path:ComputeAsync(origin, goal)
 		end)
-		pathsInFlight -= 1
+		if epoch == pathEpoch then
+			pathsInFlight -= 1
+		end
 		m.pathBusy = false
 		if not m.alive or token ~= m.pathToken then
 			return
@@ -1187,6 +1191,11 @@ local function clearAll()
 	counts.Monster = 0
 	counts.Animal = 0
 	pathsInFlight = 0
+	pathEpoch += 1
+	table.clear(snapshot)
+	table.clear(playerById)
+	table.clear(campfires)
+	campfiresAt = 0
 end
 
 --------------------------------------------------------------------------------------------------

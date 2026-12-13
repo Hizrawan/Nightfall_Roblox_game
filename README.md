@@ -64,7 +64,7 @@ edit mode, the box is added at runtime (or re-run `WorldBuilder.buildLobby()` to
 ## Testing base claiming (M6)
 
 In Studio you spawn with one Claim Flag (`GameConfig.Dev.GrantClaimFlag`; turn it off to test the full loop: craft a
-Workbench, place it, craft the flag next to it). Walk to flat ground outside the Gathering Point, press **B**, then
+Workbench, place it, craft the flag next to it). Walk to flat ground outside the Gathering Point, press **N**, then
 **Claim in front of me**. A red flag and a faint radius ring appear. Try claiming again (refused), claiming near
 a second player's base (needs 120 studs of distance), on the beach water, or in the Gathering Point. The owner
 can cycle teammates between Builder / Access / No access in the same panel.
@@ -91,16 +91,6 @@ dodge), gives up after losing sight and walks home; standing within 14 studs of 
 until you come within 10 studs or hit them; killing a boar drops a Food bag; dying to a monster drops your loot and gives no recruitment
 choice; nothing walks into the Gathering Point. `GameConfig.Dev.MonsterScale` multiplies the population. Watch the Output for
 "AI error" warnings (a faulty monster is removed, the loop keeps running).
-
-## Lobby hub: shop, daily missions, leaderboard
-
-Enable Game Settings > Security > **Enable Studio Access to API Services** (leaderboards and saving need it; without it the profile runs in memory
-in Studio only). In the lobby walk to the **shop kiosk** (east of the spawn pad, orange sign "TOKO - MISI - PERINGKAT") and press E, or use the **Shop & Missions** button (bottom-left) or the **H** key. Shop: in Studio, Buy on an item whose id is still 0 grants it for
-free - then Equip/Unequip and respawn to see the title tag / trail. Missions: three per UTC day; play a session (gather, kill monsters, craft, ...)
-and watch the bars fill; finishing one gives stars and a toast, and stars unlock the free titles (5, 20, 60). Leaderboard: needs saved stats, so
-finish a night, leave and reopen the tab (boards refresh at most every 60 s).
-To sell for real: Creator Dashboard > your experience > Monetization: create the Developer Products and the Game Pass, paste their ids into
-`src/shared/ShopConfig.luau`, publish and test with a test account. Roblox sets the Robux price; PriceHint is only a fallback.
 
 ## Testing the M17 screens
 
@@ -180,3 +170,14 @@ Created empty by the project file: `Workspace/World` (static), `Workspace/Runtim
 - Format: `stylua src`
 - Lint: `selene src`
 - Build: `rojo build default.project.json -o build.rbxl`
+
+## Testing & optimization (M18, first pass)
+
+Pure-logic tests live in `tests/run.luau` (MonsterMath, SurvivalMath, CombatMath). Run outside Studio with Lune: `lune run tests/run`.
+`TelemetryService` prints one `[Telemetry] {json}` line per event to the server log (GDD 24.3): a `perf` sample every
+`GameConfig.Telemetry.SampleSeconds` (Heartbeat avg/max ms, Instance count, memory MB, players, average ping), `phase` changes and
+`death` with cause. Search the log for `[Telemetry]`. Turn it off with `GameConfig.Telemetry.Enabled = false`.
+Key change: the Base panel moved from **B** to **N** (B was bound twice: bag and base).
+Studio checklist: `Test > Clients and Servers` with 2-4 clients. Play two full sessions in a row (the second must start clean: lighting,
+monsters, flags, loot), watch `perf` lines during Raid Active with `GameConfig.Dev.MonsterScale = 3`, and note Output warnings
+("AI error", "tick error").

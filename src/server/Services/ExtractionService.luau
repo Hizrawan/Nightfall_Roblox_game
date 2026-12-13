@@ -120,12 +120,7 @@ local function activate(activator: Player)
 	for _, player in team do
 		members[player] = now()
 	end
-	run = {
-		mode = mode,
-		members = members,
-		spent = table.clone(cost),
-		endsAt = now() + mode.Duration,
-	}
+	run = { mode = mode, members = members, spent = table.clone(cost), endsAt = now() + mode.Duration }
 	broadcast("Active", { endsAt = now() + mode.Duration })
 end
 
@@ -211,7 +206,10 @@ end
 function ExtractionService.Start()
 	while true do
 		task.wait(1)
-		tick()
+		local ok, err = pcall(tick)
+		if not ok then
+			warn("[ExtractionService] tick error: " .. tostring(err))
+		end
 	end
 end
 

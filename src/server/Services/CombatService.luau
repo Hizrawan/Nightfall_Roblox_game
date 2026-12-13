@@ -331,14 +331,11 @@ local function onDied(player: Player)
 	elseif os.clock() - state.lastMonsterHitAt <= CONFIG.MonsterDeathWindow then
 		cause = "Monster"
 	end
-	deathRemote:FireClient(
-		player,
-		{
-			cause = cause,
-			killerName = if killer then killer.DisplayName else nil,
-			respawnAt = workspace:GetServerTimeNow() + Players.RespawnTime,
-		} :: Types.DeathInfoPayload
-	)
+	deathRemote:FireClient(player, {
+		cause = cause,
+		killerName = if killer then killer.DisplayName else nil,
+		respawnAt = workspace:GetServerTimeNow() + Players.RespawnTime,
+	} :: Types.DeathInfoPayload)
 	CombatService.PlayerKilled:Fire(player, killer, cause)
 end
 

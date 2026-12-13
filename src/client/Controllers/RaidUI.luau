@@ -13,11 +13,8 @@ local BANNER_SECONDS = 6
 local RaidUI = {}
 
 function RaidUI.Start()
-	local gui = UIKit.make(
-		"ScreenGui",
-		{ Name = "RaidUI", ResetOnSpawn = false },
-		Players.LocalPlayer:WaitForChild("PlayerGui")
-	)
+	local gui = UIKit.make("ScreenGui", { Name = "RaidUI", ResetOnSpawn = false },
+		Players.LocalPlayer:WaitForChild("PlayerGui"))
 	local banner = UIKit.makeLabel("", gui, {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0.18),

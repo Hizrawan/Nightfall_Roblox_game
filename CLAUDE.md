@@ -204,21 +204,16 @@ only; the older panels (Inventory, Crafting, Build, Base, Lobby, HUDs) still use
 Not done in M17 (needs Studio device-emulator playtests): mobile/touch audit of the older panels, a shared notification stack (each UI still has
 its own toast), UI polish/icons/sounds, gamepad support, Alliance/Team UI restyle. Glyphs are ASCII on purpose ([x], [B]) because Gotham has no
 check-mark/emoji support.
-LOBBY HUB written (shop + daily missions + leaderboards; outside the GDD milestones; type-checked with luau-lsp, NOT run in Studio).
-Config: `shared/ShopConfig.luau` (catalogue, mission pool, boards) and `GameConfig.Profile`. Server: `PlayerProfileService` (DataStore
-`PlayerProfile_v1`: owned cosmetics, equipped, processed PurchaseIds, mission stars, today's mission progress; UpdateAsync MERGE, never overwrite;
-load failure = unavailable + nothing saved; Studio-only in-memory fallback), `MissionService` (3 missions per UTC day, one per tier, picked with
-Random.new(date seed) so every server agrees; progress from validated events: Gather, Monster, Craft, Station, Survive (NightRecordService.NightSurvived),
-Defeat, Flee, CTF; stars paid on completion), `LeaderboardService` (4 OrderedDataStores, TOTALS queued after durable stats/profile saves, one write per
-2 s, reads cached 60 s, remotes LeaderboardRequest / LeaderboardData), `ShopService` (owns MarketplaceService.ProcessReceipt: answers Granted only after
-a durable profile save, PurchaseId-idempotent; Game Pass re-checked on join; cosmetics = title name tag + trail applied on CharacterAdded; titles unlock
-free from mission stars; remotes HubState S->C and HubAction C->S Buy/Equip/Unequip/Refresh, rate limited). Client: `HubUI` (button bottom-left in the lobby,
-tabs Shop / Daily missions / Leaderboard, toast also during sessions). Cosmetics are NOT inventory: they never drop on death or wipe. Cosmetics only (GDD 17).
-TO SELL FOR REAL: create the Developer Products / Game Pass in the Creator Dashboard and put their ids in ShopConfig.Items (ProductId / GamePassId =
-0 means "coming soon"). In Studio, Buy on an unconfigured item grants it for free so the UI can be tested.
-`PlayerStatsService.Saved` and `PlayerProfileService.Saved` feed the boards. Not done: streaks, claim buttons (rewards are automatic), a 3D lobby
-leaderboard board, gifting, refunds / admin tools, analytics.
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.
 New remotes: add the name to `Remotes.luau` (typed `RemoteName`), never create them ad hoc.
+M18 first pass (NOT run in Studio, NOT type-checked, stylua/selene NOT run: the checks could not be run in the build environment):
+audit fixes from a read-only performance review: CaptureFlagService and ExtractionService loops are pcall-protected; MonsterService
+`pathEpoch` keeps `pathsInFlight` correct after a wipe and `clearAll` clears player/campfire caches; LootService merges stacks by `id` and no
+longer extends the despawn timer; `Sight` reuses one RaycastParams; PhaseController resets `Lighting.ClockTime` to
+`GameConfig.Visual.LobbyClockTime` outside a session; BaseUI key moved B -> N (bag keeps B). New: `TelemetryService` (observer, log only),
+`GameConfig.Telemetry`, `tests/run.luau` (Lune). Security audit (remotes, DataStore) was cut off by a usage limit: NOT done yet.
+Open from the performance audit (not fixed): CompassHUD/SurvivalHUD per-frame string and table allocation, CraftingUI full rebuild on every
+inventory change, BuildController per-frame RaycastParams, AllianceUI billboards rebuilt every 2 s, BuildingService `GetTagged` scans,
+ResourceService.SpawnNodes runs in one frame. Next: run stylua/selene/luau-lsp, then the Studio checklist in README, then the security audit.

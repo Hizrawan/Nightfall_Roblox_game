@@ -448,13 +448,9 @@ function SessionService.End(reason: string)
 	SurrenderService.SetOpen(false)
 	NightRecordService.SetOpen(false)
 	local startedAt = if session then session.startedAt else workspace:GetServerTimeNow()
-	VictoryService.SendSummary(
-		reason,
-		workspace:GetServerTimeNow() - startedAt,
-		function(player: Player)
-			return NightRecordService.GetTotals(player.UserId)
-		end
-	)
+	VictoryService.SendSummary(reason, workspace:GetServerTimeNow() - startedAt, function(player: Player)
+		return NightRecordService.GetTotals(player.UserId)
+	end)
 	SessionService.Ended:Fire(reason)
 
 	task.delay(GameConfig.Session.EndingDuration, function()

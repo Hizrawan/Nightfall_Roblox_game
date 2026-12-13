@@ -63,6 +63,7 @@ local GameConfig = {
 
 	-- Visual only. Gameplay decisions use server timers, never ClockTime (GDD Bab 10.1).
 	Visual = {
+		LobbyClockTime = 14, -- Lighting reset when the session is not running
 		ClockTime = {
 			Day = { From = 6, To = 18 },
 			NightPreparation = { From = 18, To = 20 },
@@ -210,24 +211,12 @@ local GameConfig = {
 		Group = {
 			MinPlayers = 2,
 			Duration = 4 * MINUTE,
-			Cost = {
-				Fuel = 2,
-				SignalFlare = 1,
-				RadioPart = 2,
-				MedicalSupply = 1,
-				NavigationDevice = 1,
-			},
+			Cost = { Fuel = 2, SignalFlare = 1, RadioPart = 2, MedicalSupply = 1, NavigationDevice = 1 },
 		},
 		Solo = {
 			MinPlayers = 1,
 			Duration = 6 * MINUTE,
-			Cost = {
-				Fuel = 4,
-				SignalFlare = 2,
-				RadioPart = 4,
-				MedicalSupply = 2,
-				NavigationDevice = 2,
-			},
+			Cost = { Fuel = 4, SignalFlare = 2, RadioPart = 4, MedicalSupply = 2, NavigationDevice = 2 },
 		},
 		ZoneRadius = 40,
 		LeaveGraceSeconds = 10,
@@ -280,6 +269,12 @@ local GameConfig = {
 
 	-- M16 permanent statistics (GDD 15.3). One DataStore key per player; the schema version
 	-- lives in the saved data (PlayerStatsService migrates older shapes).
+	-- M18: plain server log (GDD 24.3). One "[Telemetry] {json}" line per event.
+	Telemetry = {
+		Enabled = true,
+		SampleSeconds = 30,
+	},
+
 	Stats = {
 		Enabled = true,
 		DataStoreName = "PlayerLifetimeStats_v1",
@@ -287,19 +282,6 @@ local GameConfig = {
 		Retries = 3, -- load / save attempts before giving up
 		BackoffSeconds = 1, -- doubles after each failed attempt
 		FlushTimeoutSeconds = 25, -- how long BindToClose / session end wait for saves
-	},
-
-	-- Lobby hub profile: owned cosmetics, equipped items, processed purchases and daily missions.
-	-- One DataStore key per player. Studio only: if the DataStore cannot be reached the profile
-	-- runs in memory so the shop / missions UI can still be tested (never in a live server).
-	Profile = {
-		DataStoreName = "PlayerProfile_v1",
-		AutosaveSeconds = 5 * MINUTE,
-		Retries = 3,
-		BackoffSeconds = 1,
-		FlushTimeoutSeconds = 25,
-		MaxPurchaseHistory = 100, -- processed PurchaseIds kept for idempotency
-		StudioMemoryFallback = true,
 	},
 
 	Monsters = {

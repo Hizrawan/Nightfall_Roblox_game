@@ -1,5 +1,5 @@
 --!strict
--- BaseUI: base panel (B key or the Base button during a session). Without a base it explains how
+-- BaseUI: base panel (N key or the Base button during a session). Without a base it explains how
 -- to claim one and offers "Claim in front of me" (enabled when the bag holds a Claim Flag). With
 -- a base it shows the radius and the team list; the owner can cycle each teammate between
 -- Builder, Access and No access. Display only: BaseService validates every request.
@@ -224,7 +224,7 @@ local function build()
 		Font = Enum.Font.GothamBold,
 		TextColor3 = UIKit.COLOR_TEXT,
 		TextScaled = true,
-		Text = Locale.get("base.toggle") .. " [B]",
+		Text = Locale.get("base.toggle") .. " [N]",
 	}, root)
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, toggle)
 	make("UITextSizeConstraint", { MaxTextSize = 16 }, toggle)
@@ -302,7 +302,7 @@ function BaseUI.Start()
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if
 			not processed
-			and input.KeyCode == Enum.KeyCode.B
+			and input.KeyCode == Enum.KeyCode.N
 			and PhaseController.GetSessionState() == "InSession"
 		then
 			togglePanel()

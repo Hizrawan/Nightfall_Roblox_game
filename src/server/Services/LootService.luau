@@ -121,9 +121,19 @@ function LootService.Drop(position: Vector3, items: { Types.ItemStack })
 	for _, bag in bags do
 		if (bag.position - position).Magnitude < CONFIG.MergeDistance then
 			for _, stack in items do
-				table.insert(bag.items, stack)
+				local merged = false
+				for _, existing in bag.items do
+					if existing.id == stack.id then
+						existing.qty += stack.qty
+						merged = true
+						break
+					end
+				end
+				if not merged then
+					table.insert(bag.items, stack)
+				end
 			end
-			bag.expiresAt = os.clock() + CONFIG.BagDespawn
+			-- expiry is NOT extended: a busy spot must not keep a bag alive forever
 			return
 		end
 	end

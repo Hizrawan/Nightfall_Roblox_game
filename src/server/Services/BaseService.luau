@@ -470,9 +470,7 @@ end
 function BaseService.HandleMemberArrival(group: Types.GroupData, player: Player)
 	local base = BaseService.GetBaseOf(group)
 	if base and base.permissions[player.UserId] == nil then
-		base.permissions[player.UserId] = if config.DefaultMemberLevel == "Access"
-			then "Access"
-			else "Builder"
+		base.permissions[player.UserId] = if config.DefaultMemberLevel == "Access" then "Access" else "Builder"
 	end
 	broadcast(group, nil)
 end

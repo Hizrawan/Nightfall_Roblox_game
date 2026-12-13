@@ -36,7 +36,6 @@ local CONTROLLER_ORDER: { string } = {
 	"VictoryUI",
 	"ObjectiveUI",
 	"CompassHUD",
-	"HubUI",
 	"AllianceUI",
 	-- "InputController",
 	-- "UIController",

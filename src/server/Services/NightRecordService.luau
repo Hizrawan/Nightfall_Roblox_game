@@ -22,7 +22,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
-local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Services = ServerScriptService.Services
 local BaseService = require(Services.BaseService)
@@ -37,9 +36,6 @@ local ResourceService = require(Services.ResourceService)
 local VictoryService = require(Services.VictoryService)
 
 local NightRecordService = {}
-
--- Fires (player: Player) for each player who survived a full night (Nights Survived credit).
-NightRecordService.NightSurvived = Signal.new()
 
 local open = false
 local record: Types.NightRecord? = nil
@@ -109,7 +105,6 @@ local function finalize(partial: boolean)
 				if not diedTonight[player.UserId] and alive(player) then
 					row.survived = true
 					PlayerStatsService.Increment(player, "nightsSurvived")
-					NightRecordService.NightSurvived:Fire(player)
 				end
 			end
 		end
@@ -297,9 +292,7 @@ function NightRecordService.GetHistory(): { Types.NightRecord }
 end
 
 -- A player's totals over the finished nights of this session (Victory Summary).
-function NightRecordService.GetTotals(
-	userId: number
-): { nightsSurvived: number, kills: number, deaths: number }
+function NightRecordService.GetTotals(userId: number): { nightsSurvived: number, kills: number, deaths: number }
 	local totals = { nightsSurvived = 0, kills = 0, deaths = 0 }
 	for _, rec in history do
 		local row = rec.perPlayer[userId]
