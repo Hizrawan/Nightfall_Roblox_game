@@ -31,6 +31,7 @@ local CONTROLLER_ORDER: { string } = {
 	"ExtractionUI",
 	"CaptureFlagUI",
 	"RecruitmentUI",
+	"NightReportUI",
 	"AllianceUI",
 	-- "InputController",
 	-- "UIController",

@@ -266,6 +266,17 @@ local GameConfig = {
 		CheckSeconds = 5, -- how often the grace is re-evaluated
 	},
 
+	-- M16 permanent statistics (GDD 15.3). One DataStore key per player; the schema version
+	-- lives in the saved data (PlayerStatsService migrates older shapes).
+	Stats = {
+		Enabled = true,
+		DataStoreName = "PlayerLifetimeStats_v1",
+		AutosaveSeconds = 5 * MINUTE,
+		Retries = 3, -- load / save attempts before giving up
+		BackoffSeconds = 1, -- doubles after each failed attempt
+		FlushTimeoutSeconds = 25, -- how long BindToClose / session end wait for saves
+	},
+
 	Monsters = {
 		TickRate = 10, -- Hz of the single central AI loop
 		Batches = 2, -- each monster is updated every Batches ticks

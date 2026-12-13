@@ -42,6 +42,8 @@ local SERVICE_ORDER: { string } = {
 	"CaptureFlagService", -- uses Base, Combat, Group, Inventory, Phase and Victory; flags of active bases
 	"RecruitmentService", -- uses Alliance, Base, Combat, Group and Spawn; PvP defeat choice
 	"SurrenderService", -- uses Group, Recruitment and Victory
+	"PlayerStatsService", -- DataStore only; permanent counters
+	"NightRecordService", -- uses Base, Building, Combat, Group, Monster, Phase, PlayerStats, Recruitment, Resource and Victory
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 }
 

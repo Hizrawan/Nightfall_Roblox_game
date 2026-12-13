@@ -52,6 +52,7 @@ export type RemoteName =
 	| "FlagUpdate"
 	| "RecruitmentOffer"
 	| "RecruitmentChoose"
+	| "NightReport"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -65,6 +66,7 @@ local REMOTE_NAMES: { RemoteName } = {
 	"FlagUpdate", -- S->C: FlagUpdatePayload (CTF flag states, carrier progress, events)
 	"RecruitmentOffer", -- S->C: RecruitmentPayload (offer, result, errors, Surrender banner)
 	"RecruitmentChoose", -- C->S: (choice: "Join" | "Reject")
+	"NightReport", -- S->C: NightReportPayload (Night Record summary after Night Ending)
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)

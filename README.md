@@ -92,6 +92,15 @@ until you come within 10 studs or hit them; killing a boar drops a Food bag; dyi
 choice; nothing walks into the Gathering Point. `GameConfig.Dev.MonsterScale` multiplies the population. Watch the Output for
 "AI error" warnings (a faulty monster is removed, the loop keeps running).
 
+## Testing Night Report & stats (M16)
+
+Optional but recommended: Game Settings > Security > **Enable Studio Access to API Services** (otherwise stats play as "not saved"; the
+Night Report still works). Shorten `GameConfig.Phases` so a night passes quickly. When Night Ending finishes (the Day phase starts) every
+player gets the **Night Report**: deaths split PvP / monsters / environment, monsters killed, bases raided and defended, escapes, players
+defeated, resources gathered, your own row and, if the DataStore loaded, your permanent stats. Stop the test mid-night to see the
+"session ended in the middle of this night" report. Stats are saved on leaving, every 5 minutes, at session end and on shutdown; rejoin to
+check that Nights Survived, deaths and resources persisted. Config: `GameConfig.Stats`.
+
 ## Testing Recruitment & Surrender (M15)
 
 Needs 2+ players in different groups with a base each. In Studio use `Test > Clients and Servers`. Player B kills player A with the Machete

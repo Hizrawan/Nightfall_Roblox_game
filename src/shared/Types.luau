@@ -315,6 +315,16 @@ export type NightRecord = {
 	playersDefeated: number,
 	resourcesGathered: number,
 	perPlayer: { [number]: { survived: boolean, kills: number, deaths: number } },
+	partial: boolean?, -- the session ended in the middle of this night (no survival credit)
+}
+
+-- Payload of the NightReport remote (S->C). `record.perPlayer` is always empty here (numeric
+-- keys do not survive a remote); the recipient's own row is `mine`.
+export type NightReportPayload = {
+	record: NightRecord,
+	mine: { survived: boolean, kills: number, deaths: number }?,
+	lifetime: PlayerLifetimeStats?, -- nil when the stats could not be loaded
+	statsAvailable: boolean,
 }
 
 export type VictoryRecord = {

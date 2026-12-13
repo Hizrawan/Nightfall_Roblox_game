@@ -173,6 +173,22 @@ member (online, or offline less than 3 min) chose Join on the same winner group 
 winner members)` + a banner via `RecruitmentOffer` kind "Surrender" (the GDD lists no remote for it; this one is only the banner). Re-checked
 every `Surrender.CheckSeconds`. `SurrenderService.Surrendered(winnerId, targetName, ids)` for M16.
 Not in M15: Temporary Alliance offer when the team is full (use the existing alliance UI), stats (M16), a dedicated Victory Summary screen (M17).
+M16 written (type-checked with luau-lsp, NOT run in Studio): `PlayerStatsService` + `NightRecordService` (GDD 15, 19.3.18, 19.3.20).
+NightRecordService is the only listener of gameplay events for statistics (PlayerKilled, MonsterKilled, ResourceService.Gathered,
+VictoryService.Recorded, RecruitmentService.Resolved, BuildingService.PieceDestroyed, Base Claimed/Released, PhaseChanged). It opens a
+NightRecord at NightPreparation, snapshots the active bases at RaidActive, closes it when the Day phase starts (= Night Ending is over) and
+fires `NightReport` (S->C, per player: record without perPlayer, own row `mine`, lifetime stats) to everybody. A session that ends mid-night
+sends a `partial` report and gives no Nights Survived credit. Definitions (PROPOSED): basesRaided = bases that lost a piece to Damage/Collapsed;
+basesDefended = bases active at raid start, still active, no piece lost; per-player kills = PvP + monster kills; Players Defeated counts once
+per killer-victim pair per session for the permanent stat (GDD 8.4), every defeat for the NightRecord. Nights Survived: in a group, not fled,
+alive and not dead that night. `NightRecordService.GetHistory()` is for the M17 Victory Summary.
+PlayerStatsService: DataStore `PlayerLifetimeStats_v1`, key `Player_<userId>`, schemaVersion 1 (`migrate` accepts any older/garbled shape).
+Counters are additive: a session keeps `base` (loaded) and `delta` (since last save) and saves with UpdateAsync(old + delta), so a double
+save or two servers cannot overwrite each other. Load = pcall + retry/backoff; on failure `available=false` and NOTHING is ever saved for that
+player (never overwrites with defaults) and the report says "not saved". Saves: PlayerRemoving, autosave (5 min), session end (`FlushAll`),
+BindToClose. Test in Studio needs Game Settings > Security > "Enable Studio Access to API Services"; without it stats are simply "not saved".
+No remote writes stats; `StatsUpdated` (optional in the GDD) was not added: the report carries the lifetime numbers.
+Not in M16: Victory Summary screen / session ranking (M17), a stats screen outside the Night Report, `VictoryAnnounced` banners for Flee/CTF.
 Zone/spawn geometry carries tags (Zone, SafeZone, NoBuildZone, ResourceZone, SpawnZone, LobbySpawn) and
 an `IslandId` attribute; graybox parts have CanQuery=false so ground raycasts ignore them.
 Lifecycle hooks are `Init`/`Start`; GDD "Start()" on Session/Phase is `BeginSession()`/`Begin()` to avoid the clash.
