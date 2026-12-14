@@ -58,6 +58,9 @@ export type RemoteName =
 	| "DeathInfo"
 	| "ProgressionUpdated"
 	| "RequestProgression"
+	| "MissionClaim"
+	| "MissionReroll"
+	| "MissionResult"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -77,6 +80,9 @@ local REMOTE_NAMES: { RemoteName } = {
 	"DeathInfo", -- S->C: DeathInfoPayload (cause, killer, respawn time)
 	"ProgressionUpdated", -- S->C: ProgressionPayload (L1: the player's own meta data, or available=false)
 	"RequestProgression", -- C->S: ask for the progression snapshot (controller start), no arguments
+	"MissionClaim", -- C->S: (scope: "Daily" | "Weekly", missionId: string) claim a finished mission (L5)
+	"MissionReroll", -- C->S: (missionId: string) swap one unfinished daily mission, once per day (L5)
+	"MissionResult", -- S->C: MissionMath.ResultPayload (claim / reroll answer, or a mission just finished)
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)

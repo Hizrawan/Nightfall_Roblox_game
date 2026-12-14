@@ -282,3 +282,20 @@ L3 written (syntax-checked, NOT run in Studio, not type-checked): `RankService` 
 
 L4 written (syntax-checked, NOT run in Studio, not type-checked): `AchievementService`, `AchievementConfig` (8 entries, BadgeId 0 until
 badges exist in Creator Hub), client `AchievementUI`. Not done: cosmetic rewards (L7), English text, Lune scenario test.
+
+L5 written (type-checked with luau-lsp except a pre-existing RewardService.luau:126 diagnostic, scenario-tested under Lune, NOT run in Studio):
+`MissionService` (server, listens only) + `MissionConfig` (shared pool/settings, 15 missions: 10 daily Easy/Medium/Hard, 5 weekly) + pure `MissionMath`
+(day/week keys at 00:00 WIB, draw, reset, matching, session limit, reroll) + client `MissionUI` (button "Misi" + panel, red dot when something is claimable).
+Remotes: `MissionClaim(scope, missionId)`, `MissionReroll(missionId)` (C->S), `MissionResult` (S->C). Missions travel to the client inside `ProgressionUpdated`.
+Rules (do not weaken): progress only from core signals while `SessionService.IsInSession()` (except the "session finished" event); payment only via
+`RewardService.Grant` source `Mission`, reward id `Mission:<D|W><period>:<id>` (idempotent; claimed flag saved after payment, a lost flag heals as Duplicate);
+a finished-unclaimed mission survives ONE reset and is auto-paid at the next one BEFORE the list is replaced (a failed payment keeps everything);
+`SessionLimit` per mission (anti-abuse); max 1 PvP daily mission; one reroll per day, only for unfinished current-day missions.
+Data change: `MissionProgress.period` (dayKey/weekKey it was drawn in, 0 = legacy) in `ProgressionData`; schemaVersion stays 1 (field is optional on load).
+`BuildingService.PiecePlaced` gained a 4th argument (the builder). `tests/support/ServiceHarness` gained a fake clock (`server.clock.now`), `Random` and
+`Players:GetPlayerByUserId`. Tests: `lune run tests/mission_math` (74) and `lune run tests/mission_service` (90, mutation-tested).
+L5 completion pass: `WorldConfig.Lobby.Stations` + `LobbyBuilder.ensureStations` create the docking parts under `Workspace/World/Lobby/Stations`
+(tag `LobbyStation`, attrs StationId/Milestone; all 6 meta stations, later milestones just add a prompt via `LIVE_STATIONS`); the Mission Board has a
+ProximityPrompt that `MissionUI` listens to. `MissionService` flushes progression after the "session finished" event. Studio test list: `docs/L5_STUDIO_TEST.md` (still to be run).
+Not in L5: lobby-type missions, Locale (English) strings,
+"Claim all" button, event-weighted draws. Coins/targets are [PROPOSED]. Open design question: weekly "Menang 2 kali" may be hard at 4-player sessions; tune after playtest.

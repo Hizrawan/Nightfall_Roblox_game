@@ -50,6 +50,7 @@ local SERVICE_ORDER: { string } = {
 	"RewardService", -- uses Group, Progression, Session, Telemetry (L2); the only service that pays Coins and XP
 	"RankService", -- L3: XP sources and level rewards; listens only
 	"AchievementService", -- L4: listens only
+	"MissionService", -- L5: listens only; uses Building, Crafting, Group, Monster, NightRecord, Progression, Resource, Reward, Session, Victory
 }
 
 local loaded: { { name: string, service: Service } } = {}

@@ -95,6 +95,14 @@ function Harness.newServer(jobId: string, backend, options)
 	function players:GetPlayers()
 		return players.list
 	end
+	function players:GetPlayerByUserId(userId)
+		for _, player in players.list do
+			if player.UserId == userId then
+				return player
+			end
+		end
+		return nil
+	end
 
 	local env
 	local modules = {}
@@ -193,10 +201,34 @@ function Harness.newServer(jobId: string, backend, options)
 		end,
 	}
 
+	-- A controllable clock for os.time() (tests set server.clock.now; nil = the real time) and a Random
+	-- stand-in (Lune has no Random class). Both are only visible to the code under test.
+	local clock = { now = nil }
+	server.clock = clock
+	local fakeOs = setmetatable({
+		time = function(value)
+			if value ~= nil then
+				return os.time(value)
+			end
+			return clock.now or os.time()
+		end,
+	}, { __index = os })
+	local randomStandIn = {
+		new = function()
+			return {
+				NextNumber = function()
+					return math.random()
+				end,
+			}
+		end,
+	}
+
 	env = setmetatable({
 		game = game,
 		require = customRequire,
 		task = task,
+		os = fakeOs,
+		Random = randomStandIn,
 		warn = function(...)
 			table.insert(server.warnings, table.concat({ ... }, " "))
 		end,

@@ -92,7 +92,7 @@ local stateRemote: RemoteEvent
 
 local BuildingService = {}
 
--- Fires (pieceId: string, pieceType: string, baseId: string) after a piece is placed.
+-- Fires (pieceId: string, pieceType: string, baseId: string, builder: Player) after a piece is placed.
 BuildingService.PiecePlaced = Signal.new()
 -- Fires (pieceId: string, pieceType: string, baseId: string, reason: string) after a piece is
 -- removed: Demolished, Damage, Collapsed. Storage (later) listens here to drop its contents.
@@ -596,7 +596,7 @@ function BuildingService.PlacePiece(
 		attachDoorPrompt(piece)
 	end
 	model.Parent = getFolder()
-	BuildingService.PiecePlaced:Fire(piece.id, piece.pieceType, piece.baseId)
+	BuildingService.PiecePlaced:Fire(piece.id, piece.pieceType, piece.baseId, player)
 	return true, nil
 end
 

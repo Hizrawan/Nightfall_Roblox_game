@@ -119,6 +119,63 @@ local function ensureZone(folder: Folder)
 	sign.Parent = zone
 end
 
+-- Phase 2 Bab 9: one docking part per station under Lobby/Stations (reused when it exists, so it is safe to run
+-- again). The part carries the tag `LobbyStation` and the attributes StationId / Milestone. Only the Mission Board
+-- (L5) has a ProximityPrompt so far: the client opens the matching panel when it is triggered.
+local LIVE_STATIONS: { [string]: string } = { MissionBoard = "Buka misi" }
+
+local function ensureStations(folder: Folder)
+	local config = WorldConfig.Lobby
+	local stations = getOrCreateFolder(folder, "Stations")
+	for _, spec in config.Stations do
+		local found = stations:FindFirstChild(spec.Id)
+		local part: Part
+		if found and found:IsA("Part") then
+			part = found
+		else
+			local created = newPart(
+				spec.Id,
+				Vector3.new(8, 6, 2),
+				CFrame.new(config.Center + spec.Offset + Vector3.new(0, 3, 0)),
+				stations
+			)
+			created.Material = Enum.Material.SmoothPlastic
+			created.Color = Color3.fromRGB(44, 50, 64)
+			created.CanQuery = true
+			part = created
+			local sign = Instance.new("BillboardGui")
+			sign.Name = "Sign"
+			sign.Adornee = created
+			sign.Size = UDim2.fromOffset(160, 32)
+			sign.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+			sign.MaxDistance = 80
+			local label = Instance.new("TextLabel")
+			label.Size = UDim2.fromScale(1, 1)
+			label.BackgroundTransparency = 1
+			label.Text = spec.Name
+			label.TextScaled = true
+			label.Font = Enum.Font.GothamBold
+			label.TextColor3 = Color3.fromRGB(235, 238, 245)
+			label.TextStrokeTransparency = 0.5
+			label.Parent = sign
+			sign.Parent = created
+		end
+		part:SetAttribute("StationId", spec.Id)
+		part:SetAttribute("Milestone", spec.Milestone)
+		CollectionService:AddTag(part, "LobbyStation")
+		local action = LIVE_STATIONS[spec.Id]
+		if action and not part:FindFirstChildOfClass("ProximityPrompt") then
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.ActionText = action
+			prompt.ObjectText = spec.Name
+			prompt.HoldDuration = 0
+			prompt.MaxActivationDistance = 12
+			prompt.RequiresLineOfSight = false
+			prompt.Parent = part
+		end
+	end
+end
+
 -- Removes (edit mode) or disables (running game) spawns outside the lobby.
 local function retireStraySpawns(center: Vector3)
 	for _, instance in CollectionService:GetTagged("LobbySpawn") do
@@ -156,7 +213,9 @@ function LobbyBuilder.ensure(): SpawnLocation
 
 	local existing = findLobbySpawn(center)
 	if existing then
-		ensureZone(lobbyFolder())
+		local folder = lobbyFolder()
+		ensureZone(folder)
+		ensureStations(folder)
 		return existing
 	end
 
@@ -217,6 +276,7 @@ function LobbyBuilder.ensure(): SpawnLocation
 	CollectionService:AddTag(spawn, "LobbySpawn")
 	spawn.Parent = folder
 	ensureZone(folder)
+	ensureStations(folder)
 	return spawn
 end
 

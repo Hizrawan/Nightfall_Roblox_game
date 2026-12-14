@@ -7,12 +7,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LIST = require(ReplicatedStorage.Shared.AchievementConfig)
 local ProgressionController = require(script.Parent.ProgressionController)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 local AchievementUI = {}
 
 function AchievementUI.Start()
-	local gui = UIKit.make("ScreenGui", { Name = "AchievementUI", ResetOnSpawn = false },
-		Players.LocalPlayer:WaitForChild("PlayerGui"))
+	local gui = UIKit.make(
+		"ScreenGui",
+		{ Name = "AchievementUI", ResetOnSpawn = false },
+		Players.LocalPlayer:WaitForChild("PlayerGui")
+	)
 	UIKit.applyScale(gui)
 	local toggle = UIKit.make("TextButton", {
 		Position = UDim2.fromOffset(12, 100),
@@ -42,16 +46,28 @@ function AchievementUI.Start()
 			end
 		end
 		for _, def in LIST do
-			UIKit.makeLabel(`{if earned[def.Id] then "[OK]" else "[  ]"} {def.Name} (+{def.Coins})\n{def.Text}`, panel, {
-				Size = UDim2.new(1, -8, 0, 48),
-				BackgroundColor3 = UIKit.COLOR_CARD,
-				BackgroundTransparency = if earned[def.Id] then 0 else 0.5,
-				TextWrapped = true,
-			})
+			UIKit.makeLabel(
+				`{if earned[def.Id] then "[OK]" else "[  ]"} {def.Name} (+{def.Coins})\n{def.Text}`,
+				panel,
+				{
+					Size = UDim2.new(1, -8, 0, 48),
+					BackgroundColor3 = UIKit.COLOR_CARD,
+					BackgroundTransparency = if earned[def.Id] then 0 else 0.5,
+					TextWrapped = true,
+				}
+			)
 		end
 	end
 	toggle.Activated:Connect(function()
 		panel.Visible = not panel.Visible
+		if panel.Visible then
+			UIState.set("panel", "Achievements") -- other panels that share this corner close themselves
+		end
+	end)
+	UIState.Changed:Connect(function(key: string, value: any)
+		if key == "panel" and value ~= "Achievements" then
+			panel.Visible = false
+		end
 	end)
 	ProgressionController.Changed:Connect(render)
 	render()

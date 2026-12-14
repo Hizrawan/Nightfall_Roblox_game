@@ -17,6 +17,9 @@ export type MissionProgress = {
 	progress: number,
 	target: number,
 	claimed: boolean,
+	-- L5: the dayKey / weekKey the mission was drawn in. It makes the reward id unique per day and tells a
+	-- mission carried over a reset from a fresh one. 0 = unknown (data saved before L5 wrote it).
+	period: number,
 }
 
 export type MissionState = {
@@ -139,6 +142,7 @@ local function cleanMissionList(raw: any): { MissionProgress }
 				progress = cleanInt(item.progress, 0, MAX_NUMBER, 0),
 				target = cleanInt(item.target, 1, MAX_NUMBER, 1),
 				claimed = item.claimed == true,
+				period = cleanInt(item.period, 0, MAX_NUMBER, 0),
 			})
 		end
 	end
