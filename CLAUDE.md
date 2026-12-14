@@ -1,7 +1,7 @@
 # Nightfall: project rules
 
-Roblox game (Rojo, strict Luau). Design source of truth: `docs/NIGHTFALL_GDD_v1.md`
-(Indonesian). Solo developer. Always verify Roblox API names against the Creator Hub.
+Roblox game (Rojo, strict Luau). Design source of truth: `docs/NIGHTFALL_GDD_v1.md` and, for the meta-game
+layer after M19, `docs/NIGHTFALL_GDD_Phase2.md` (milestones L1-L12). Both Indonesian. Solo developer. Always verify Roblox API names against the Creator Hub.
 
 ## Conventions
 
@@ -14,8 +14,8 @@ Roblox game (Rojo, strict Luau). Design source of truth: `docs/NIGHTFALL_GDD_v1.
   services) then `Start()` (connect events). Register them in `SERVICE_ORDER` in `Main.server.luau`.
 - Lower-level services (Inventory, Group, Session) never require higher-level ones; go up via signals
   (e.g. `Combat.PlayerKilled`).
-- Persist ids, never Instance references. Only `PlayerLifetimeStats` goes to DataStore; session data is
-  server memory and is wiped at session end. Dynamic Instances go under `Workspace/Runtime`.
+- Persist ids, never Instance references. Only `PlayerLifetimeStats` (M16) and `PlayerProgression` (L1, Phase 2)
+  go to DataStore, each in its own store; session data is server memory and is wiped at session end. Dynamic Instances go under `Workspace/Runtime`.
 - Location data carries an `IslandId` from the start (MVP has one island).
 - Phase logic uses server timers (`workspace:GetServerTimeNow()`), never `Lighting.ClockTime`.
 
@@ -227,3 +227,31 @@ writes on change). Still open: AllianceUI billboards rebuilt every 2 s, Building
 frame, CraftingUI not retained-mode; design decisions listed at the end of docs/RELEASE_CHECKLIST.md.
 M19 first pass: `GameConfig.Release` (Version, Channel), boot log line, Telemetry carries the version, `scripts/release_check.py` (runs with plain
 Python, passes), `docs/RELEASE_CHECKLIST.md`. No monetisation (GDD 17). Branding/icon/thumbnail are manual in Creator Hub.
+
+## Phase 2 (meta-game, GDD Phase 2 `docs/NIGHTFALL_GDD_Phase2.md`, milestones prefixed L)
+
+Meta services only LISTEN to core services (signals) and never get called by them (Phase 2 Bab 15.1). Meta data never
+enters the session inventory and never drops on death.
+L1 written (type-checked with luau-lsp, scenario-tested under Lune, NOT run in Studio): `ProgressionService` (server) owns
+`PlayerProgression` in DataStore `PlayerProgression_v1`, key `Player_<userId>`, schemaVersion 1, config in `GameConfig.Progression`.
+`ProgressionData` (shared, pure, no Roblox APIs so Lune can test it; the types live there, not in Types.luau) holds the data shape,
+`Migrate` (any stored shape -> valid table), `Encode` (keeps unknown fields), `CheckLock`, `PruneRewardIds`.
+API for L2+: `ProgressionService.Get(player)` (a copy, nil while unavailable), `Mutate(player, fn)` (fn gets a COPY, must not yield,
+rejected if it throws or breaks an invariant such as negative coins / level < 1; the only way to change data), `IsAvailable`, `Flush`,
+`FlushAll(release?)`, signal `Loaded(player)`. Coins and XP must never change through a remote; RewardService (L2) is the only
+caller that adds them. Client: `ProgressionController` keeps the snapshot from `ProgressionUpdated` (S->C, `ProgressionPayload`,
+no reward ids) and exposes `Get()` / `Changed` / UIState "progression"; `RequestProgression` (C->S, no args, rate limited) asks for it.
+Safety design (do not weaken): a SESSION LOCK `{serverId, at}` lives inside the saved record, is taken in the load `UpdateAsync`,
+renewed by every autosave (2 min), released by the last save on PlayerRemoving / BindToClose, and taken over only when older than
+`LockStaleSeconds` (6 min). A server whose lock is gone stops writing (`available=false`). A failed load (DataStore down, lock held,
+garbled record, newer schemaVersion) means `available=false`: Mutate refuses and NOTHING is saved, so defaults can not overwrite
+real data; a failed first load is retried at autosave. `UpdateAsync` returns nil when its callback cancels, so outcomes are captured in
+upvalues. `GameConfig.Dev.ProgressionMemoryOnly` (Studio only, default false) gives fresh never-saved data when the store is unreachable.
+Not in L1: reward/XP/level logic (L2, L3), missions (L5), cosmetics store `PlayerCosmetics_v1` (L7), any UI, flushing at session end
+(Stats does not either; add `FlushAll()` where L2 grants session rewards), a DataStore budget check for many players.
+Tests: `lune run tests/run` (pure logic incl. `ProgressionData`) and `lune run tests/progression_service` (runs the real service
+source against a fake DataStore with two simulated servers: lock held / stale / lost, failed loads, garbled and newer records,
+PlayerRemoving, BindToClose, rejected mutations; a mutation test confirmed it fails when the lock logic is broken).
+`release_check.py` now also requires every `DataStoreName` to end in `_v<number>` and to be unique.
+Known toolchain notes: stylua reports formatting diffs in files from M-milestones before L1 (not touched here); the new L1 files are
+stylua-clean and have no luau-lsp diagnostics. selene was not run.

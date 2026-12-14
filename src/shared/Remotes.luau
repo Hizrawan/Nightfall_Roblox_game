@@ -56,6 +56,8 @@ export type RemoteName =
 	| "VictoryAnnounced"
 	| "VictorySummary"
 	| "DeathInfo"
+	| "ProgressionUpdated"
+	| "RequestProgression"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -73,6 +75,8 @@ local REMOTE_NAMES: { RemoteName } = {
 	"VictoryAnnounced", -- S->C: VictoryEntry, to everybody when a victory is recorded
 	"VictorySummary", -- S->C: VictorySummaryPayload at session end
 	"DeathInfo", -- S->C: DeathInfoPayload (cause, killer, respawn time)
+	"ProgressionUpdated", -- S->C: ProgressionPayload (L1: the player's own meta data, or available=false)
+	"RequestProgression", -- C->S: ask for the progression snapshot (controller start), no arguments
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)

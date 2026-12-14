@@ -43,6 +43,7 @@ local SERVICE_ORDER: { string } = {
 	"RecruitmentService", -- uses Alliance, Base, Combat, Group and Spawn; PvP defeat choice
 	"SurrenderService", -- uses Group, Recruitment and Victory
 	"PlayerStatsService", -- DataStore only; permanent counters
+	"ProgressionService", -- DataStore only (L1); meta-game data with a session lock. Meta services (L2+) load after it
 	"NightRecordService", -- uses Base, Building, Combat, Group, Monster, Phase, PlayerStats, Recruitment, Resource and Victory
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 	"TelemetryService", -- observer only (M18): perf samples + phase/death log; reads Phase, Combat, Session

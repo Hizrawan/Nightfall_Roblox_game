@@ -185,3 +185,28 @@ monsters, flags, loot), watch `perf` lines during Raid Active with `GameConfig.D
 ## Release (M19)
 `python3 scripts/release_check.py` runs static checks (strict header, service registration, remotes, Dev flag guards). The full checklist for
 publishing and for the private beta is in `docs/RELEASE_CHECKLIST.md`. Bump `GameConfig.Release.Version` on every publish.
+
+## Testing progression data (L1)
+
+Pure tests and the service scenario tests run outside Studio with [Lune](https://lune-org.github.io/docs):
+
+```
+lune run tests/run
+lune run tests/progression_service
+```
+
+In Studio, turn on Game Settings > Security > "Enable Studio Access to API Services", press Play and look for
+`[ProgressionService]` warnings in the output (none expected). Then, in the server command bar:
+
+```lua
+local P = require(game.ServerScriptService.Services.ProgressionService)
+local player = game.Players:GetPlayers()[1]
+print(P.IsAvailable(player), P.Get(player))                  -- level 1, 0 coins for a new player
+P.Mutate(player, function(d) d.coins += 100 end)             -- true
+P.Flush(player)                                              -- true: saved
+```
+
+Stop and press Play again: `P.Get(player).coins` must still be 100 (Stop runs BindToClose, which saves and releases the lock). If
+Play says the data is locked by another server, wait up to `GameConfig.Progression.LockStaleSeconds` (6 min) or let the
+previous server finish closing. Without API access, set `GameConfig.Dev.ProgressionMemoryOnly = true` to get fresh data that is never saved.
+

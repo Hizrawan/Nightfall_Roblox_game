@@ -57,6 +57,14 @@ cfg = (src / "shared/GameConfig.luau").read_text(encoding="utf-8")
 if "Release = {" not in cfg:
     errors.append("GameConfig.Release missing")
 
+# 7. DataStore names are versioned and unique (a rename silently starts every player from zero)
+names = re.findall(r'DataStoreName = "([^"]+)"', cfg)
+for n in names:
+    if not re.search(r"_v\d+$", n):
+        errors.append(f"DataStoreName {n!r} must end with _v<number>")
+if len(names) != len(set(names)):
+    errors.append("two services share one DataStoreName")
+
 for w in warnings:
     print("WARN ", w)
 for e in errors:

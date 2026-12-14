@@ -56,6 +56,7 @@ local GameConfig = {
 		GrantBuildingMaterials = true, -- extra raw materials so a small house can be built right away (M7)
 		BuildingMaterials = { Wood = 120, Stone = 40, Fiber = 30 },
 		MonsterScale = 1, -- multiplies the wanted monster/wildlife population (budget still caps it)
+		ProgressionMemoryOnly = false, -- L1: if the DataStore load fails, play with fresh in-memory data that is NEVER saved
 	},
 
 	Phases = {
@@ -288,6 +289,23 @@ local GameConfig = {
 		Retries = 3, -- load / save attempts before giving up
 		BackoffSeconds = 1, -- doubles after each failed attempt
 		FlushTimeoutSeconds = 25, -- how long BindToClose / session end wait for saves
+	},
+
+	-- L1 meta-game data (GDD Phase 2 Bab 15). One DataStore key per player in its own store, so a
+	-- failing store can never damage PlayerLifetimeStats or the cosmetics (Bab 15.2). The saved record
+	-- carries a session lock (serverId + time) so only one server writes a player's data at a time.
+	Progression = {
+		Enabled = true,
+		DataStoreName = "PlayerProgression_v1",
+		AutosaveSeconds = 2 * MINUTE, -- also renews the session lock
+		Retries = 3, -- request attempts per load / save before giving up
+		BackoffSeconds = 1, -- doubles after each failed attempt
+		FlushTimeoutSeconds = 25, -- how long BindToClose / PlayerRemoving wait for a save
+		LockStaleSeconds = 6 * MINUTE, -- a lock this old belongs to a crashed server (must be > AutosaveSeconds)
+		LockWaitSeconds = 20, -- at join, wait this long for the previous server to release the lock
+		LockRetrySeconds = 2, -- pause between lock attempts
+		MaxAppliedRewardIds = 300, -- idempotency keys kept per player (newest win), see RewardService (L2)
+		PushDebounceSeconds = 0.25, -- merges several changes into one ProgressionUpdated
 	},
 
 	Monsters = {

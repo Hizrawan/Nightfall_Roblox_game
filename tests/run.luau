@@ -6,6 +6,7 @@
 local MonsterMath = require("../src/shared/MonsterMath")
 local SurvivalMath = require("../src/shared/SurvivalMath")
 local CombatMath = require("../src/shared/CombatMath")
+local ProgressionData = require("../src/shared/ProgressionData")
 
 local passed, failed = 0, 0
 local function check(name: string, condition: boolean)
@@ -19,7 +20,10 @@ end
 
 -- MonsterMath
 check("day has no hostiles", MonsterMath.HostileFraction("Day", 0.5, 0.4) == 0)
-check("prep ramps", math.abs(MonsterMath.HostileFraction("NightPreparation", 0.5, 0.4) - 0.2) < 1e-9)
+check(
+	"prep ramps",
+	math.abs(MonsterMath.HostileFraction("NightPreparation", 0.5, 0.4) - 0.2) < 1e-9
+)
 check("raid is full", MonsterMath.HostileFraction("RaidActive", 0, 0.4) == 1)
 check("ending fades", math.abs(MonsterMath.HostileFraction("NightEnding", 0.25, 0.4) - 0.75) < 1e-9)
 check("no players no hostiles", MonsterMath.HostileTarget(1, 0, 1, 2, 0.1, 30) == 0)
@@ -48,6 +52,150 @@ check("arc behind", not CombatMath.InArc(0, 1, 0, -5, 90))
 check("arc edge outside", not CombatMath.InArc(0, 1, 5, 4, 60))
 check("arc point blank always hits", CombatMath.InArc(0, 1, 0, -1, 10))
 check("arc zero look vector", not CombatMath.InArc(0, 0, 0, 5, 90))
+
+-- ProgressionData (L1)
+do
+	local default = ProgressionData.Default()
+	check("progression default is valid", ProgressionData.IsValid(default))
+	check("progression default starts at level 1", default.level == 1 and default.coins == 0)
+	check("progression nil migrates to default", ProgressionData.Migrate(nil).level == 1)
+	check("progression string migrates to default", ProgressionData.Migrate("junk").coins == 0)
+
+	local dirty = ProgressionData.Migrate({
+		schemaVersion = 0,
+		level = 0,
+		xp = -50,
+		coins = 12.7,
+		seasonId = "x",
+		tutorialDone = "yes",
+		achievements = { Veteran = 100, [""] = 5, Bad = "no", Nan = 0 / 0 },
+		appliedRewardIds = 7,
+		missions = {
+			dayKey = 20000,
+			daily = {
+				{ missionId = "WoodEasy", progress = 3.9, target = 0, claimed = 1 },
+				{ progress = 1 },
+			},
+			weekly = "oops",
+		},
+	})
+	check("migrate clamps level to 1", dirty.level == 1)
+	check("migrate clamps negative xp", dirty.xp == 0)
+	check("migrate floors coins", dirty.coins == 12)
+	check("migrate resets bad seasonId", dirty.seasonId == 0)
+	check("migrate needs real true for tutorialDone", dirty.tutorialDone == false)
+	check("migrate keeps good achievement", dirty.achievements.Veteran == 100)
+	check(
+		"migrate drops bad achievements",
+		dirty.achievements.Bad == nil and dirty.achievements.Nan == nil
+	)
+	check("migrate resets non-table reward ids", next(dirty.appliedRewardIds) == nil)
+	check("migrate keeps dayKey", dirty.missions.dayKey == 20000)
+	check("migrate keeps only valid missions", #dirty.missions.daily == 1)
+	check("migrate floors mission progress", dirty.missions.daily[1].progress == 3)
+	check("migrate raises mission target to 1", dirty.missions.daily[1].target == 1)
+	check("migrate needs real true for claimed", dirty.missions.daily[1].claimed == false)
+	check("migrate resets non-table weekly", #dirty.missions.weekly == 0)
+	check("migrated data is valid", ProgressionData.IsValid(dirty))
+
+	local good = ProgressionData.Default()
+	good.coins = 250
+	good.level = 7
+	good.achievements.Veteran = 55
+	check("migrate keeps clean data", ProgressionData.Migrate(good).coins == 250)
+	check("migrate keeps clean level", ProgressionData.Migrate(good).level == 7)
+
+	-- Clone is deep.
+	local copy = ProgressionData.Clone(good)
+	copy.achievements.Veteran = 1
+	copy.missions.daily = {}
+	check("clone does not share tables", good.achievements.Veteran == 55)
+
+	-- IsValid rejects what a buggy Mutate could produce.
+	local bad = ProgressionData.Clone(good)
+	bad.coins = -1
+	check("invalid negative coins", not ProgressionData.IsValid(bad))
+	bad.coins = 1.5
+	check("invalid fractional coins", not ProgressionData.IsValid(bad))
+	bad.coins = 0 / 0
+	check("invalid NaN coins", not ProgressionData.IsValid(bad))
+	bad.coins = 5
+	bad.level = 0
+	check("invalid level 0", not ProgressionData.IsValid(bad))
+	check("invalid non-table", not ProgressionData.IsValid(nil))
+
+	-- Encode keeps unknown fields, replaces known ones, sets and clears the lock.
+	local old = { futureField = "keep", coins = 999, lock = { serverId = "A", at = 1 } }
+	local lock = ProgressionData.NewLock("B", 500)
+	local record = ProgressionData.Encode(old, good, lock, 500)
+	check("encode keeps unknown fields", record.futureField == "keep")
+	check("encode overwrites known fields", record.coins == 250)
+	check("encode sets lock", record.lock.serverId == "B" and record.lock.at == 500)
+	check("encode stamps schema and time", record.schemaVersion == 1 and record.savedAt == 500)
+	check("encode does not touch the old table", old.coins == 999 and old.lock.serverId == "A")
+	check("encode releases the lock", ProgressionData.Encode(old, good, nil, 501).lock == nil)
+	check(
+		"encode copies data",
+		ProgressionData.Encode(nil, good, nil, 1).achievements ~= good.achievements
+	)
+	check("encode from nil works", ProgressionData.Encode(nil, good, nil, 1).level == 7)
+
+	-- Session lock decisions.
+	local STALE = 360
+	check("lock nil is free", ProgressionData.CheckLock(nil, "A", 1000, STALE) == "Free")
+	check("lock garbage is free", ProgressionData.CheckLock("x", "A", 1000, STALE) == "Free")
+	check(
+		"lock without server id is free",
+		ProgressionData.CheckLock({ at = 5 }, "A", 1000, STALE) == "Free"
+	)
+	check(
+		"own lock stays own even when old",
+		ProgressionData.CheckLock({ serverId = "A", at = 1 }, "A", 99999, STALE) == "Own"
+	)
+	check(
+		"fresh foreign lock is held",
+		ProgressionData.CheckLock({ serverId = "B", at = 900 }, "A", 1000, STALE) == "Held"
+	)
+	check(
+		"old foreign lock is stale",
+		ProgressionData.CheckLock({ serverId = "B", at = 600 }, "A", 1000, STALE) == "Stale"
+	)
+	check(
+		"lock at the exact limit is stale",
+		ProgressionData.CheckLock({ serverId = "B", at = 640 }, "A", 1000, STALE) == "Stale"
+	)
+	check(
+		"lock one second inside the limit is held",
+		ProgressionData.CheckLock({ serverId = "B", at = 641 }, "A", 1000, STALE) == "Held"
+	)
+	check(
+		"foreign lock without time is stale",
+		ProgressionData.CheckLock({ serverId = "B" }, "A", 1000, STALE) == "Stale"
+	)
+	check(
+		"clock skew (lock in the future) is held",
+		ProgressionData.CheckLock({ serverId = "B", at = 1200 }, "A", 1000, STALE) == "Held"
+	)
+
+	-- Reward id pruning keeps the newest.
+	local ids = { a = 1, b = 5, c = 3, d = 4 }
+	check(
+		"prune below the cap returns the same table",
+		ProgressionData.PruneRewardIds(ids, 10) == ids
+	)
+	local pruned = ProgressionData.PruneRewardIds(ids, 2)
+	check(
+		"prune keeps newest two",
+		pruned.b == 5 and pruned.d == 4 and pruned.a == nil and pruned.c == nil
+	)
+	check("prune to zero empties", next(ProgressionData.PruneRewardIds(ids, 0)) == nil)
+
+	-- Client view hides the idempotency keys.
+	local view = ProgressionData.ClientView(good)
+	check("client view keeps coins", view.coins == 250)
+	check("client view hides reward ids", (view :: any).appliedRewardIds == nil)
+	check("client view is a copy", view.achievements ~= good.achievements)
+end
 
 print(`{passed} passed, {failed} failed`)
 if failed > 0 then
