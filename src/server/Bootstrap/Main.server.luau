@@ -51,6 +51,7 @@ local SERVICE_ORDER: { string } = {
 	"RankService", -- L3: XP sources and level rewards; listens only
 	"AchievementService", -- L4: listens only
 	"MissionService", -- L5: listens only; uses Building, Crafting, Group, Monster, NightRecord, Progression, Resource, Reward, Session, Victory
+	"CosmeticService", -- L7: listens only; own DataStore (PlayerCosmetics_v1); uses Progression, Reward, Session; applies loadouts to characters
 	"LeaderboardService", -- L6: listens only; reads PlayerStats and Progression, writes OrderedDataStores; uses Combat, Crafting, Group, Phase, Resource, Reward, Session, Victory, Building
 }
 

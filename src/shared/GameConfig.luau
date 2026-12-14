@@ -44,6 +44,7 @@ local GameConfig = {
 
 	-- Studio-only conveniences; the server ignores these outside Studio.
 	Dev = {
+		CosmeticsMemoryOnly = false, -- Studio only: fresh never-saved cosmetics when the store is unreachable (like ProgressionMemoryOnly)
 		MinPlayers = 1,
 		LobbyCountdown = 30, -- seconds between Start and teleport; lower it for quick tests
 		SessionDuration = 30 * MINUTE, -- short session for testing (GDD Bab 23.4)
@@ -306,6 +307,27 @@ local GameConfig = {
 		LockRetrySeconds = 2, -- pause between lock attempts
 		MaxAppliedRewardIds = 300, -- idempotency keys kept per player (newest win), see RewardService (L2)
 		PushDebounceSeconds = 0.25, -- merges several changes into one ProgressionUpdated
+	},
+
+	-- L7 cosmetics (GDD Phase 2 Bab 8, 15.2): own store, same session-lock rules as Progression (a failed load never
+	-- overwrites purchased items). Kept separate so a Progression outage cannot touch cosmetics.
+	Cosmetics = {
+		Enabled = true,
+		DataStoreName = "PlayerCosmetics_v1",
+		AutosaveSeconds = 2 * MINUTE,
+		Retries = 3,
+		BackoffSeconds = 1,
+		FlushTimeoutSeconds = 25,
+		LockStaleSeconds = 6 * MINUTE, -- must be > AutosaveSeconds
+		LockWaitSeconds = 20,
+		LockRetrySeconds = 2,
+		PushDebounceSeconds = 0.25,
+		EntitlementDelaySeconds = 1, -- rank / achievement rewards are re-checked this long after a payment (debounced)
+		EmoteCooldownSeconds = 2, -- per player; EmotePlay is also rate limited
+		NametagOffset = 2.6, -- studs above the head for the title billboard; tune so it sits under the Roblox name
+		NametagMaxDistance = 60,
+		TrailLifetime = 0.6,
+		TrailMinTransparency = 0.4, -- an effect may never hide the player (GDD 8.1)
 	},
 
 	-- L2 rewards (GDD Phase 2 Bab 3.2). Only RewardService pays Coins and XP, only for a registered source.

@@ -63,6 +63,12 @@ export type RemoteName =
 	| "MissionResult"
 	| "LeaderboardRequest"
 	| "LeaderboardData"
+	| "CosmeticsUpdated"
+	| "RequestCosmetics"
+	| "LoadoutSet"
+	| "LoadoutResult"
+	| "EmotePlay"
+	| "EmotePlayed"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -87,6 +93,12 @@ local REMOTE_NAMES: { RemoteName } = {
 	"MissionResult", -- S->C: MissionMath.ResultPayload (claim / reroll answer, or a mission just finished)
 	"LeaderboardRequest", -- C->S: (boardId: string) ask for one board's cached top list (L6)
 	"LeaderboardData", -- S->C: LeaderboardMath.Payload (rows, my position), answer to LeaderboardRequest
+	"CosmeticsUpdated", -- S->C: CosmeticData.Payload (L7: own owned items + loadout, or available=false)
+	"RequestCosmetics", -- C->S: ask for the cosmetics snapshot (controller start), no arguments
+	"LoadoutSet", -- C->S: (slot: "Skin"|"Nametag"|"Effect"|"Emote", itemId: string?, index: number?) lobby only (L7)
+	"LoadoutResult", -- S->C: { ok: boolean, reason: string?, slot: string } answer to LoadoutSet
+	"EmotePlay", -- C->S: (index: number) play the emote in that loadout slot (L7)
+	"EmotePlayed", -- S->C: (userId: number, emoteId: string) everybody plays it on that character
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)

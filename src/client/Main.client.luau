@@ -42,6 +42,9 @@ local CONTROLLER_ORDER: { string } = {
 	"AchievementUI",
 	"MissionUI",
 	"LeaderboardUI",
+	"CosmeticController",
+	"LockerUI",
+	"EmoteBar",
 	-- "InputController",
 	-- "UIController",
 }

@@ -14,7 +14,7 @@ layer after M19, `docs/NIGHTFALL_GDD_Phase2.md` (milestones L1-L12). Both Indone
   services) then `Start()` (connect events). Register them in `SERVICE_ORDER` in `Main.server.luau`.
 - Lower-level services (Inventory, Group, Session) never require higher-level ones; go up via signals
   (e.g. `Combat.PlayerKilled`).
-- Persist ids, never Instance references. Only `PlayerLifetimeStats` (M16) and `PlayerProgression` (L1, Phase 2)
+- Persist ids, never Instance references. Only `PlayerLifetimeStats` (M16), `PlayerProgression` (L1) and `PlayerCosmetics` (L7)
   go to DataStore, each in its own store; session data is server memory and is wiped at session end. Dynamic Instances go under `Workspace/Runtime`.
 - Location data carries an `IslandId` from the start (MVP has one island).
 - Phase logic uses server timers (`workspace:GetServerTimeNow()`), never `Lighting.ClockTime`.
@@ -320,3 +320,31 @@ Tests: `lune run tests/leaderboard_math` (135) and `lune run tests/leaderboard_s
 Known limits: a weekly Add that timed out AFTER being applied is counted twice; no "rank of player X" in OrderedDataStore, so players below the top 50 see only
 their value; the final all-time snapshot of a leaving player can lag (PlayerStatsService drops its data first), it is corrected at the next visit; the exclusion list
 is static + runtime (L10 must persist it). Not in L6: Locale (English) strings, the lobby shop/rank wall, per-board rewards for rank.
+
+L7 written (scenario-tested under Lune, mutation-tested, NOT run in Studio, NOT type-checked with luau-lsp: the tool could not be installed here; stylua 2.x clean on the new files, selene not run):
+`CosmeticService` (server, listens only) owns DataStore `PlayerCosmetics_v1` (`GameConfig.Cosmetics`), same session-lock / never-overwrite design as ProgressionService, SEPARATE store
+so a progression outage cannot touch purchases. `CosmeticConfig` (shared catalog: 16 items, Skin / Nametag / Effect / Emote, Source Starter | Rank | Achievement | Shop; `RankRewards`,
+`AchievementRewards`) + pure `CosmeticData` (types, Migrate, IsValid, Owns, AddOwned, SetLoadout, Encode; the catalog is passed in because shared modules cannot require siblings under Lune).
+Systems `CosmeticAppearance` is the only code that touches the character: BodyColors (original colours backed up so "no skin" restores them), one title BillboardGui on the Head, one Trail
+on the root part (forced >= `TrailMinTransparency`). Colours only: a skin cannot change transparency, size or material (GDD 8.1; `tests/cosmetic_data` fails if an item gets any other field).
+Rules (do not weaken): Starter items are owned by everybody and never stored; ids are never renamed or reused; Migrate keeps owned ids the catalog does not know (older builds must not erase
+newer grants) but drops loadout entries that are unknown / unowned / wrong category; every mutation must pass `CosmeticData.IsValid`.
+API: `Get`, `Owns`, `IsAvailable`, `Grant(player, itemId, source, receiptId?)` -> Granted | AlreadyOwned | Duplicate | UnknownItem | Invalid | Unavailable (a receipt id is processed once; L8 must
+report PurchaseGranted only after `Flush` returns true), `Flush`, `FlushAll`, signals `Loaded`, `Granted(player, itemId, source)`.
+Entitlements are DERIVED, not pushed: after ProgressionService.Loaded, CosmeticService.Loaded and every `RewardService.Granted` (debounced `EntitlementDelaySeconds`) the service adds every
+rank reward with level <= data.level and every achievement reward the player already has, so a missed grant heals itself. RankService / AchievementService are not touched.
+Remotes: `LoadoutSet(slot, itemId?, index?)` C->S (ladder: types -> rate limit 10/5 s -> state -> rules -> atomic Mutate; answers on `LoadoutResult {ok, reason, slot}`; reasons BadSlot, BadIndex,
+UnknownItem, WrongCategory, NotOwned, Duplicate, Full, NotInLobby, Unavailable), `CosmeticsUpdated` S->C (own owned + loadout, no receipts), `RequestCosmetics`, `EmotePlay(index)` C->S
+(loadout slot, alive, 2 s cooldown + rate limit) and `EmotePlayed(userId, emoteId)` S->C to everybody (each client plays the animation on that character).
+Lobby only (GDD 8.3): edits need `SessionService.GetState() == "Lobby"` or the player being a spectator (late join / fled, they wait in the lobby). The saved loadout is applied on
+`Player.CharacterAppearanceLoaded` (every spawn and respawn) and right after each edit; this replaces the GDD wording "sent at session start and applied by SpawnService" (nothing can change
+mid-session, and SpawnService only teleports the living character), so SpawnService is not touched.
+Client: `CosmeticController` (snapshot, requests, plays emotes), `LockerUI` (button "Locker" at (396,100) + the lobby Locker station prompt; tabs per category; locked items show how to get them),
+`EmoteBar` (bottom-left, keys Z / X / Y). `LobbyBuilder.LIVE_STATIONS` gained Locker.
+PLACEHOLDERS to verify in Creator Hub: the four emote `AnimationId`s (Roblox default R15 emote animations from memory; an empty / wrong id plays nothing) and `Cosmetics.NametagOffset`
+(tune so the title sits under the Roblox display name). Skins are colour-only until art assets exist.
+Not in L7: the Shop (L8; the 4 `Source = "Shop"` items only exist so the Locker can list them), tool skins (GDD 8.1 lists them but 8.3 gives them no loadout slot), victory effects (effects are
+movement trails only), emote animation cancel for other players' characters, Locale (English) strings, nametag over the lobby rank (L3 never built a rank nametag), preview of unowned items
+(belongs to the Shop). Harness: `FireAllClients` + `server.broadcasts`, pushes now carry `remote`.
+Tests: `lune run tests/cosmetic_data` (264) and `lune run tests/cosmetic_service` (78; mutation-tested: lobby check, lock check, receipt check, emote cooldown, held-lock check each make it fail).
+Studio list: `docs/L7_STUDIO_TEST.md` (still to be run).

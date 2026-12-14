@@ -182,7 +182,8 @@ end
 --   mocks    = { SessionService = {...}, ... }           stand-ins returned for ServerScriptService.Services.<name>
 function Harness.newServer(jobId: string, backend, options)
 	options = options or {}
-	local server = { closeCallbacks = {}, pushes = {}, warnings = {}, services = {} }
+	local server =
+		{ closeCallbacks = {}, pushes = {}, broadcasts = {}, warnings = {}, services = {} }
 	local players = { list = {}, PlayerAdded = signalMock(), PlayerRemoving = signalMock() }
 	function players:GetPlayers()
 		return players.list
@@ -217,7 +218,14 @@ function Harness.newServer(jobId: string, backend, options)
 	local function remoteMock(name)
 		local remote = { name = name, OnServerEvent = signalMock() }
 		function remote:FireClient(player, payload)
-			table.insert(server.pushes, { player = player, payload = deepClone(payload) })
+			table.insert(
+				server.pushes,
+				{ player = player, payload = deepClone(payload), remote = name }
+			)
+		end
+		-- L7: broadcasts are recorded as { remote, args }.
+		function remote:FireAllClients(...)
+			table.insert(server.broadcasts, { remote = name, args = deepClone({ ... }) })
 		end
 		function remote:FireServer() end
 		return remote

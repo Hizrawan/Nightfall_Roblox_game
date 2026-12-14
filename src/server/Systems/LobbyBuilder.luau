@@ -123,7 +123,7 @@ end
 -- again). The part carries the tag `LobbyStation` and the attributes StationId / Milestone. Only the Mission Board
 -- (L5) has a ProximityPrompt so far: the client opens the matching panel when it is triggered.
 local LIVE_STATIONS: { [string]: string } =
-	{ MissionBoard = "Buka misi", LeaderboardWall = "Lihat papan" }
+	{ MissionBoard = "Buka misi", LeaderboardWall = "Lihat papan", Locker = "Buka locker" }
 
 local function ensureStations(folder: Folder)
 	local config = WorldConfig.Lobby
