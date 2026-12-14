@@ -41,6 +41,7 @@ local CONTROLLER_ORDER: { string } = {
 	"RankHUD",
 	"AchievementUI",
 	"MissionUI",
+	"LeaderboardUI",
 	-- "InputController",
 	-- "UIController",
 }

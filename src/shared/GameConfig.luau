@@ -62,10 +62,10 @@ local GameConfig = {
 	Phases = {
 		-- Order of the cycle: Day -> NightPreparation -> RaidActive -> NightEnding
 		Order = { "Day", "NightPreparation", "RaidActive", "NightEnding" },
-		Day = { Duration = 90, MinDuration = 30 }, -- 1 min 30 sec
-		NightPreparation = { Duration = 30, MinDuration = 10 },
-		RaidActive = { Duration = 2 * MINUTE, MinDuration = 10 },
-		NightEnding = { Duration = 30, MinDuration = 10 },
+		Day = { Duration = 11 * MINUTE, MinDuration = 30 }, -- 10-12 min
+		NightPreparation = { Duration = 2 * MINUTE, MinDuration = 10 },
+		RaidActive = { Duration = 8 * MINUTE, MinDuration = 10 },
+		NightEnding = { Duration = 2 * MINUTE, MinDuration = 10 },
 	},
 
 	-- Visual only. Gameplay decisions use server timers, never ClockTime (GDD Bab 10.1).
@@ -330,6 +330,44 @@ local GameConfig = {
 			RankUp = { Capped = false }, -- L3
 			Achievement = { Capped = false }, -- L4
 		},
+	},
+
+	-- L6 leaderboards (GDD Phase 2 Bab 7). Board definitions live in LeaderboardConfig; these are the tunables.
+	-- OrderedDataStore budgets are per minute and shared by the whole experience, so every write goes through one
+	-- spaced queue and the top lists are read slowly and cached (acceptance L6: "tidak melebihi budget request").
+	Leaderboard = {
+		Enabled = true,
+		ConfigVersion = 1, -- GDD 7.1 "versi papan": raise it when phase lengths or the Flee rules change; session boards start fresh
+		EntriesStoreName = "LeaderboardEntries_v1", -- team details (name + members) for the team boards, plain DataStore
+		TopSize = 50, -- rows kept per board (GDD 7.2: 50-100)
+		RefreshSeconds = 120, -- every board is re-read this often; boards are spread over the interval
+		WriteIntervalSeconds = 300, -- all-time scores of connected players are re-checked this often (only changed values are written)
+		ScanTickSeconds = 15, -- how often the writer looks for players that are due
+		FirstScanDelaySeconds = 45, -- a joining player is first checked this long after joining (stats need time to load)
+		EndFlushDelaySeconds = 3, -- after a session ends, wait for the other services' end-of-session rewards, then queue the writes
+		WriteSpacingSeconds = 1.5, -- minimum pause between two DataStore requests of the write queue
+		ReadSpacingSeconds = 0.4, -- pause between the entry / name lookups of one refresh
+		MinWriteBudget = 5, -- the queue waits while the OrderedWrite budget is below this
+		Retries = 3,
+		BackoffSeconds = 1,
+		FlushTimeoutSeconds = 20, -- BindToClose / session end wait this long for the queue
+		NameCacheSeconds = 3600,
+		NameLookupSeconds = 12, -- one refresh spends at most this long resolving names (the rest follows next time)
+		MineCacheSeconds = 120, -- "my score" lookups for session / weekly boards are cached per player and board
+		RequestRateLimit = { Max = 6, Window = 10 },
+		-- Longest Survival (Bab 7.1): time alive in a session, counted only while the player did something
+		-- (gather, craft, build, hit) within ActiveWindowSeconds.
+		ActiveWindowSeconds = 90,
+		SurvivalTickSeconds = 1,
+		MaxTickGapSeconds = 5, -- a stalled server never credits more than this per tick
+		MinRecordSeconds = 60, -- nothing shorter is written to a session board
+		-- Anti-boosting (Bab 7.1 / 7.3): session records only count when this many players took part.
+		MinSessionPlayers = 4, -- PROPOSED, same as Lobby.MinPlayers; Studio uses Dev.MinPlayers
+		-- Lobby Leaderboard Wall (SurfaceGui on the LobbyStation part "LeaderboardWall").
+		WallRows = 8,
+		WallRotateSeconds = 12,
+		-- Accounts removed from every board (admin tool L10 will manage this list at runtime through Exclude()).
+		ExcludedUserIds = {},
 	},
 
 	Monsters = {

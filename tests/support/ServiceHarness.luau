@@ -57,6 +57,98 @@ function Harness.newBackend()
 		return deepClone(backend.data[key])
 	end
 	backend.store = store
+
+	-- L6: fake OrderedDataStores (one bucket per name + scope) and the plain entries store of the team boards.
+	-- backend.orderedFail / entriesFail make the next N requests fail; counters help test the request budget.
+	backend.ordered = {}
+	backend.orderedRequests = 0
+	backend.orderedWrites = 0
+	backend.orderedFail = 0
+	backend.entries = {}
+	backend.entriesFail = 0
+	backend.budget = 100
+	backend.names = {}
+	function backend.orderedStore(id)
+		local bucket = backend.ordered[id] or {}
+		backend.ordered[id] = bucket
+		local ordered = {}
+		local function request()
+			backend.orderedRequests += 1
+			if backend.orderedFail > 0 then
+				backend.orderedFail -= 1
+				error("simulated OrderedDataStore failure")
+			end
+		end
+		function ordered:UpdateAsync(key, callback)
+			request()
+			local result = callback(bucket[key])
+			if result == nil then
+				return nil
+			end
+			assert(
+				type(result) == "number" and result == math.floor(result),
+				"ordered values must be integers"
+			)
+			bucket[key] = result
+			backend.orderedWrites += 1
+			return result
+		end
+		function ordered:GetAsync(key)
+			request()
+			return bucket[key]
+		end
+		function ordered:RemoveAsync(key)
+			request()
+			bucket[key] = nil
+		end
+		function ordered:GetSortedAsync(ascending, pageSize, minValue, maxValue)
+			request()
+			local list = {}
+			for key, value in bucket do
+				if
+					(minValue == nil or value >= minValue)
+					and (maxValue == nil or value <= maxValue)
+				then
+					table.insert(list, { key = key, value = value })
+				end
+			end
+			table.sort(list, function(a, b)
+				if a.value ~= b.value then
+					if ascending then
+						return a.value < b.value
+					end
+					return a.value > b.value
+				end
+				return a.key < b.key
+			end)
+			local page = {}
+			for index = 1, math.min(pageSize, #list) do
+				page[index] = list[index]
+			end
+			return {
+				GetCurrentPage = function()
+					return page
+				end,
+			}
+		end
+		return ordered
+	end
+	local entriesStore = {}
+	function entriesStore:GetAsync(key)
+		if backend.entriesFail > 0 then
+			backend.entriesFail -= 1
+			error("simulated entries failure")
+		end
+		return deepClone(backend.entries[key])
+	end
+	function entriesStore:SetAsync(key, value)
+		if backend.entriesFail > 0 then
+			backend.entriesFail -= 1
+			error("simulated entries failure")
+		end
+		backend.entries[key] = deepClone(value)
+	end
+	backend.entriesStore = entriesStore
 	return backend
 end
 
@@ -102,6 +194,14 @@ function Harness.newServer(jobId: string, backend, options)
 			end
 		end
 		return nil
+	end
+
+	function players:GetNameFromUserIdAsync(userId)
+		local name = backend.names[userId]
+		if name == nil then
+			error("no such user")
+		end
+		return name
 	end
 
 	local env
@@ -173,8 +273,22 @@ function Harness.newServer(jobId: string, backend, options)
 
 	local services = {
 		DataStoreService = {
-			GetDataStore = function()
+			GetDataStore = function(_, name)
+				if type(name) == "string" and string.find(name, "^LeaderboardEntries") then
+					return backend.entriesStore
+				end
 				return backend.store
+			end,
+			GetOrderedDataStore = function(_, name, scope)
+				return backend.orderedStore(name .. "|" .. (scope or "global"))
+			end,
+			GetRequestBudgetForRequestType = function()
+				return backend.budget
+			end,
+		},
+		CollectionService = {
+			GetTagged = function()
+				return {}
 			end,
 		},
 		HttpService = {
@@ -223,7 +337,18 @@ function Harness.newServer(jobId: string, backend, options)
 		end,
 	}
 
+	-- Server time (workspace:GetServerTimeNow) is set by the tests through server.serverTime.
+	server.serverTime = 1000
+	local workspaceMock = {
+		GetServerTimeNow = function()
+			return server.serverTime
+		end,
+	}
+	local enumMock = { DataStoreRequestType = { OrderedWrite = "OrderedWrite" } }
+
 	env = setmetatable({
+		workspace = workspaceMock,
+		Enum = enumMock,
 		game = game,
 		require = customRequire,
 		task = task,

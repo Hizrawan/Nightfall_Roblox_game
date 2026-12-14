@@ -299,3 +299,24 @@ L5 completion pass: `WorldConfig.Lobby.Stations` + `LobbyBuilder.ensureStations`
 ProximityPrompt that `MissionUI` listens to. `MissionService` flushes progression after the "session finished" event. Studio test list: `docs/L5_STUDIO_TEST.md` (still to be run).
 Not in L5: lobby-type missions, Locale (English) strings,
 "Claim all" button, event-weighted draws. Coins/targets are [PROPOSED]. Open design question: weekly "Menang 2 kali" may be hard at 4-player sessions; tune after playtest.
+
+L6 written (type-checked with luau-lsp, scenario-tested under Lune, NOT run in Studio):
+`LeaderboardService` (server, listens only) + `LeaderboardConfig` (shared, 8 boards: RankXp, NightsSurvived, SuccessfulEscapes, CtfVictories = AllTime;
+WeeklyXp = Weekly; LongestSurvival, FastestGroupFlee, FastestSoloFlee = Session) + pure `LeaderboardMath` (scores, scopes, Improve/Add rules, rows, Survival tracker,
+formatting) + client `LeaderboardUI` (button "Papan" + tabbed panel; also opened by the Leaderboard Wall prompt) + a SurfaceGui on the lobby `LeaderboardWall` part
+(rotates through the boards). Remotes: `LeaderboardRequest(boardId)` C->S, `LeaderboardData` S->C. Tunables: `GameConfig.Leaderboard`.
+Rules (do not weaken): OrderedDataStores `Leaderboard_<Board>_v1`, key = UserId (team board: lowest member UserId, details in `LeaderboardEntries_v1`);
+scopes AllTime "global", Weekly "w<weekKey>" (Monday 00:00 WIB like missions), Session "c<ConfigVersion>" (raise it when phase lengths / Flee rules change).
+All writes go through ONE spaced queue (WriteSpacingSeconds, OrderedWrite budget check, coalesced per board+player) as UpdateAsync with a pure rule: Improve
+never lowers a record, Add adds weekly XP. All-time totals are re-checked per player every WriteIntervalSeconds and written only when they grew; weekly XP is summed
+in memory from `RewardService.Granted` and flushed in one job (a failed job goes back into the pending total); session records are written at session end / flee /
+leave. Top lists are read with GetSortedAsync once per RefreshSeconds per board (spread), names and team details cached; a request only copies the cache
+(only "my score" on weekly/session boards does one cached GetAsync). Session boards count only sessions with >= `MinSessionPlayers` (Studio: `Dev.MinPlayers`),
+records under `MinRecordSeconds` are dropped. Longest Survival counts alive seconds only while the player gathered / crafted / built / DAMAGED something within
+`ActiveWindowSeconds`; a death banks the life; fled players stop. No Players Defeated board (Q-07). `Exclude(userId)` (for the L10 admin tool) removes an account everywhere.
+Changes elsewhere: `CombatService.DamageDealt(attacker)` signal (fires only for real damage to a player or monster); `LobbyBuilder.LIVE_STATIONS` gained LeaderboardWall;
+`tests/support/ServiceHarness` gained fake OrderedDataStores, an entries store, `workspace:GetServerTimeNow` (`server.serverTime`) and `Enum`.
+Tests: `lune run tests/leaderboard_math` (135) and `lune run tests/leaderboard_service` (69). Studio list: `docs/L6_STUDIO_TEST.md` (still to be run).
+Known limits: a weekly Add that timed out AFTER being applied is counted twice; no "rank of player X" in OrderedDataStore, so players below the top 50 see only
+their value; the final all-time snapshot of a leaving player can lag (PlayerStatsService drops its data first), it is corrected at the next visit; the exclusion list
+is static + runtime (L10 must persist it). Not in L6: Locale (English) strings, the lobby shop/rank wall, per-board rewards for rank.

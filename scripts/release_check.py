@@ -65,6 +65,16 @@ for n in names:
 if len(names) != len(set(names)):
     errors.append("two services share one DataStoreName")
 
+# 7b. L6 leaderboard stores: versioned and unique too (board stores + the entries store)
+lb = (src / "shared/LeaderboardConfig.luau").read_text(encoding="utf-8")
+board_stores = re.findall(r'StoreName = "([^"]+)"', lb)
+board_stores += re.findall(r'EntriesStoreName = "([^"]+)"', cfg)
+for n in board_stores:
+    if not re.search(r"_v\d+$", n):
+        errors.append(f"leaderboard store {n!r} must end with _v<number>")
+if len(board_stores) != len(set(board_stores)):
+    errors.append("two leaderboard stores share one name")
+
 for w in warnings:
     print("WARN ", w)
 for e in errors:

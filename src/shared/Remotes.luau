@@ -61,6 +61,8 @@ export type RemoteName =
 	| "MissionClaim"
 	| "MissionReroll"
 	| "MissionResult"
+	| "LeaderboardRequest"
+	| "LeaderboardData"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -83,6 +85,8 @@ local REMOTE_NAMES: { RemoteName } = {
 	"MissionClaim", -- C->S: (scope: "Daily" | "Weekly", missionId: string) claim a finished mission (L5)
 	"MissionReroll", -- C->S: (missionId: string) swap one unfinished daily mission, once per day (L5)
 	"MissionResult", -- S->C: MissionMath.ResultPayload (claim / reroll answer, or a mission just finished)
+	"LeaderboardRequest", -- C->S: (boardId: string) ask for one board's cached top list (L6)
+	"LeaderboardData", -- S->C: LeaderboardMath.Payload (rows, my position), answer to LeaderboardRequest
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)

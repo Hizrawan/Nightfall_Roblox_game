@@ -51,6 +51,9 @@ local deathRemote: RemoteEvent
 local CombatService = {}
 
 CombatService.PlayerKilled = Signal.new()
+-- Fires (attacker: Player) when a swing really damaged a player or a monster (L6 counts it as activity). Not for
+-- structures or air, so swinging at nothing can not look like play.
+CombatService.DamageDealt = Signal.new()
 
 local function stateOf(player: Player): State
 	local existing = states[player.UserId]
@@ -228,6 +231,7 @@ local function attack(player: Player)
 			else math.huge
 		if monsterHit.distance <= playerDistance then
 			hitMonster(player, spec, slot, monsterHit)
+			CombatService.DamageDealt:Fire(player)
 			return
 		end
 	end
@@ -270,6 +274,7 @@ local function attack(player: Player)
 	end
 	send(player, { kind = "Hit", amount = spec.Damage, name = target.DisplayName })
 	send(target, { kind = "Hurt", amount = spec.Damage, name = player.DisplayName })
+	CombatService.DamageDealt:Fire(player)
 end
 
 -- Full loot: empties the inventory into a bag on the ground under the character.
