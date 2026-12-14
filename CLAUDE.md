@@ -237,7 +237,8 @@ L1 written (type-checked with luau-lsp, scenario-tested under Lune, NOT run in S
 `ProgressionData` (shared, pure, no Roblox APIs so Lune can test it; the types live there, not in Types.luau) holds the data shape,
 `Migrate` (any stored shape -> valid table), `Encode` (keeps unknown fields), `CheckLock`, `PruneRewardIds`.
 API for L2+: `ProgressionService.Get(player)` (a copy, nil while unavailable), `Mutate(player, fn)` (fn gets a COPY, must not yield,
-rejected if it throws or breaks an invariant such as negative coins / level < 1; the only way to change data), `IsAvailable`, `Flush`,
+rejected if it throws or breaks an invariant such as negative coins / level < 1, and may `return false` to cancel without marking
+dirty; the only way to change data), `IsAvailable`, `Flush`,
 `FlushAll(release?)`, signal `Loaded(player)`. Coins and XP must never change through a remote; RewardService (L2) is the only
 caller that adds them. Client: `ProgressionController` keeps the snapshot from `ProgressionUpdated` (S->C, `ProgressionPayload`,
 no reward ids) and exposes `Get()` / `Changed` / UIState "progression"; `RequestProgression` (C->S, no args, rate limited) asks for it.
@@ -255,3 +256,22 @@ PlayerRemoving, BindToClose, rejected mutations; a mutation test confirmed it fa
 `release_check.py` now also requires every `DataStoreName` to end in `_v<number>` and to be unique.
 Known toolchain notes: stylua reports formatting diffs in files from M-milestones before L1 (not touched here); the new L1 files are
 stylua-clean and have no luau-lsp diagnostics. selene was not run.
+
+L2 written (type-checked with luau-lsp, scenario-tested under Lune, NOT run in Studio): `RewardService` (server) is the ONLY place that pays Coins/XP
+(GDD Phase 2 Bab 3.2). No remote: server services call `RewardService.Grant(player, {rewardId, source, coins?, xp?})` from events they already
+validated. Returns `{status, coins, xp, clipped}`, status = Granted | Duplicate | Unavailable | CapReached | NoSession | UnknownSource | Invalid; never throws.
+Rules (do not weaken): `source` must be registered in `GameConfig.Rewards.Sources` (`Capped` = counts toward the session soft cap; SessionEnd is
+capped, Mission / RankUp / Achievement are not: GDD 4.8 says a class costs ~7 capped sessions "without daily missions"; add new sources there,
+e.g. L3's XP sources as Capped); `rewardId` (<= 64 chars) is the idempotency key stored in `appliedRewardIds` in the SAME `Mutate` commit as the
+balance, so id and money are saved or lost together; the soft cap (600 Coins / 1500 XP per player per session, `RewardMath.ApplyCap` clips,
+counters in server memory keyed by session id, so a rejoin on the same server does not reset them; a capped source outside a session is
+`NoSession`); no loaded data = no reward (`Unavailable`). A fully capped request is not recorded. Audit: every payment is a `RewardService.GetLog(userId?)`
+entry (ring buffer, `Rewards.LogSize`), a `[Telemetry] {"event":"reward",...}` line and the `RewardService.Granted(player, entry)` signal (L3 / L4 listen).
+`RewardMath` (shared, pure, Lune-tested) holds `Validate` and `ApplyCap`; its types live there. Wired source: at `SessionService.Ended`, every
+connected player with a group gets `Rewards.SessionEndCoins` (50, [PROPOSED] value, id `SessionEnd:<sessionId>`), then `ProgressionService.FlushAll()`.
+Load order: RewardService is last in SERVICE_ORDER (it requires Group, Progression, Session and Telemetry).
+Not in L2: XP sources and levels (L3), mission/achievement payments (L5/L4), any HUD or toast for Coins (L3 adds the first HUD; until then check
+`ProgressionController.Get()`, `RewardService.GetLog()` or the Telemetry lines), spending Coins (ShopService, L8, uses `Mutate` directly).
+Tests: `lune run tests/reward_service` runs the real RewardService on the real ProgressionService (mocks: Session, Group, Telemetry) via
+`tests/support/ServiceHarness.luau` (shared with `tests/progression_service`); mutation-tested (removing the duplicate check, the cap, the usage
+count, the participant check, the end-of-session save or the id recording each fails it).

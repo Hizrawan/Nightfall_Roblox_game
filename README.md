@@ -210,3 +210,25 @@ Stop and press Play again: `P.Get(player).coins` must still be 100 (Stop runs Bi
 Play says the data is locked by another server, wait up to `GameConfig.Progression.LockStaleSeconds` (6 min) or let the
 previous server finish closing. Without API access, set `GameConfig.Dev.ProgressionMemoryOnly = true` to get fresh data that is never saved.
 
+## Testing rewards (L2)
+
+```
+lune run tests/run
+lune run tests/progression_service
+lune run tests/reward_service
+```
+
+In Studio (API access on, see above) play a short session (Dev.SessionDuration) with at least one player in a group and let it end:
+the server output shows a `[Telemetry] {"event":"reward","source":"SessionEnd",...}` line per player. Then in the server command bar:
+
+```lua
+local R = require(game.ServerScriptService.Services.RewardService)
+local P = require(game.ServerScriptService.Services.ProgressionService)
+local player = game.Players:GetPlayers()[1]
+print(R.Grant(player, { rewardId = "test1", source = "Mission", coins = 30 }).status)  -- Granted
+print(R.Grant(player, { rewardId = "test1", source = "Mission", coins = 30 }).status)  -- Duplicate
+print(P.Get(player).coins, #R.GetLog(player.UserId))
+```
+
+Stop and Play again: the coins are still there and `test1` is still a Duplicate (the id is saved with the balance).
+

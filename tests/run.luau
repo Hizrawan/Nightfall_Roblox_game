@@ -7,6 +7,7 @@ local MonsterMath = require("../src/shared/MonsterMath")
 local SurvivalMath = require("../src/shared/SurvivalMath")
 local CombatMath = require("../src/shared/CombatMath")
 local ProgressionData = require("../src/shared/ProgressionData")
+local RewardMath = require("../src/shared/RewardMath")
 
 local passed, failed = 0, 0
 local function check(name: string, condition: boolean)
@@ -195,6 +196,99 @@ do
 	check("client view keeps coins", view.coins == 250)
 	check("client view hides reward ids", (view :: any).appliedRewardIds == nil)
 	check("client view is a copy", view.achievements ~= good.achievements)
+end
+
+-- RewardMath (L2)
+do
+	local config = {
+		SessionCapCoins = 600,
+		SessionCapXp = 1500,
+		MaxSingleGrant = 5000,
+		Sources = { SessionEnd = { Capped = true }, Mission = { Capped = false } },
+	}
+	local function status(request: any): string?
+		return RewardMath.Validate(request, config) or "Ok"
+	end
+	check(
+		"reward id limit matches the data limit",
+		RewardMath.MaxIdLength == ProgressionData.MaxIdLength
+	)
+	check("valid coins request", status({ rewardId = "a", source = "Mission", coins = 30 }) == "Ok")
+	check("valid xp-only request", status({ rewardId = "a", source = "Mission", xp = 5 }) == "Ok")
+	check(
+		"valid coins and xp",
+		status({ rewardId = "a", source = "SessionEnd", coins = 1, xp = 1 }) == "Ok"
+	)
+	check("non-table rejected", status("x") == "Invalid" and status(nil) == "Invalid")
+	check("missing id rejected", status({ source = "Mission", coins = 1 }) == "Invalid")
+	check(
+		"empty id rejected",
+		status({ rewardId = "", source = "Mission", coins = 1 }) == "Invalid"
+	)
+	check(
+		"too long id rejected",
+		status({ rewardId = string.rep("x", 65), source = "Mission", coins = 1 }) == "Invalid"
+	)
+	check(
+		"64 char id accepted",
+		status({ rewardId = string.rep("x", 64), source = "Mission", coins = 1 }) == "Ok"
+	)
+	check("missing source rejected", status({ rewardId = "a", coins = 1 }) == "Invalid")
+	check(
+		"unknown source",
+		status({ rewardId = "a", source = "Hack", coins = 1 }) == "UnknownSource"
+	)
+	check(
+		"zero reward rejected",
+		status({ rewardId = "a", source = "Mission", coins = 0, xp = 0 }) == "Invalid"
+	)
+	check("empty reward rejected", status({ rewardId = "a", source = "Mission" }) == "Invalid")
+	check(
+		"negative coins rejected",
+		status({ rewardId = "a", source = "Mission", coins = -5 }) == "Invalid"
+	)
+	check(
+		"fractional coins rejected",
+		status({ rewardId = "a", source = "Mission", coins = 1.5 }) == "Invalid"
+	)
+	check(
+		"NaN rejected",
+		status({ rewardId = "a", source = "Mission", coins = 0 / 0 }) == "Invalid"
+	)
+	check(
+		"infinite rejected",
+		status({ rewardId = "a", source = "Mission", xp = math.huge }) == "Invalid"
+	)
+	check(
+		"string amount rejected",
+		status({ rewardId = "a", source = "Mission", coins = "5" }) == "Invalid"
+	)
+	check(
+		"over the single grant limit rejected",
+		status({ rewardId = "a", source = "Mission", coins = 5001 }) == "Invalid"
+	)
+	check(
+		"exactly the single grant limit accepted",
+		status({ rewardId = "a", source = "Mission", coins = 5000 }) == "Ok"
+	)
+
+	local coins, xp, clipped = RewardMath.ApplyCap(50, 100, 0, 0, 600, 1500)
+	check("cap: plenty of room pays everything", coins == 50 and xp == 100 and not clipped)
+	coins, xp, clipped = RewardMath.ApplyCap(50, 100, 560, 0, 600, 1500)
+	check("cap: coins clipped to what is left", coins == 40 and xp == 100 and clipped)
+	coins, xp, clipped = RewardMath.ApplyCap(50, 100, 600, 1450, 600, 1500)
+	check("cap: coins gone and xp clipped", coins == 0 and xp == 50 and clipped)
+	coins, xp, clipped = RewardMath.ApplyCap(50, 100, 600, 1500, 600, 1500)
+	check("cap: nothing left", coins == 0 and xp == 0 and clipped)
+	coins, xp, clipped = RewardMath.ApplyCap(50, 100, 700, 2000, 600, 1500)
+	check("cap: over the cap never goes negative", coins == 0 and xp == 0 and clipped)
+	coins, xp, clipped = RewardMath.ApplyCap(0, 100, 600, 0, 600, 1500)
+	check(
+		"cap: a zero request is not clipped by a full other currency",
+		coins == 0 and xp == 100 and not clipped
+	)
+	coins, xp, clipped = RewardMath.ApplyCap(50, 0, 550, 0, 600, 1500)
+	check("cap: exactly fits", coins == 50 and not clipped)
 end
 
 print(`{passed} passed, {failed} failed`)

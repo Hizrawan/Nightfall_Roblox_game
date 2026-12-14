@@ -7,10 +7,13 @@
 -- The fake mirrors the documented DataStore behaviour: UpdateAsync returns nil when the callback
 -- cancels, the callback gets a copy, requests can be made to fail.
 
-local fs = require("@lune/fs")
-local luau = require("@lune/luau")
 local process = require("@lune/process")
 local task = require("@lune/task")
+local Harness = require("./support/ServiceHarness")
+
+local deepClone = Harness.deepClone
+local waitFor = Harness.waitFor
+local newBackend = Harness.newBackend
 
 local passed, failed = 0, 0
 local function check(name: string, condition: boolean)
@@ -22,215 +25,11 @@ local function check(name: string, condition: boolean)
 	end
 end
 
-local function deepClone(value)
-	if type(value) ~= "table" then
-		return value
-	end
-	local out = {}
-	for k, v in value do
-		out[k] = deepClone(v)
-	end
-	return out
-end
-
-local function waitFor(condition: () -> boolean, timeout: number?): boolean
-	local deadline = os.clock() + (timeout or 3)
-	while os.clock() < deadline do
-		if condition() then
-			return true
-		end
-		task.wait(0.02)
-	end
-	return condition()
-end
-
--- Fake DataStore backend shared by every simulated server.
-local function newBackend()
-	local backend = { data = {}, writes = 0, requests = 0, failNext = 0, warnings = {} }
-	local store = {}
-	function store:UpdateAsync(key, callback)
-		backend.requests += 1
-		if backend.failNext > 0 then
-			backend.failNext -= 1
-			error("simulated DataStore failure")
-		end
-		local result = callback(deepClone(backend.data[key]))
-		if result == nil then
-			return nil
-		end
-		backend.data[key] = deepClone(result)
-		backend.writes += 1
-		return result
-	end
-	function store:GetAsync(key)
-		return deepClone(backend.data[key])
-	end
-	backend.store = store
-	return backend
-end
-
-local function signalMock()
-	local handlers = {}
-	local signal = { handlers = handlers }
-	function signal:Connect(handler)
-		table.insert(handlers, handler)
-		return { Disconnect = function() end }
-	end
-	function signal:Fire(...)
-		for _, handler in handlers do
-			task.spawn(handler, ...)
-		end
-	end
-	return signal
-end
-
-local sourceCache = {}
-local function readSource(path: string): string
-	if not sourceCache[path] then
-		sourceCache[path] = fs.readFile(path)
-	end
-	return sourceCache[path]
-end
-
--- One simulated game server: its own module instances, `game`, Players and remotes.
-local function newServer(jobId: string, backend, progressionOverrides)
-	local server = { closeCallbacks = {}, pushes = {}, warnings = {}, requestHandlers = {} }
-	local players = { list = {}, PlayerAdded = signalMock(), PlayerRemoving = signalMock() }
-	function players:GetPlayers()
-		return players.list
-	end
-
-	local env
-	local modules = {}
-	local function loadFile(path: string)
-		if modules[path] == nil then
-			local chunk = luau.load(readSource(path), { debugName = path, environment = env })
-			modules[path] = chunk()
-		end
-		return modules[path]
-	end
-
-	local function remoteMock(name)
-		local remote = { name = name, OnServerEvent = signalMock() }
-		function remote:FireClient(player, payload)
-			table.insert(server.pushes, { player = player, payload = deepClone(payload) })
-		end
-		function remote:FireServer() end
-		return remote
-	end
-	local remotes = {}
-	local remotesModule = {
-		get = function(name)
-			remotes[name] = remotes[name] or remoteMock(name)
-			return remotes[name]
-		end,
-	}
-	server.remotes = remotes
-
-	local paths = {
-		["ReplicatedStorage.Shared.ProgressionData"] = "src/shared/ProgressionData.luau",
-		["ReplicatedStorage.Shared.Util.Signal"] = "src/shared/Util/Signal.luau",
-		["ServerScriptService.Systems.RateLimiter"] = "src/server/Systems/RateLimiter.luau",
-	}
-	local function node(path)
-		return setmetatable({ __path = path }, {
-			__index = function(self, key)
-				return node(path .. "." .. key)
-			end,
-		})
-	end
-	local function customRequire(target)
-		local path = target.__path
-		if path == "ReplicatedStorage.Shared.Remotes" then
-			return remotesModule
-		elseif path == "ReplicatedStorage.Shared.GameConfig" then
-			local config = deepClone(loadFile("src/shared/GameConfig.luau"))
-			for key, value in progressionOverrides do
-				config.Progression[key] = value
-			end
-			return config
-		end
-		local file = paths[path]
-		assert(file, "harness: unmapped require " .. tostring(path))
-		return loadFile(file)
-	end
-
-	local services = {
-		DataStoreService = {
-			GetDataStore = function()
-				return backend.store
-			end,
-		},
-		HttpService = {
-			GenerateGUID = function()
-				return "guid-" .. jobId
-			end,
-		},
-		Players = players,
-		ReplicatedStorage = node("ReplicatedStorage"),
-		ServerScriptService = node("ServerScriptService"),
-		RunService = {
-			IsStudio = function()
-				return false
-			end,
-		},
-	}
-	local game = {
-		JobId = jobId,
-		GetService = function(_, name)
-			return services[name]
-		end,
-		BindToClose = function(_, callback)
-			table.insert(server.closeCallbacks, callback)
-		end,
-	}
-
-	env = setmetatable({
-		game = game,
-		require = customRequire,
-		task = task,
-		warn = function(...)
-			table.insert(server.warnings, table.concat({ ... }, " "))
-		end,
-	}, { __index = getfenv(0) })
-
-	local service = loadFile("src/server/Services/ProgressionService.luau")
-	service.Init()
-	task.spawn(service.Start)
-	task.wait(0.05) -- Start connected its events
-
-	server.service = service
-	server.players = players
-	function server.join(userId: number)
-		local player = { UserId = userId, Name = "P" .. userId, Parent = {} }
-		table.insert(players.list, player)
-		players.PlayerAdded:Fire(player)
-		return player
-	end
-	function server.leave(player)
-		player.Parent = nil
-		for index, other in players.list do
-			if other == player then
-				table.remove(players.list, index)
-				break
-			end
-		end
-		players.PlayerRemoving:Fire(player)
-	end
-	function server.lastPayload(player)
-		for index = #server.pushes, 1, -1 do
-			if server.pushes[index].player == player then
-				return server.pushes[index].payload
-			end
-		end
-		return nil
-	end
-	function server.close()
-		for _, callback in server.closeCallbacks do
-			task.spawn(callback)
-		end
-	end
-	return server
+local function newServer(jobId: string, backend, progression)
+	return Harness.newServer(jobId, backend, {
+		config = { Progression = progression },
+		services = { "ProgressionService" },
+	})
 end
 
 local FAST = {
@@ -572,6 +371,15 @@ do
 	check("fractional coins rejected", a.service.Mutate(p, function(d)
 		d.coins = 1.5
 	end) == false)
+	local writesBeforeCancel = backend.writes
+	check("returning false cancels a mutate", a.service.Mutate(p, function(d)
+		d.coins = 9999
+		return false
+	end) == false)
+	check("cancelled mutate changed nothing", a.service.Get(p).coins == 50)
+	a.service.Flush(p)
+	task.wait(0.05)
+	check("cancelled mutate is not dirty", backend.writes == writesBeforeCancel + 1) -- only the earlier committed change
 	local copy = a.service.Get(p)
 	copy.coins = 123456
 	check("Get returns a copy", a.service.Get(p).coins == 50)

@@ -308,6 +308,23 @@ local GameConfig = {
 		PushDebounceSeconds = 0.25, -- merges several changes into one ProgressionUpdated
 	},
 
+	-- L2 rewards (GDD Phase 2 Bab 3.2). Only RewardService pays Coins and XP, only for a registered source.
+	Rewards = {
+		SessionCapCoins = 600, -- soft cap per session for Capped sources (Q-02, tune by playtest)
+		SessionCapXp = 1500,
+		MaxSingleGrant = 5000, -- sanity limit for one grant; a bigger number is a bug, not a reward
+		LogSize = 200, -- audit entries kept in memory per server (GetLog); every grant is also a Telemetry line
+		SessionEndCoins = 50, -- [PROPOSED] paid to every participant still connected when a session ends
+		Sources = {
+			-- Capped = counts toward the session cap. Missions, rank-ups and achievements sit outside it
+			-- (GDD 4.8: a full class costs ~7 capped sessions "without daily missions").
+			SessionEnd = { Capped = true },
+			Mission = { Capped = false }, -- L5
+			RankUp = { Capped = false }, -- L3
+			Achievement = { Capped = false }, -- L4
+		},
+	},
+
 	Monsters = {
 		TickRate = 10, -- Hz of the single central AI loop
 		Batches = 2, -- each monster is updated every Batches ticks

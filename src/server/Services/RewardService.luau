@@ -1,0 +1,209 @@
+--!strict
+-- RewardService (L2, GDD Phase 2 Bab 3.2, 15.5): the only place that pays Coins and XP.
+-- There is no remote for it: other SERVER services call Grant() from events they have already
+-- validated (session end, mission claim, rank-up...). Rules:
+--   * SOURCE. Every grant names a source registered in GameConfig.Rewards.Sources and is logged
+--     (GetLog() + one "[Telemetry]" line), so a duplicate or a strange balance can be audited.
+--   * IDEMPOTENT. The rewardId goes into PlayerProgression.appliedRewardIds in the SAME commit as
+--     the balance, so the id and the money are saved together or lost together: a second grant of the
+--     same id (double event, retry, rejoin) pays nothing and answers "Duplicate".
+--   * SOFT CAP. Capped sources (gameplay) pay at most SessionCapCoins / SessionCapXp per player per
+--     session; the rest is clipped. The counters live in server memory keyed by session id, so leaving
+--     and rejoining the same session does not reset them.
+--   * NO DATA, NO REWARD. If the player's progression data is unavailable (failed load), nothing is
+--     paid and nothing is invented: "Unavailable".
+-- Built on ProgressionService.Mutate, so every payment is atomic and validated.
+-- Paid at session end (the only wired source in L2): SessionEndCoins to every participant who is
+-- still connected when SessionService.Ended fires ("hadir sampai akhir"), then an immediate save.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local RewardMath = require(ReplicatedStorage.Shared.RewardMath)
+local Signal = require(ReplicatedStorage.Shared.Util.Signal)
+local Services = ServerScriptService.Services
+local GroupService = require(Services.GroupService)
+local ProgressionService = require(Services.ProgressionService)
+local SessionService = require(Services.SessionService)
+local TelemetryService = require(Services.TelemetryService)
+
+export type GrantRequest = RewardMath.GrantRequest
+export type GrantResult = RewardMath.GrantResult
+export type LogEntry = RewardMath.LogEntry
+
+local CONFIG = GameConfig.Rewards
+
+local RewardService = {}
+
+-- Fires (player: Player, entry: LogEntry) after a grant was paid. L3 (rank) and L4 (achievements) listen.
+RewardService.Granted = Signal.new()
+
+local logEntries: { LogEntry } = {}
+
+-- Soft-cap usage of the running session, per player.
+local usageSession: string? = nil
+local usageByUser: { [number]: { coins: number, xp: number } } = {}
+
+local function usageOf(userId: number, sessionId: string): { coins: number, xp: number }
+	if usageSession ~= sessionId then
+		usageSession = sessionId
+		usageByUser = {}
+	end
+	local usage = usageByUser[userId]
+	if not usage then
+		usage = { coins = 0, xp = 0 }
+		usageByUser[userId] = usage
+	end
+	return usage
+end
+
+local function result(
+	status: RewardMath.GrantStatus,
+	coins: number?,
+	xp: number?,
+	clipped: boolean?
+): GrantResult
+	return { status = status, coins = coins or 0, xp = xp or 0, clipped = clipped == true }
+end
+
+local function record(
+	player: Player,
+	request: GrantRequest,
+	coins: number,
+	xp: number,
+	clipped: boolean
+)
+	local entry: LogEntry = {
+		time = os.time(),
+		userId = player.UserId,
+		rewardId = request.rewardId,
+		source = request.source,
+		coins = coins,
+		xp = xp,
+		requestedCoins = request.coins or 0,
+		requestedXp = request.xp or 0,
+		clipped = clipped,
+		sessionId = SessionService.GetSessionId(),
+	}
+	table.insert(logEntries, entry)
+	while #logEntries > CONFIG.LogSize do
+		table.remove(logEntries, 1)
+	end
+	TelemetryService.Log("reward", {
+		userId = entry.userId,
+		rewardId = entry.rewardId,
+		source = entry.source,
+		coins = entry.coins,
+		xp = entry.xp,
+		clipped = entry.clipped,
+	})
+	RewardService.Granted:Fire(player, entry)
+end
+
+-- Pays `request` to `player`. Never throws; the result says what happened:
+--   Granted      paid (result.coins / result.xp are the amounts after the cap)
+--   Duplicate    this rewardId was already paid, nothing changed
+--   Unavailable  the player's progression data is not loaded
+--   CapReached   the session soft cap left nothing to pay (nothing was recorded)
+--   NoSession    a capped source was used outside a session
+--   UnknownSource / Invalid   a bug in the caller; a warning explains it
+function RewardService.Grant(player: Player, request: GrantRequest): GrantResult
+	local failure: RewardMath.GrantStatus? = RewardMath.Validate(request, CONFIG)
+	if failure then
+		warn(`[RewardService] rejected a grant for {player.Name}: {failure}`)
+		return result(failure)
+	end
+	if not ProgressionService.IsAvailable(player) then
+		return result("Unavailable")
+	end
+
+	local wantCoins = request.coins or 0
+	local wantXp = request.xp or 0
+	local payCoins, payXp, clipped = wantCoins, wantXp, false
+	local usage: { coins: number, xp: number }? = nil
+	if CONFIG.Sources[request.source].Capped then
+		local sessionId = SessionService.GetSessionId()
+		if not sessionId then
+			return result("NoSession")
+		end
+		local current = usageOf(player.UserId, sessionId)
+		usage = current
+		payCoins, payXp, clipped = RewardMath.ApplyCap(
+			wantCoins,
+			wantXp,
+			current.coins,
+			current.xp,
+			CONFIG.SessionCapCoins,
+			CONFIG.SessionCapXp
+		)
+		if payCoins == 0 and payXp == 0 then
+			return result("CapReached", 0, 0, true)
+		end
+	end
+
+	-- No yield between here and the counter update below, so two grants can not both fit under the cap.
+	local duplicate = false
+	local committed = ProgressionService.Mutate(player, function(data)
+		if data.appliedRewardIds[request.rewardId] ~= nil then
+			duplicate = true
+			return false -- cancel: nothing changes, nothing is saved
+		end
+		data.coins += payCoins
+		data.xp += payXp
+		data.appliedRewardIds[request.rewardId] = os.time()
+		return true
+	end)
+	if duplicate then
+		return result("Duplicate")
+	end
+	if not committed then
+		return result("Unavailable")
+	end
+
+	if usage then
+		usage.coins += payCoins
+		usage.xp += payXp
+	end
+	record(player, request, payCoins, payXp, clipped)
+	return result("Granted", payCoins, payXp, clipped)
+end
+
+-- A copy of the most recent grants (oldest first), optionally only one player's. For audits and tests.
+function RewardService.GetLog(userId: number?): { LogEntry }
+	local out: { LogEntry } = {}
+	for _, entry in logEntries do
+		if userId == nil or entry.userId == userId then
+			table.insert(out, table.clone(entry))
+		end
+	end
+	return out
+end
+
+-- Paid to every participant still connected when the session ends. The id carries the session id, so a
+-- second Ended for the same session (or the same player twice) can never pay twice.
+local function onSessionEnded(_reason: string)
+	local sessionId = SessionService.GetSessionId()
+	if not sessionId or CONFIG.SessionEndCoins <= 0 then
+		return
+	end
+	for _, player in Players:GetPlayers() do
+		if GroupService.GetGroupOf(player) then
+			RewardService.Grant(player, {
+				rewardId = "SessionEnd:" .. sessionId,
+				source = "SessionEnd",
+				coins = CONFIG.SessionEndCoins,
+			})
+		end
+	end
+	task.spawn(ProgressionService.FlushAll) -- GDD 15.3: save at the end of the session
+end
+
+function RewardService.Init() end
+
+function RewardService.Start()
+	SessionService.Ended:Connect(onSessionEnded)
+end
+
+return RewardService

@@ -75,6 +75,7 @@ local MAX_MISSIONS = 12
 local ProgressionData = {}
 
 ProgressionData.SchemaVersion = SCHEMA_VERSION
+ProgressionData.MaxIdLength = MAX_ID_LENGTH
 
 local function isFinite(value: any): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge

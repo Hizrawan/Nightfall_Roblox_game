@@ -363,22 +363,27 @@ end
 
 -- The only way to change progression data. `change` receives a COPY and must not yield; the
 -- copy replaces the live data only if `change` returns normally and the result is still valid.
--- Returns false (and changes nothing) when the data is unavailable, `change` threw or it broke an
--- invariant. Callers: RewardService (coins, xp), MissionService, ShopService... never a remote.
+-- `change` may return false to cancel on purpose (nothing is committed or marked dirty).
+-- Returns false (and changes nothing) when the data is unavailable, `change` threw, cancelled or
+-- broke an invariant. Callers: RewardService (coins, xp), MissionService, ShopService... never a remote.
 function ProgressionService.Mutate(
 	player: Player,
-	change: (ProgressionData.PlayerProgression) -> ()
+	change: (ProgressionData.PlayerProgression) -> boolean?
 ): boolean
 	local entry = entries[player.UserId]
 	if not entry or not entry.available then
 		return false
 	end
 	local draft = ProgressionData.Clone(entry.data)
+	local cancelled = false
 	local ok, err = pcall(function()
-		change(draft)
+		cancelled = change(draft) == false
 	end)
 	if not ok then
 		warn("[ProgressionService] Mutate rejected, the function threw: " .. tostring(err))
+		return false
+	end
+	if cancelled then
 		return false
 	end
 	if not entry.available then
