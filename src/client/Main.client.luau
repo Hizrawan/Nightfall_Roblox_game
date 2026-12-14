@@ -38,6 +38,7 @@ local CONTROLLER_ORDER: { string } = {
 	"CompassHUD",
 	"AllianceUI",
 	"ProgressionController",
+	"RankHUD",
 	-- "InputController",
 	-- "UIController",
 }

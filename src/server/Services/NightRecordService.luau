@@ -23,6 +23,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Services = ServerScriptService.Services
 local BaseService = require(Services.BaseService)
 local BuildingService = require(Services.BuildingService)
@@ -36,6 +37,8 @@ local ResourceService = require(Services.ResourceService)
 local VictoryService = require(Services.VictoryService)
 
 local NightRecordService = {}
+NightRecordService.NightSurvived = Signal.new() -- (player, night)
+NightRecordService.Defeated = Signal.new() -- (killer)
 
 local open = false
 local record: Types.NightRecord? = nil
@@ -105,6 +108,7 @@ local function finalize(partial: boolean)
 				if not diedTonight[player.UserId] and alive(player) then
 					row.survived = true
 					PlayerStatsService.Increment(player, "nightsSurvived")
+					NightRecordService.NightSurvived:Fire(player, rec.nightNumber)
 				end
 			end
 		end
@@ -178,6 +182,7 @@ local function onPlayerKilled(victim: Player, killer: Player?, cause: string)
 		if not countedPairs[pair] then
 			countedPairs[pair] = true
 			PlayerStatsService.Increment(killer, "playersDefeated")
+			NightRecordService.Defeated:Fire(killer) -- farm-limited; L3 pays XP on it
 		end
 	end
 end

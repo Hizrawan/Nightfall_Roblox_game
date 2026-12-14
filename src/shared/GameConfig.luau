@@ -319,6 +319,13 @@ local GameConfig = {
 			-- Capped = counts toward the session cap. Missions, rank-ups and achievements sit outside it
 			-- (GDD 4.8: a full class costs ~7 capped sessions "without daily missions").
 			SessionEnd = { Capped = true },
+			XpNight = { Capped = true }, -- L3
+			XpDefeat = { Capped = true }, -- L3
+			XpMonster = { Capped = true }, -- L3
+			XpCraft = { Capped = true }, -- L3
+			XpBase = { Capped = true }, -- L3
+			XpVictory = { Capped = true }, -- L3
+			XpSession = { Capped = true }, -- L3
 			Mission = { Capped = false }, -- L5
 			RankUp = { Capped = false }, -- L3
 			Achievement = { Capped = false }, -- L4

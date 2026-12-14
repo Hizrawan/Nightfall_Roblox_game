@@ -275,3 +275,7 @@ Not in L2: XP sources and levels (L3), mission/achievement payments (L5/L4), any
 Tests: `lune run tests/reward_service` runs the real RewardService on the real ProgressionService (mocks: Session, Group, Telemetry) via
 `tests/support/ServiceHarness.luau` (shared with `tests/progression_service`); mutation-tested (removing the duplicate check, the cap, the usage
 count, the participant check, the end-of-session save or the id recording each fails it).
+
+L3 written (syntax-checked, NOT run in Studio, not type-checked): `RankService` (XP sources of Bab 4.1 -> `RewardService`, pays
+`Level:<n>` Coins, stores `data.level`), `ProgressionConfig`, pure `RankMath`, client `RankHUD`. `NightRecordService` gained
+`NightSurvived` / `Defeated` signals. Not done: tier cosmetics (L7), nametag/lobby rank and hide-rank setting, Lune scenario test.
