@@ -127,7 +127,7 @@ function RankService.Start()
 				grant(player, "XpSession", CONFIG.Xp.Session)
 			end
 		end
-		task.spawn(ProgressionService.FlushAll)
+		task.spawn(ProgressionService.FlushAll, false)
 	end)
 end
 

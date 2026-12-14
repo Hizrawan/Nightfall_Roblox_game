@@ -279,3 +279,6 @@ count, the participant check, the end-of-session save or the id recording each f
 L3 written (syntax-checked, NOT run in Studio, not type-checked): `RankService` (XP sources of Bab 4.1 -> `RewardService`, pays
 `Level:<n>` Coins, stores `data.level`), `ProgressionConfig`, pure `RankMath`, client `RankHUD`. `NightRecordService` gained
 `NightSurvived` / `Defeated` signals. Not done: tier cosmetics (L7), nametag/lobby rank and hide-rank setting, Lune scenario test.
+
+L4 written (syntax-checked, NOT run in Studio, not type-checked): `AchievementService`, `AchievementConfig` (8 entries, BadgeId 0 until
+badges exist in Creator Hub), client `AchievementUI`. Not done: cosmetic rewards (L7), English text, Lune scenario test.

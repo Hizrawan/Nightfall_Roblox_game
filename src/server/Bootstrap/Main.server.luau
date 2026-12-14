@@ -49,6 +49,7 @@ local SERVICE_ORDER: { string } = {
 	"TelemetryService", -- observer only (M18): perf samples + phase/death log; reads Phase, Combat, Session
 	"RewardService", -- uses Group, Progression, Session, Telemetry (L2); the only service that pays Coins and XP
 	"RankService", -- L3: XP sources and level rewards; listens only
+	"AchievementService", -- L4: listens only
 }
 
 local loaded: { { name: string, service: Service } } = {}

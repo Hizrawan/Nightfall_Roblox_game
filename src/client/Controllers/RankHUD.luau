@@ -25,13 +25,14 @@ function RankHUD.Start()
 	local lastLevel: number? = nil
 	local token = 0
 	local function render(payload: any)
-		label.Visible = payload ~= nil and payload.available
-		if not label.Visible then
+		local data = if payload and payload.available then payload.progression else nil
+		label.Visible = data ~= nil
+		if not data then
 			return
 		end
-		local level, into, need = RankMath.FromXp(payload.xp, CONFIG)
+		local level, into, need = RankMath.FromXp(data.xp, CONFIG)
 		local progress = if need > 0 then `{into}/{need} XP` else "MAX"
-		local text = `Lv {level} {RankMath.Tier(level, CONFIG.Tiers)} | {progress} | {payload.coins} Coins`
+		local text = `Lv {level} {RankMath.Tier(level, CONFIG.Tiers)} | {progress} | {data.coins} Coins`
 		token += 1
 		local mine = token
 		if lastLevel and level > lastLevel then

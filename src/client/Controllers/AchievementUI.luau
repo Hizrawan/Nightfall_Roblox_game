@@ -1,0 +1,60 @@
+--!strict
+-- AchievementUI (L4): button with a list of all achievements, earned ones marked. Display only.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LIST = require(ReplicatedStorage.Shared.AchievementConfig)
+local ProgressionController = require(script.Parent.ProgressionController)
+local UIKit = require(script.Parent.UIKit)
+
+local AchievementUI = {}
+
+function AchievementUI.Start()
+	local gui = UIKit.make("ScreenGui", { Name = "AchievementUI", ResetOnSpawn = false },
+		Players.LocalPlayer:WaitForChild("PlayerGui"))
+	UIKit.applyScale(gui)
+	local toggle = UIKit.make("TextButton", {
+		Position = UDim2.fromOffset(12, 100),
+		Size = UDim2.fromOffset(120, UIKit.touchHeight(44, gui)),
+		BackgroundColor3 = UIKit.COLOR_ACCENT,
+		TextColor3 = UIKit.COLOR_TEXT,
+		TextSize = 16,
+		Text = "Badge",
+	}, gui)
+	local panel = UIKit.make("ScrollingFrame", {
+		Position = UDim2.fromOffset(12, 160),
+		Size = UDim2.fromOffset(300, 320),
+		BackgroundColor3 = UIKit.COLOR_PANEL,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		Visible = false,
+	}, gui)
+	UIKit.make("UIListLayout", { Padding = UDim.new(0, 4) }, panel)
+
+	local function render()
+		local payload: any = ProgressionController.Get()
+		local data = if payload then payload.progression else nil
+		local earned = if data then data.achievements else {}
+		for _, child in panel:GetChildren() do
+			if child:IsA("TextLabel") then
+				child:Destroy()
+			end
+		end
+		for _, def in LIST do
+			UIKit.makeLabel(`{if earned[def.Id] then "[OK]" else "[  ]"} {def.Name} (+{def.Coins})\n{def.Text}`, panel, {
+				Size = UDim2.new(1, -8, 0, 48),
+				BackgroundColor3 = UIKit.COLOR_CARD,
+				BackgroundTransparency = if earned[def.Id] then 0 else 0.5,
+				TextWrapped = true,
+			})
+		end
+	end
+	toggle.Activated:Connect(function()
+		panel.Visible = not panel.Visible
+	end)
+	ProgressionController.Changed:Connect(render)
+	render()
+end
+
+return AchievementUI
