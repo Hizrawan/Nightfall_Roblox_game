@@ -330,6 +330,21 @@ local GameConfig = {
 		TrailMinTransparency = 0.4, -- an effect may never hide the player (GDD 8.1)
 	},
 
+	-- L9 beginner guide (GDD Phase 2 Bab 10). Steps and hints are data in TutorialConfig; these are the tunables.
+	-- The guide is a checklist inside the player's first real sessions (not a separate server): completing every step
+	-- pays `RewardCoins` once and grants the CosmeticConfig.TutorialRewards kit; skipping pays nothing.
+	Tutorial = {
+		Enabled = true, -- false: nobody gets a guide (the Tutorial Portal says so); players who finished keep their rewards
+		RewardCoins = 100, -- [PROPOSED] "sedikit Coins" (GDD 10); not capped, paid once (reward id Tutorial:done)
+		RewardId = "Tutorial:done",
+		RewardSource = "Tutorial",
+		MaxEventAmount = 50, -- a single event can advance a step by at most this much (sanity limit)
+		CompletionRetries = 3, -- a completion that could not be paid / saved (data hiccup) is retried this many times
+		CompletionRetrySeconds = 5,
+		RequestRateLimit = { Max = 5, Window = 10 }, -- RequestTutorial
+		SkipRateLimit = { Max = 3, Window = 10 }, -- TutorialSkip
+	},
+
 	-- L8 lobby shop (GDD Phase 2 Bab 8.2, 15.5). Offers (item, currency, price, Developer Product id) live in ShopConfig;
 	-- these are the tunables. No DataStore of its own: Coins are spent from PlayerProgression, items and Robux receipts
 	-- are kept in PlayerCosmetics.
@@ -368,6 +383,7 @@ local GameConfig = {
 			Mission = { Capped = false }, -- L5
 			RankUp = { Capped = false }, -- L3
 			Achievement = { Capped = false }, -- L4
+			Tutorial = { Capped = false }, -- L9 (paid once per account: id "Tutorial:done", see GameConfig.Tutorial)
 		},
 	},
 

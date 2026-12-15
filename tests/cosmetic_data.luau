@@ -44,6 +44,7 @@ do
 				or item.Source == "Rank"
 				or item.Source == "Achievement"
 				or item.Source == "Shop"
+				or item.Source == "Tutorial"
 		)
 		-- GDD 8.1: only visual fields of its own category (no transparency / size / material / stats).
 		local ok = true

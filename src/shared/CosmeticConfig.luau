@@ -4,14 +4,14 @@
 -- only carries colours (no transparency, material or size). Item ids are stored in PlayerCosmetics_v1:
 -- NEVER rename or reuse an id, retire it instead.
 -- Source: Starter = owned by everybody (not stored), Rank / Achievement = granted by CosmeticService from the
--- tables at the bottom, Shop = sold by ShopService (L8; price, currency and Developer Product ids are in ShopConfig).
+-- tables at the bottom, Tutorial = the L9 starter kit (TutorialRewards, granted once by TutorialService), Shop = sold by ShopService (L8; price, currency and Developer Product ids are in ShopConfig).
 -- Colours are {r, g, b} 0-255. AnimationId values are PLACEHOLDERS to verify in Creator Hub (Roblox default
 -- R15 emote animations); an empty id simply plays nothing.
 
 export type Rgb = { number }
 export type Rarity = "Common" | "Rare" | "Epic"
 export type Category = "Skin" | "Nametag" | "Effect" | "Emote"
-export type Source = "Starter" | "Rank" | "Achievement" | "Shop"
+export type Source = "Starter" | "Rank" | "Achievement" | "Shop" | "Tutorial"
 
 export type Item = {
 	Id: string,
@@ -263,6 +263,29 @@ local ITEMS: { Item } = {
 		Hint = "Dijual di Shop",
 		AnimationId = "rbxassetid://507770818",
 	},
+	-- L9 tutorial starter kit (Source = "Tutorial"; granted by TutorialService when the guide is finished, never for skipping)
+	{
+		Id = "TagRookie",
+		Category = "Nametag",
+		Name = "Pemula",
+		Rarity = "Common",
+		Source = "Tutorial",
+		Hint = "Selesaikan panduan pemula",
+		Title = "Pemula",
+		TitleColor = { 170, 220, 170 },
+	},
+	{
+		Id = "SkinScout",
+		Category = "Skin",
+		Name = "Pramuka Pulau",
+		Rarity = "Common",
+		Source = "Tutorial",
+		Hint = "Selesaikan panduan pemula",
+		Head = { 226, 190, 150 },
+		Torso = { 90, 140, 100 },
+		Arms = { 90, 140, 100 },
+		Legs = { 110, 95, 70 },
+	},
 }
 
 local byId: { [string]: Item } = {}
@@ -306,5 +329,9 @@ Config.AchievementRewards = {
 	Explorer = "EmotePoint",
 	Veteran = "SkinVeteran",
 } :: { [string]: string }
+
+-- L9 starter kit: granted once, when the player finishes the beginner guide (TutorialService). Every item must be
+-- Source = "Tutorial" and every Tutorial item must be listed here (tests/cosmetic_data).
+Config.TutorialRewards = { "TagRookie", "SkinScout" } :: { string }
 
 return Config

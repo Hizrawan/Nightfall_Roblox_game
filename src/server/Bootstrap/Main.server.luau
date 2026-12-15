@@ -54,6 +54,7 @@ local SERVICE_ORDER: { string } = {
 	"CosmeticService", -- L7: listens only; own DataStore (PlayerCosmetics_v1); uses Progression, Reward, Session; applies loadouts to characters
 	"LeaderboardService", -- L6: listens only; reads PlayerStats and Progression, writes OrderedDataStores; uses Combat, Crafting, Group, Phase, Resource, Reward, Session, Victory, Building
 	"ShopService", -- L8: lobby shop; no DataStore of its own; uses Cosmetic, Progression, Session and Telemetry; owns the game's only ProcessReceipt
+	"TutorialService", -- L9: listens only; uses Progression, Reward, Cosmetic, Session, Resource, Crafting, Base, Building, Monster, NightRecord and Telemetry
 }
 
 local loaded: { { name: string, service: Service } } = {}

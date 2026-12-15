@@ -47,6 +47,7 @@ local CONTROLLER_ORDER: { string } = {
 	"EmoteBar",
 	"ShopController",
 	"ShopUI",
+	"TutorialUI",
 	-- "InputController",
 	-- "UIController",
 }

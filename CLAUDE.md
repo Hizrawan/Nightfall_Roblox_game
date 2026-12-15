@@ -370,3 +370,17 @@ Studio list + Creator Hub steps: `docs/L8_STUDIO_TEST.md`. Release: create the D
 Not in L8: bundles / supporter pack, Game Passes, tool skins, class unlock (L12), per-item limited-time windows, Locale (English), refund tooling for the admin (L10).
 Known limits: if both stores' saves fail after a purchase it stays in memory and is saved by the autosave (the result says `saved=false`);
 a DevProduct bought twice for an owned item is accepted (money is spent), not refunded.
+
+L9 written (scenario-tested under Lune, mutation-tested, stylua-clean on the new files, NOT run in Studio, NOT type-checked with luau-lsp): beginner guide (GDD Phase 2 Bab 10).
+`TutorialService` (server, listens only; last in SERVICE_ORDER) + `TutorialConfig` (shared: 5 steps Gather 5 / Craft 1 / Claim 1 / Build 1 / Night-or-Monster 1, and 4 first-time hints B C V N)
++ pure `TutorialMath` (counting, payload, ValidateSteps) + client `TutorialUI` (button "Panduan" at (652,100), tracker top right, checklist panel, two-tap Skip, key hints,
+opened by the lobby `TutorialPortal` prompt). Tunables: `GameConfig.Tutorial`; reward source `Tutorial` (not capped) in `GameConfig.Rewards.Sources`.
+DESIGN CHANGE vs GDD 10: it is a checklist inside the player's real sessions, NOT a separate no-PvP practice session (SessionService has one session per server; a private one needs
+a reserved server + a lock hand-off of PlayerProgression_v1). Open decision, see docs/L9_STUDIO_TEST.md "Design note".
+Rules (do not weaken): steps advance only from core signals while `SessionService.IsInSession()` (steps count in any order; wildlife kills do not count, only `MonsterConfig` Kind "Monster");
+the only remotes are `RequestTutorial` / `TutorialSkip` (no arguments); finishing pays `Tutorial.RewardCoins` through RewardService (id `Tutorial:done`) and grants `CosmeticConfig.TutorialRewards`
+(receipt `Tutorial:<itemId>`, items TagRookie + SkinScout, Source "Tutorial") BEFORE saving `tutorialDone = true`; every step is idempotent so a failed payment retries
+(`CompletionRetries`) without paying twice, and a later event retries again after it gave up. Skip saves `tutorialDone` and pays nothing; a player with `tutorialDone` never gets the guide again.
+Progress lives in server memory per visit (only `tutorialDone` is persisted, GDD 15.3). `TutorialService.Completed(player, "Finished" | "Skipped")` is the hook for L11 analytics.
+Not in L9: a separate practice session, touch hints (hints are keyboard keys; the panel works on mobile), English strings, `hintsSeen` persistence, reuse of the GDD 13.2 defeat starter kit.
+Tests: `lune run tests/tutorial_math` (81) and `lune run tests/tutorial_service` (80; mutation-tested: session check, wildlife filter, owner check, skip reward, flag-before-payment, completing guard). MonsterConfig is mocked in the service test (Lune has no NumberRange). Studio list: `docs/L9_STUDIO_TEST.md` (still to be run).

@@ -73,6 +73,9 @@ export type RemoteName =
 	| "ShopUpdated"
 	| "ShopPurchase"
 	| "ShopResult"
+	| "TutorialUpdated"
+	| "TutorialSkip"
+	| "RequestTutorial"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -107,6 +110,9 @@ local REMOTE_NAMES: { RemoteName } = {
 	"ShopUpdated", -- S->C: ShopMath.ShopPayload (offers with the server's prices; pushed on request and when the Featured slot rotates)
 	"ShopPurchase", -- C->S: (itemId: string) buy an offer; the server picks currency and price from ShopConfig, lobby only (L8)
 	"ShopResult", -- S->C: ShopMath.ResultPayload (answer to ShopPurchase, or a Robux purchase that was just granted)
+	"TutorialUpdated", -- S->C: TutorialMath.Payload (L9: own guide state + steps; pushed on request and when a step changes)
+	"TutorialSkip", -- C->S: skip the beginner guide (no arguments, no reward), rate limited (L9)
+	"RequestTutorial", -- C->S: ask for the tutorial snapshot (controller start), no arguments (L9)
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)

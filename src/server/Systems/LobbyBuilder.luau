@@ -127,6 +127,7 @@ local LIVE_STATIONS: { [string]: string } = {
 	LeaderboardWall = "Lihat papan",
 	Locker = "Buka locker",
 	ShopKiosk = "Buka shop",
+	TutorialPortal = "Buka panduan",
 }
 
 local function ensureStations(folder: Folder)
