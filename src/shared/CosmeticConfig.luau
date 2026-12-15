@@ -4,7 +4,7 @@
 -- only carries colours (no transparency, material or size). Item ids are stored in PlayerCosmetics_v1:
 -- NEVER rename or reuse an id, retire it instead.
 -- Source: Starter = owned by everybody (not stored), Rank / Achievement = granted by CosmeticService from the
--- tables at the bottom, Shop = sold by ShopService (L8, which adds price and currency in its own config).
+-- tables at the bottom, Shop = sold by ShopService (L8; price, currency and Developer Product ids are in ShopConfig).
 -- Colours are {r, g, b} 0-255. AnimationId values are PLACEHOLDERS to verify in Creator Hub (Roblox default
 -- R15 emote animations); an empty id simply plays nothing.
 
@@ -209,6 +209,59 @@ local ITEMS: { Item } = {
 		Source = "Shop",
 		Hint = "Dijual di Shop",
 		AnimationId = "rbxassetid://507771019",
+	},
+	-- L8 additions (all Source = "Shop"; price and currency live in ShopConfig). Same rules: colours / titles only.
+	{
+		Id = "SkinDusk",
+		Category = "Skin",
+		Name = "Senja",
+		Rarity = "Rare",
+		Source = "Shop",
+		Hint = "Dijual di Shop",
+		Head = { 226, 190, 150 },
+		Torso = { 190, 105, 80 },
+		Arms = { 190, 105, 80 },
+		Legs = { 70, 70, 100 },
+	},
+	{
+		Id = "SkinNightwalker",
+		Category = "Skin",
+		Name = "Nightwalker",
+		Rarity = "Epic",
+		Source = "Shop",
+		Hint = "Dijual di Shop (Robux)",
+		Head = { 226, 190, 150 },
+		Torso = { 60, 55, 110 },
+		Arms = { 60, 55, 110 },
+		Legs = { 35, 35, 60 },
+	},
+	{
+		Id = "TagLoneWolf",
+		Category = "Nametag",
+		Name = "Lone Wolf",
+		Rarity = "Common",
+		Source = "Shop",
+		Hint = "Dijual di Shop",
+		Title = "Lone Wolf",
+		TitleColor = { 180, 190, 205 },
+	},
+	{
+		Id = "TrailMoon",
+		Category = "Effect",
+		Name = "Cahaya Bulan",
+		Rarity = "Epic",
+		Source = "Shop",
+		Hint = "Dijual di Shop (Robux)",
+		Trail = { 170, 190, 255 },
+	},
+	{
+		Id = "EmoteLaugh",
+		Category = "Emote",
+		Name = "Tertawa",
+		Rarity = "Common",
+		Source = "Shop",
+		Hint = "Dijual di Shop",
+		AnimationId = "rbxassetid://507770818",
 	},
 }
 

@@ -330,6 +330,23 @@ local GameConfig = {
 		TrailMinTransparency = 0.4, -- an effect may never hide the player (GDD 8.1)
 	},
 
+	-- L8 lobby shop (GDD Phase 2 Bab 8.2, 15.5). Offers (item, currency, price, Developer Product id) live in ShopConfig;
+	-- these are the tunables. No DataStore of its own: Coins are spent from PlayerProgression, items and Robux receipts
+	-- are kept in PlayerCosmetics.
+	Shop = {
+		Enabled = true, -- false: the shop answers "Disabled" and lists nothing (Robux receipts are still processed)
+		FeaturedCount = 2, -- items in the rotating Featured slot (Q-09)
+		FeaturedRotation = "Daily", -- "Daily" (00:00 WIB) or "Weekly" (Monday 00:00 WIB)
+		FeaturedCoinDiscount = 0.2, -- [PROPOSED] Featured Coins offers are this much cheaper (0 = no discount); Robux prices never change
+		UtcOffsetHours = 7, -- rotation boundary, same as the missions (Q-06)
+		RotationCheckSeconds = 30, -- how often a running server looks for a new rotation period and pushes the new Featured list
+		ReceiptWaitSeconds = 20, -- ProcessReceipt waits this long for the player's cosmetics to load; then it answers NotProcessedYet
+		ReceiptPollSeconds = 0.25,
+		RequestRateLimit = { Max = 5, Window = 10 }, -- RequestShop
+		PurchaseRateLimit = { Max = 4, Window = 5 }, -- ShopPurchase (Coins buys and Robux prompts)
+		LogSize = 200, -- audit entries kept in memory per server (ShopService.GetLog); every purchase is also a Telemetry line
+	},
+
 	-- L2 rewards (GDD Phase 2 Bab 3.2). Only RewardService pays Coins and XP, only for a registered source.
 	Rewards = {
 		SessionCapCoins = 600, -- soft cap per session for Capped sources (Q-02, tune by playtest)

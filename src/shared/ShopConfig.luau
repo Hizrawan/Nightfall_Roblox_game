@@ -1,0 +1,56 @@
+--!strict
+-- L8 shop catalog (GDD Phase 2 Bab 8.2). Data only, no Roblox APIs (Lune tests read it).
+-- One Offer per sellable cosmetic. The cosmetic itself (name, rarity, look) stays in CosmeticConfig; this file
+-- only says what it costs and how it is paid. Rules (do not weaken):
+--   * Every offer points at a CosmeticConfig item whose Source is "Shop", and every Shop item has exactly one offer
+--     (tests/shop_math checks both, so the Locker never lists an item that can not be bought).
+--   * Two ways to pay (GDD 3.1, 8.2): "Coins" (earned in game) and "Robux" (a Developer Product). Coins can NOT be
+--     bought with Robux (Q-01), so there is no Coins pack and no offer may use a product for anything but its item.
+--   * Cosmetics only (Q-08): no random / loot-box offers, nothing that changes damage, HP, hitbox or visibility.
+--   * Price is [PROPOSED] and tunable. For a Robux offer `Price` is the R$ amount SHOWN in the UI; the amount the
+--     player is really charged is the one set on the Developer Product in Creator Hub, so keep them equal.
+--   * ProductId: the Developer Product id from Creator Hub. 0 = not created yet, the offer is listed as "segera
+--     hadir" and can not be bought. Create one product per Robux offer, then paste its id here (docs/L8_STUDIO_TEST.md).
+--   * Pool: the offer may appear in the rotating Featured slot (GameConfig.Shop.FeaturedCount, Q-09).
+-- Never delete or reuse an item id once it was sold: players own it. Retire an offer by removing it from this list
+-- (the item stays in CosmeticConfig and in every inventory that already has it).
+
+export type Currency = "Coins" | "Robux"
+
+export type Offer = {
+	ItemId: string,
+	Currency: Currency,
+	Price: number,
+	ProductId: number?, -- Robux offers only
+	Pool: boolean?,
+}
+
+local OFFERS: { Offer } = {
+	-- Coins (soft currency). Session end pays ~50, missions 100-250, so a Common item is a few sessions of play.
+	{ ItemId = "TagLoneWolf", Currency = "Coins", Price = 120, Pool = true },
+	{ ItemId = "EmoteLaugh", Currency = "Coins", Price = 100, Pool = true },
+	{ ItemId = "SkinSand", Currency = "Coins", Price = 150, Pool = true },
+	{ ItemId = "TrailSpark", Currency = "Coins", Price = 150, Pool = true },
+	{ ItemId = "EmoteDance", Currency = "Coins", Price = 400, Pool = true },
+	{ ItemId = "SkinDusk", Currency = "Coins", Price = 450, Pool = true },
+	-- Robux (Developer Products). ProductId 0 until the products exist in Creator Hub.
+	{ ItemId = "TrailMoon", Currency = "Robux", Price = 99, ProductId = 0 },
+	{ ItemId = "SkinNightwalker", Currency = "Robux", Price = 149, ProductId = 0 },
+}
+
+local byItem: { [string]: Offer } = {}
+local byProduct: { [number]: Offer } = {}
+for _, offer in OFFERS do
+	byItem[offer.ItemId] = offer
+	if offer.Currency == "Robux" and offer.ProductId and offer.ProductId > 0 then
+		byProduct[offer.ProductId] = offer
+	end
+end
+
+local ShopConfig = {}
+
+ShopConfig.Offers = OFFERS
+ShopConfig.ByItem = byItem
+ShopConfig.ByProductId = byProduct
+
+return ShopConfig

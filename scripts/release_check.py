@@ -75,6 +75,12 @@ for n in board_stores:
 if len(board_stores) != len(set(board_stores)):
     errors.append("two leaderboard stores share one name")
 
+# 8. L8 shop: a Robux offer without a Developer Product id can not be sold (warning until the products exist)
+shop = (src / "shared/ShopConfig.luau").read_text(encoding="utf-8")
+for m in re.finditer(r'ItemId = "(\w+)", Currency = "Robux"[^}]*?ProductId = (\d+)', shop):
+    if m.group(2) == "0":
+        warnings.append(f"ShopConfig: Robux offer {m.group(1)} has ProductId 0 (create the Developer Product in Creator Hub)")
+
 for w in warnings:
     print("WARN ", w)
 for e in errors:

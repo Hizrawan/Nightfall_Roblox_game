@@ -348,3 +348,25 @@ movement trails only), emote animation cancel for other players' characters, Loc
 (belongs to the Shop). Harness: `FireAllClients` + `server.broadcasts`, pushes now carry `remote`.
 Tests: `lune run tests/cosmetic_data` (264) and `lune run tests/cosmetic_service` (78; mutation-tested: lobby check, lock check, receipt check, emote cooldown, held-lock check each make it fail).
 Studio list: `docs/L7_STUDIO_TEST.md` (still to be run).
+
+L8 written (type-checked with luau-lsp, scenario-tested under Lune, mutation-tested, NOT run in Studio): lobby shop (GDD Phase 2 Bab 8.2, 15.4, 15.5).
+`ShopConfig` (shared data: 6 Coins + 2 Robux offers, price [PROPOSED], `ProductId` 0 until the Developer Products exist, `Pool` = may be Featured),
+pure `ShopMath` (ValidateOffers, deterministic Featured rotation, 00:00 WIB period keys, Featured Coins discount, receipt id), `GameConfig.Shop`,
+`ShopService` (server), client `ShopController` + `ShopUI` (button "Shop" at (524,100), tabs, two-tap "Yakin?" for Coins) + `ShopPreview`
+(ViewportFrame clone of the local character, client only). `CosmeticConfig` gained 5 Shop items (SkinDusk, SkinNightwalker, TagLoneWolf,
+TrailMoon, EmoteLaugh; EmoteLaugh's AnimationId is a PLACEHOLDER to verify). Lobby station `ShopKiosk` now has a prompt.
+NO new DataStore: Coins are spent from PlayerProgression, items and Robux receipts live in PlayerCosmetics.
+Remotes: `RequestShop` (C->S), `ShopUpdated` (S->C, offers with the server's prices), `ShopPurchase(itemId)` (C->S, no price / currency from the client), `ShopResult` (S->C).
+Rules (do not weaken): ladder types -> rate limit -> enabled -> offer -> lobby -> busy -> data available -> not owned -> execute. Coins: one synchronous
+section (no yield) = Progression `Mutate` takes the Coins and writes key `Shop:<itemId>` into appliedRewardIds, then `CosmeticService.Grant`; any
+grant status but Granted refunds in the same run; then it saves the ITEM first, the Coins second. Key present + item not owned (crash) = the next
+attempt completes it WITHOUT charging. Robux: `ShopPurchase` only opens `PromptProductPurchase`; the grant is in `ProcessReceipt` (the game's ONLY
+one: never set it elsewhere), receipt id `RB:<PurchaseId>` stored in `PlayerCosmetics.receipts` with the item, `PurchaseGranted` only after
+`CosmeticService.Flush` is true; unknown product / absent player / data not loaded / failed save = `NotProcessedYet`. Receipts work in any session
+state and when the shop is disabled. Audit: `ShopService.GetLog`, Telemetry `purchase` / `purchase_refund` / `purchase_refund_FAILED`, signal `Purchased`.
+Q-01 (no Coins for Robux) and Q-08 (no loot boxes) are enforced by `ShopMath.ValidateOffers` (run by tests/shop_math).
+Tests: `lune run tests/shop_math` (231) and `lune run tests/shop_service` (160). Harness gained `gameServices`, `sharedModules`, `backend.separate`.
+Studio list + Creator Hub steps: `docs/L8_STUDIO_TEST.md`. Release: create the Developer Products and fill `ProductId` (release_check warns).
+Not in L8: bundles / supporter pack, Game Passes, tool skins, class unlock (L12), per-item limited-time windows, Locale (English), refund tooling for the admin (L10).
+Known limits: if both stores' saves fail after a purchase it stays in memory and is saved by the autosave (the result says `saved=false`);
+a DevProduct bought twice for an owned item is accepted (money is spent), not refunded.

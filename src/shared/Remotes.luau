@@ -69,6 +69,10 @@ export type RemoteName =
 	| "LoadoutResult"
 	| "EmotePlay"
 	| "EmotePlayed"
+	| "RequestShop"
+	| "ShopUpdated"
+	| "ShopPurchase"
+	| "ShopResult"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
@@ -99,6 +103,10 @@ local REMOTE_NAMES: { RemoteName } = {
 	"LoadoutResult", -- S->C: { ok: boolean, reason: string?, slot: string } answer to LoadoutSet
 	"EmotePlay", -- C->S: (index: number) play the emote in that loadout slot (L7)
 	"EmotePlayed", -- S->C: (userId: number, emoteId: string) everybody plays it on that character
+	"RequestShop", -- C->S: ask for the shop snapshot (offers, Featured, rotation countdown), no arguments (L8)
+	"ShopUpdated", -- S->C: ShopMath.ShopPayload (offers with the server's prices; pushed on request and when the Featured slot rotates)
+	"ShopPurchase", -- C->S: (itemId: string) buy an offer; the server picks currency and price from ShopConfig, lobby only (L8)
+	"ShopResult", -- S->C: ShopMath.ResultPayload (answer to ShopPurchase, or a Robux purchase that was just granted)
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)

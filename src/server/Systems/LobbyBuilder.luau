@@ -122,8 +122,12 @@ end
 -- Phase 2 Bab 9: one docking part per station under Lobby/Stations (reused when it exists, so it is safe to run
 -- again). The part carries the tag `LobbyStation` and the attributes StationId / Milestone. Only the Mission Board
 -- (L5) has a ProximityPrompt so far: the client opens the matching panel when it is triggered.
-local LIVE_STATIONS: { [string]: string } =
-	{ MissionBoard = "Buka misi", LeaderboardWall = "Lihat papan", Locker = "Buka locker" }
+local LIVE_STATIONS: { [string]: string } = {
+	MissionBoard = "Buka misi",
+	LeaderboardWall = "Lihat papan",
+	Locker = "Buka locker",
+	ShopKiosk = "Buka shop",
+}
 
 local function ensureStations(folder: Folder)
 	local config = WorldConfig.Lobby

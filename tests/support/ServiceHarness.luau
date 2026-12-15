@@ -58,6 +58,39 @@ function Harness.newBackend()
 	end
 	backend.store = store
 
+	-- L8: a test that runs several real services (Progression + Cosmetics) sets `backend.separate = true` to get
+	-- one fake store per DataStore name, like the real thing: backend.stores[name].data[key]. The failure counters
+	-- (failNext) and the request / write counts are shared with the default store.
+	backend.stores = {}
+	function backend.named(name)
+		local existing = backend.stores[name]
+		if existing then
+			return existing
+		end
+		local named = { data = {} }
+		local namedStore = {}
+		function namedStore:UpdateAsync(key, callback)
+			backend.requests += 1
+			if backend.failNext > 0 then
+				backend.failNext -= 1
+				error("simulated DataStore failure")
+			end
+			local result = callback(deepClone(named.data[key]))
+			if result == nil then
+				return nil
+			end
+			named.data[key] = deepClone(result)
+			backend.writes += 1
+			return result
+		end
+		function namedStore:GetAsync(key)
+			return deepClone(named.data[key])
+		end
+		named.store = namedStore
+		backend.stores[name] = named
+		return named
+	end
+
 	-- L6: fake OrderedDataStores (one bucket per name + scope) and the plain entries store of the team boards.
 	-- backend.orderedFail / entriesFail make the next N requests fail; counters help test the request budget.
 	backend.ordered = {}
@@ -180,6 +213,8 @@ end
 --   config   = { Progression = {...}, Rewards = {...} }  overrides on top of the real GameConfig
 --   services = { "ProgressionService", ... }             real services to load; Init() then Start(), in order
 --   mocks    = { SessionService = {...}, ... }           stand-ins returned for ServerScriptService.Services.<name>
+--   gameServices = { MarketplaceService = {...} }        extra stand-ins returned by game:GetService(<name>) (L8)
+--   sharedModules = { ShopConfig = {...} }               replaces ReplicatedStorage.Shared.<name> with a table (L8: a shop with product ids)
 function Harness.newServer(jobId: string, backend, options)
 	options = options or {}
 	local server =
@@ -266,6 +301,9 @@ function Harness.newServer(jobId: string, backend, options)
 			return options.mocks[serviceName]
 		end
 		local shared = string.match(path, "^ReplicatedStorage%.Shared%.(.+)$")
+		if shared and options.sharedModules and options.sharedModules[shared] then
+			return options.sharedModules[shared]
+		end
 		if shared then
 			return loadFile("src/shared/" .. string.gsub(shared, "%.", "/") .. ".luau")
 		end
@@ -284,6 +322,9 @@ function Harness.newServer(jobId: string, backend, options)
 			GetDataStore = function(_, name)
 				if type(name) == "string" and string.find(name, "^LeaderboardEntries") then
 					return backend.entriesStore
+				end
+				if backend.separate then
+					return backend.named(name).store
 				end
 				return backend.store
 			end,
@@ -313,6 +354,10 @@ function Harness.newServer(jobId: string, backend, options)
 			end,
 		},
 	}
+	-- L8: extra Roblox services a test wants to control (e.g. MarketplaceService), as options.gameServices.
+	for name, value in options.gameServices or {} do
+		services[name] = value
+	end
 	local game = {
 		JobId = jobId,
 		GetService = function(_, name)
@@ -352,7 +397,13 @@ function Harness.newServer(jobId: string, backend, options)
 			return server.serverTime
 		end,
 	}
-	local enumMock = { DataStoreRequestType = { OrderedWrite = "OrderedWrite" } }
+	local enumMock = {
+		DataStoreRequestType = { OrderedWrite = "OrderedWrite" },
+		ProductPurchaseDecision = {
+			PurchaseGranted = "PurchaseGranted",
+			NotProcessedYet = "NotProcessedYet",
+		},
+	}
 
 	env = setmetatable({
 		workspace = workspaceMock,

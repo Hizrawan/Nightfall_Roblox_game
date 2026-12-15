@@ -45,6 +45,8 @@ local CONTROLLER_ORDER: { string } = {
 	"CosmeticController",
 	"LockerUI",
 	"EmoteBar",
+	"ShopController",
+	"ShopUI",
 	-- "InputController",
 	-- "UIController",
 }
