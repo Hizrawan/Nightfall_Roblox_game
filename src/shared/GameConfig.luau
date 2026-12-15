@@ -28,7 +28,7 @@ local GameConfig = {
 	},
 
 	Lobby = {
-		MinPlayers = 4, -- PROPOSED (GDD Bab 5.2): the Start button needs this many players
+		MinPlayers = 1, -- PROPOSED (GDD Bab 5.2): the Start button needs this many players
 		CountdownDuration = 30, -- seconds between pressing Start and the teleport
 	},
 
