@@ -74,7 +74,7 @@ local GameConfig = {
 
 	-- Visual only. Gameplay decisions use server timers, never ClockTime (GDD Bab 10.1).
 	Visual = {
-		LobbyClockTime = 14, -- Lighting reset when the session is not running
+		LobbyClockTime = 17.6, -- Lighting reset when the session is not running (golden hour over the lobby plaza)
 		ClockTime = {
 			Day = { From = 6, To = 18 },
 			NightPreparation = { From = 18, To = 20 },

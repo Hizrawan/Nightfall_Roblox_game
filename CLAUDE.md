@@ -52,6 +52,7 @@ broadcasts a prompt to other lobby players. `LobbyStartRequest` sends the select
 groups to the in-world Gathering Point ring (`GameConfig.Spawn.InitialMode`; "Beach" keeps the old arc).
 Players placed in the world respawn at the Gathering Point until M9 respawn points exist. This changes GDD
 Bab 5 (lobby was the in-world Gathering Point, spawn on the beach): record it in the GDD when confirmed.
+LobbyBuilder also builds the decorative plaza under `World/Lobby/Decor` (crystal fountain, portal arch + glowing pads at the Gathering Point box, guild house, forge pavilion, themed dressing for all six stations, hilltop with pines/rocks, floating islands; rebuilt idempotently in edit mode, once per server at runtime, `CanQuery=false` everywhere) and the spawn pad sits on the south edge (z+44) facing it; station sensor parts keep size/position/prompts and only change colour/material (`STATION_STYLE`). `GameConfig.Visual.LobbyClockTime` is 17.6 (golden hour, visual only).
 Lobby GUI (unverified in Studio): `LobbyUI` opens only while the local character is inside the Gathering Point box
 (part tagged `LobbyZone`, built by `LobbyBuilder`, size/offset in `WorldConfig.Lobby`). Walking out, Close, or Leave hides
 it; Close/Leave fire `LobbyZoneExit` and `SessionService.ExitLobbyZone` walks the player to `LobbyBuilder.GetExitCFrame()`.
