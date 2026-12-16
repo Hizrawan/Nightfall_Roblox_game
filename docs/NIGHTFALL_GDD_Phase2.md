@@ -24,14 +24,14 @@ Dokumen ini mendefinisikan fitur meta-game NIGHTFALL yang berada di luar core su
 |------------------|----------------------------------------------------------------------------------------------------------------------------------------|
 | Lingkup fitur    | Shop di lobby, leaderboard, daily mission, rank \[DECIDED\]                                                                            |
 | Waktu pengerjaan | Setelah core loop stabil; milestone terpisah dari M0–M19 \[PROPOSED\]                                                                  |
-| Prinsip          | Tidak pay-to-win pada kosmetik, rank, dan reward; class punya pagar keseimbangan khusus (Bab 4.8) \[DECIDED di GDD v1 Bab 17\]         |
+| Prinsip          | Class boleh memberi modifier gameplay yang dibeli dengan Robux atau diperoleh lewat grinding (keputusan 16 Des 2026); keputusan ini tidak otomatis berlaku pada produk lain. |
 | Penyimpanan      | Data meta dipisah dari PlayerLifetimeStats agar satu kegagalan tidak merusak semuanya \[PROPOSED\]                                     |
 | Pemisahan data   | Kosmetik dan item premium tidak pernah masuk inventory sesi dan tidak jatuh saat mati \[DECIDED di GDD v1 Bab 7\]                      |
 | Class            | Class dengan keuntungan berbeda, level maksimal 3, unlock dan upgrade lewat Coins atau Robux \[DECIDED\]; bonus dan harga \[PROPOSED\] |
 
 ## 2. Prinsip Desain Meta-Game
 
-- **Meta tidak boleh membeli kemenangan.** Rank, mata uang, dan kosmetik tidak memberi damage, HP, atau item sesi. Class memberi keuntungan terbatas yang dibatasi pagar keseimbangan di Bab 4.8: bonusnya ekonomi, utilitas, atau informasi, bukan kekuatan tempur.
+- **Monetisasi gameplay dibatasi pada Class.** Developer memutuskan pada 16 Desember 2026 bahwa unlock dan upgrade Class boleh dibeli dengan Robux maupun diperoleh lewat grinding Coins. Class memang memberi modifier gameplay; model ini menerima risiko pay-to-win. Class/level yang sama harus tetap bisa diperoleh tanpa Robux, tidak ada konten Class eksklusif Robux, dan modifier, harga, serta syarat rank harus terlihat sebelum pembelian. Keputusan ini tidak otomatis mengizinkan penjualan resource, senjata, revive, atau keunggulan gameplay lain.
 
 - **Reward mengikuti perilaku yang diinginkan.** XP dan misi mendorong bertahan, membangun, kerja sama, dan menang, bukan farming pemula atau boosting.
 
@@ -52,7 +52,7 @@ Semua fitur meta bergantung pada satu sistem reward yang konsisten, jadi sistem 
 | Mata uang             | Cara didapat                                    | Kegunaan                                                   | Status       |
 |-----------------------|-------------------------------------------------|------------------------------------------------------------|--------------|
 | Coins (soft currency) | Misi, rank-up, achievement, akhir sesi          | Membeli kosmetik biasa di shop, unlock dan upgrade class   | \[PROPOSED\] |
-| Robux                 | Pembelian Roblox (Game Pass, Developer Product) | Kosmetik premium, supporter pack, unlock dan upgrade class | \[PROPOSED\] |
+| Robux                 | Pembelian Roblox (Game Pass, Developer Product) | Kosmetik premium, supporter pack, unlock dan upgrade class (modifier gameplay; lihat Bab 4.5–4.8) | Class \[DECIDED\]; kosmetik \[PROPOSED\] |
 | XP                    | Aksi di sesi                                    | Menaikkan rank; bukan mata uang yang bisa dibelanjakan     | \[PROPOSED\] |
 
 Coins tidak bisa dibeli dengan Robux, supaya ekonomi tidak terkesan pay-to-progress. Nama mata uang boleh diganti saat polish.
@@ -122,7 +122,7 @@ Hadiah rank hanya **kosmetik dan Coins**, tidak pernah gameplay.
 
 Class adalah peran pilihan pemain dengan keuntungan khusus. Tiap class punya **level 1–3** dengan bonus berbeda di tiap level, dan dapat di-unlock serta di-upgrade dengan **Coins atau Robux** \[DECIDED\]. Detail di bawah ini \[PROPOSED\].
 
-**Catatan konflik dengan GDD v1:** Bab 17 GDD v1 menetapkan tidak pay-to-win dan tidak menjual keunggulan PvP. Class yang bisa dibeli dengan Robux dan memberi keuntungan gameplay menyentuh batas itu. Desain di bawah mempertahankan Robux sebagai jalur, tetapi dengan pagar keseimbangan (4.8). Keputusan akhir ada di Register (Q-13 dan Q-14); Bab 17 GDD v1 perlu direvisi bila pagar ini diterima.
+**Revisi keputusan 16 Desember 2026:** developer menerima model pay-to-win untuk Class. Unlock dan upgrade Class dapat dibeli dengan Robux atau diperoleh lewat grinding. Keputusan ini menggantikan larangan umum pay-to-win yang sebelumnya tertulis di GDD v1 Bab 17 dan menyelesaikan Q-14. Pagar di Bab 4.8 tetap berlaku untuk menjaga transparansi dan mencegah class/level eksklusif Robux; pagar tersebut tidak menghapus keunggulan gameplay dari Class.
 
 - Satu class aktif per sesi, dipilih di lobby sebelum sesi mulai dan terkunci selama sesi.
 
@@ -180,13 +180,11 @@ Lima class untuk rilis awal. Semua bonus berupa ekonomi, utilitas, atau informas
 
 7.  Dipantau lewat analytics: nights survived, win rate, dan tingkat Flee per class dan per jalur beli. Class yang dominan di-nerf lewat config.
 
-Pilihan untuk keputusan akhir (Q-14):
+Keputusan Q-14:
 
 | Opsi                       | Isi                                                        | Risiko                                                      |
 |----------------------------|------------------------------------------------------------|-------------------------------------------------------------|
-| A (dipakai di dokumen ini) | Robux sebagai jalan pintas, bonus non-tempur, rank gating  | Persepsi pay-to-win rendah sampai sedang                    |
-| B                          | Unlock hanya Coins; Robux untuk percepatan (mis. boost XP) | Paling aman, tetapi menyimpang dari brief                   |
-| C                          | Class tempur diizinkan, Robux diizinkan                    | Risiko pay-to-win tinggi; bertentangan dengan GDD v1 Bab 17 |
+| **Diputuskan 16 Des 2026** | Unlock/upgrade Class melalui Robux atau grinding; jalur Robux memberi modifier gameplay yang sama; tidak ada Class eksklusif Robux. | Risiko persepsi pay-to-win dan ketimpangan; ukur dampak class serta pastikan harga/syaratnya transparan. |
 
 ### 4.9 Implementasi Class
 
@@ -558,15 +556,15 @@ Total perkiraan: 25–35 minggu (sebelum buffer). Urutan pengerjaan yang disaran
 | Kehilangan data progresi                            | Rendah / Tinggi      | Pemisahan store, schemaVersion, tidak menimpa saat load gagal                                                    |
 | Farming XP dan misi                                 | Tinggi / Sedang      | Soft cap, batas per aksi, farm kill tidak dihitung                                                               |
 | Leaderboard dimanipulasi                            | Sedang / Sedang      | Hanya tulis dari event server; admin dapat menyingkirkan akun                                                    |
-| Pay-to-win atau terkesan demikian                   | Rendah / Tinggi      | Kosmetik saja; tidak ada reward gameplay                                                                         |
+| Class dianggap pay-to-win atau wajib dibeli         | Sedang / Tinggi      | Risiko diterima untuk Class; semua class/level tersedia lewat grinding, harga/modifier transparan, rank gate berlaku, pantau waktu grind dan dampak per class |
 | Kebijakan Roblox (item acak, monetisasi anak)       | Sedang / Tinggi      | Tidak ada loot box; baca kebijakan sebelum rilis                                                                 |
 | Kuota DataStore terlampaui                          | Sedang / Sedang      | Cache top list, tulis skor saat save, throttling                                                                 |
 | Burnout solo dev                                    | Tinggi / Tinggi      | Rilis bertahap per milestone; tidak semua fitur harus ada saat launch                                            |
-| Class dianggap pay-to-win                           | Sedang / Tinggi      | Pagar keseimbangan (Bab 4.8): semua class bisa lewat Coins, rank gating, bonus non-tempur, pantau data per class |
 
-## 18. Register Keputusan \[PROPOSED\]
+## 18. Register Keputusan
 
-Semua keputusan di bawah ini belum final dan ditinjau setelah playtest.
+Keputusan yang belum final tetap berstatus **[PROPOSED]** dan ditinjau setelah
+playtest. Q-14 telah diputuskan pada 16 Desember 2026.
 
 | ID   | Keputusan                                                               | Bab     | Catatan                                                      |
 |------|-------------------------------------------------------------------------|---------|--------------------------------------------------------------|
@@ -583,7 +581,7 @@ Semua keputusan di bawah ini belum final dan ditinjau setelah playtest.
 | Q-11 | Season ditunda; hanya field seasonId disiapkan                          | 14      | Tinjau setelah retensi terbukti                              |
 | Q-12 | Data meta dipisah dari PlayerLifetimeStats                              | 15      | Mengurangi dampak kegagalan                                  |
 | Q-13 | Lima class, level 1–3, satu class aktif per sesi                        | 4.5–4.7 | Bonus non-tempur; class tempur ditunda                       |
-| Q-14 | Unlock dan upgrade class lewat Robux dengan pagar keseimbangan (opsi A) | 4.8     | Perlu revisi GDD v1 Bab 17; keputusan akhir ada di developer |
+| Q-14 | **Diputuskan 16 Des 2026:** unlock dan upgrade class lewat Robux atau grinding; Robux memberi modifier gameplay Class yang sama. | 4.5–4.8 | Pengecualian pay-to-win yang disengaja; GDD v1 Bab 17 direvisi. Class/level sama tetap dapat diperoleh tanpa Robux; ukur dampak dan transparansi. |
 
 ## 19. Glosarium
 

@@ -2,7 +2,10 @@
 
 Multiplayer survival, open-world PvP, base building and extraction game for Roblox,
 built with [Rojo](https://rojo.space). The design source of truth is
-[`docs/NIGHTFALL_GDD_v1.docx`](docs/NIGHTFALL_GDD_v1.docx) (text copy: `docs/NIGHTFALL_GDD_v1.md`).
+[`docs/NIGHTFALL_GDD_v1.md`](docs/NIGHTFALL_GDD_v1.md),
+[`docs/NIGHTFALL_GDD_Phase2.md`](docs/NIGHTFALL_GDD_Phase2.md), and
+[`docs/NIGHTFALL_GDD_Phase3.md`](docs/NIGHTFALL_GDD_Phase3.md). The DOCX files
+are companion references; use the Markdown documents for current decisions.
 
 ## Development
 

@@ -808,13 +808,16 @@ menemukan lokasi yang cocok dan mengklaimnya dengan **Claim Flag**
   **Door**         Akses (kunci sederhana     150                 MVP
                    sesuai permission).                            
 
-  **Window**       Celah pandang/tembak.      120                 Phase 2
+  **Window**       Celah pandang/tembak.      120                 Phase 3
 
   **Roof**         Atap; menutup ruang.       200                 MVP
 
-  **Stairs**       Naik lantai.               180                 Phase 2
+  **Floor atas**   Lantai untuk bangunan      200                 Phase 3
+                   bertingkat.
 
-  **Fence**        Pagar pertahanan.          120                 Phase 2
+  **Stairs**       Menghubungkan dua lantai.  180                 Phase 3
+
+  **Fence**        Pagar pertahanan.          120                 Phase 3
 
   **Storage**      Peti penyimpanan base.     150                 MVP
 
@@ -824,8 +827,21 @@ menemukan lokasi yang cocok dan mengklaimnya dengan **Claim Flag**
 
   **Watchtower**   Pos pengintai.             400                 Phase 3
 
+  **Turret**       Pertahanan otomatis        Configurable        Phase 3
+                   berbasis amunisi.
+
   **Trap**         Jebakan damage/pelambat.   60                  Phase 3
   -------------------------------------------------------------------------------
+
+**Rencana Advanced Building Phase 3 \[PROPOSED\]:** bangunan dapat diperluas
+secara vertikal memakai lantai atas dan layer/elevasi grid, dengan tangga yang
+menghubungkan level. Watchtower dibangun dari fondasi, lantai, dan akses yang
+mematuhi validasi normal. Turret adalah senjata pertahanan server-authoritative;
+prototipe awal direkomendasikan hanya menarget monster hostile saat Raid Active,
+memakai amunisi, dan tidak menembak pemain. Target turret, biaya, damage,
+cooldown, batas lantai, serta detail support wajib ditetapkan lewat config dan
+playtest. Window, Fence, Trap, Storage, dan Repair masuk daftar piece lanjutan;
+tidak semuanya otomatis menjadi bagian rilis pertama.
 
 ## 9.3 Placement, Grid, dan Kesehatan
 
@@ -1506,19 +1522,28 @@ aksesibilitas).
 # 17. Monetisasi
 
   -----------------------------------------------------------------------
-  **PROPOSED** Monetisasi **ditunda** sampai core loop stabil dan ada
-  pemain. Prinsip: **tidak pay-to-win**. Hanya kosmetik (skin, efek, nama
-  tag) dan kenyamanan non-kompetitif (slot loadout kosmetik). Item
-  premium dan kosmetik **tidak pernah jatuh** saat mati **\[DECIDED\]**,
-  sehingga disimpan di layer terpisah dari inventory sesi.
+  **PROPOSED** Monetisasi umum ditunda sampai core loop stabil dan ada pemain.
+  **Revisi keputusan 16 Desember 2026:** unlock dan upgrade Class boleh dibeli
+  dengan Robux atau diperoleh dengan grinding Coins; Class memberi modifier
+  gameplay dan ini merupakan pengecualian yang disengaja terhadap prinsip
+  non-pay-to-win sebelumnya. Class dan level yang sama tetap harus bisa diperoleh
+  tanpa Robux. Perubahan ini tidak berarti resource, senjata, revive, atau
+  keunggulan gameplay lain otomatis boleh dijual. Harga, kecepatan grinding, dan
+  dampak class perlu diukur serta dijelaskan sebelum pembelian. Item premium dan
+  kosmetik **tidak pernah jatuh** saat mati **\[DECIDED\]**, sehingga disimpan di
+  layer terpisah dari inventory sesi.
 
   -----------------------------------------------------------------------
 
 -   **Game Pass** (sekali bayar): paket kosmetik, supporter badge.
 
--   **Developer Product** (berulang): skin individual, emote.
+-   **Developer Product** (berulang): skin/emote individual serta unlock atau
+    upgrade Class melalui Robux.
 
--   Tidak menjual resource, senjata, atau keunggulan PvP.
+-   Pembelian Class memberi progression gameplay, tetapi class/level yang sama
+    tersedia melalui grinding; tampilkan modifier, harga, dan syaratnya
+    sebelum pembelian. Keputusan ini tidak mengubah aturan resource atau
+    senjata berbayar; monetisasi revive belum diputuskan.
 
 -   Pembelian diverifikasi server lewat MarketplaceService
     (ProcessReceipt untuk Developer Product).
@@ -1605,14 +1630,17 @@ Phase 3 (polish/ekspansi). **Sumber:** Create (dibuat sendiri), Toolbox
   **Door**         Building       Akses.           MVP            Create           Wall                 Animasi buka
                                                                                                         sederhana.
 
-  **Window**       Building       Celah.           Phase 2        Create           Wall                 --
+  **Window**       Building       Celah.           Phase 3        Create           Wall                 --
 
   **Roof**         Building       Atap.            MVP            Create           Wall                 --
 
-  **Stairs**       Building       Naik lantai.     Phase 2        Create           Foundation           Collision harus
+  **Floor atas**   Building       Lantai           Phase 3        Create           Foundation           Grid vertikal dan
+                                  bertingkat.                                                          support tervalidasi.
+
+  **Stairs**       Building       Naik lantai.     Phase 3        Create           Floor atas           Collision harus
                                                                                                         rapi.
 
-  **Fence**        Building       Pagar.           Phase 2        Create           --                   --
+  **Fence**        Building       Pagar.           Phase 3        Create           --                   --
 
   **Storage**      Building       Peti base.       MVP            Create/Toolbox   StorageService       --
 
@@ -1621,7 +1649,10 @@ Phase 3 (polish/ekspansi). **Sumber:** Create (dibuat sendiri), Toolbox
   **Workbench**    Building       Crafting         MVP            Create           CraftingService      --
                                   lanjutan.                                                             
 
-  **Watchtower**   Building       Pos pengintai.   Phase 3        Create           Wall, Stairs         --
+  **Watchtower**   Building       Pos pengintai.   Phase 3        Create           Floor, Stairs       --
+
+  **Turret**       Building       Pertahanan       Phase 3        Create           Ammo, turret logic  Server-authoritative.
+                                  otomatis.
 
   **Trap**         Building       Damage/lambat.   Phase 3        Create           CombatService        --
 
@@ -3275,8 +3306,11 @@ memerlukan perubahan aturan, catat di dokumen ini.
                                                         bermakna; server sepi
                                                         perlu aturan.
 
-  **P-19**   Monetisasi kosmetik saja      Bab 17       Tidak pay-to-win;
-             (ditunda)                                  pendapatan terbatas.
+  **P-19**   Monetisasi Class: Robux       Bab 17       Keputusan 16 Des 2026:
+             atau grinding; produk lain                 Class memberi modifier
+             mengikuti keputusan masing-masing           gameplay; class/level
+                                                         yang sama tetap dapat
+                                                         diperoleh lewat grind.
   --------------------------------------------------------------------------------
 
 # 26. Glosarium

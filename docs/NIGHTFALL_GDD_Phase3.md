@@ -1,0 +1,344 @@
+# NIGHTFALL — GDD Phase 3
+
+**Stabilisasi gameplay, kualitas produk, retensi, dan kesiapan rilis**
+
+Versi 0.1 (draf untuk playtest) · 16 Desember 2026
+Dokumen induk: [NIGHTFALL_GDD_v1.md](./NIGHTFALL_GDD_v1.md) dan
+[NIGHTFALL_GDD_Phase2.md](./NIGHTFALL_GDD_Phase2.md)
+
+## 1. Tujuan dan batas Phase 3
+
+Phase 1 membangun survival loop dan mode permainan; Phase 2 menambahkan
+progresi akun, misi, shop, class, moderasi, serta live-ops. Phase 3 tidak
+berarti menambah sebanyak mungkin sistem. Tujuannya adalah membuktikan bahwa
+Nightfall:
+
+1. dapat dimainkan dari lobby sampai wipe tanpa blocker atau kehilangan state;
+2. mudah dipahami dan terasa adil bagi pemain baru maupun pemain lama;
+3. menyenangkan untuk dimainkan berulang, baik solo maupun bersama teman;
+4. nyaman di ponsel, bukan hanya berfungsi di PC;
+5. punya identitas visual dan audio yang layak dipromosikan; dan
+6. dapat dirilis dan dikelola tanpa menjanjikan fitur yang belum terverifikasi.
+
+**Aturan fase:** stabilisasi dan playtest didahulukan daripada pulau baru,
+season, atau sistem baru yang tidak menjawab masalah pemain. Keputusan
+developer pada 16 Desember 2026 menetapkan bahwa unlock dan upgrade class
+boleh dibeli dengan Robux maupun didapat lewat grinding; ini adalah pengecualian
+yang disengaja terhadap prinsip monetisasi lama di GDD v1 Bab 17. Angka,
+drop table, harga, stok, dan balancing tetap **[PROPOSED]** sampai diuji.
+
+## 2. Diagnosis: apa yang sudah diketahui
+
+Status di bawah merujuk pada catatan implementasi dan dokumen proyek. “Sudah
+ditulis/diuji dengan Lune” bukan bukti bahwa fitur sudah benar di Roblox
+Studio atau terasa baik saat dimainkan.
+
+### 2.1 Temuan yang tercatat dan perlu ditangani
+
+| Prioritas | Temuan dan status | Dampak terhadap pemain/produk | Arah perbaikan Phase 3 |
+|---|---|---|---|
+| P0 | **Awal permainan berpotensi buntu.** Desain menyebut bare hands hanya efektif untuk Fiber/Water, sementara Stone Axe membutuhkan Wood dan Stone. Starter tools yang diberikan di Studio menutupi masalah ini. Belum ada jalur awal yang sudah dipastikan untuk pemain nyata. | Pemain baru mungkin tidak dapat membuat alat pertama tanpa bantuan/dev grant; sesi pertama berhenti sebelum loop survival dimulai. | Tetapkan satu jalur tier-0 yang dapat diselesaikan tanpa bantuan: alat awal terbatas, gathering tangan yang cukup untuk resep awal, atau pickup terarah. Pilih setelah uji sesi pemain baru; jangan biarkan grant Studio menjadi syarat tersembunyi. |
+| P0 | **Tombol Start dapat memulai sesi untuk seluruh server melalui satu pemain.** Ini tercatat sebagai keputusan yang belum dibereskan di release checklist. | Pemain lain dapat dipindahkan dari lobby sebelum siap, menimbulkan kebingungan dan rasa kehilangan kendali. | Tambahkan status siap dan aturan siapa yang boleh memulai. Countdown harus terlihat, dapat dibatalkan sesuai aturan yang diputuskan, dan tidak mengabaikan pemain yang belum setuju. |
+| P0 | **Extraction berpotensi memasukkan/mengevakuasi sekutu tanpa persetujuan mereka.** Ini tercatat sebagai keputusan terbuka di release checklist. | Pemain yang hanya sedang beraliansi bisa kehilangan pilihan untuk melanjutkan sesi atau mengejar objective lain. | Manifest harus menunjukkan siapa yang ikut; tiap pemain memberi opt-in yang jelas sebelum dihitung sebagai peserta/di-Flee-kan. Uji perubahan aliansi, disconnect, dan peserta yang keluar dari zona. |
+| P0 | **Offline raid protection belum ada.** Implementasi M11 tertahan karena base dilepas saat tidak ada anggota original yang online; GDD v1 mengusulkan grace dan perlindungan offline. | Grup yang disconnect dapat kehilangan base dengan cara yang terasa tidak adil, atau aturan Release membuat perlindungan yang dijanjikan tidak mungkin berlaku. | Tentukan dan implementasikan aturan tunggal untuk disconnect, grace period, base ownership, damage, flag, dan reconnect. Jangan mengklaim offline protection sebelum skenario multi-server/rejoin benar-benar diuji. |
+| P0 | **Class berbayar memberi modifier gameplay.** Ini sebelumnya berbenturan dengan prinsip monetisasi GDD v1; developer kini secara eksplisit menerima model pay-to-win untuk class. | Keputusan desain sudah dibuat, tetapi tetap ada risiko pemain menganggap kelas berbayar wajib untuk bersaing atau progresi gratis terlalu lambat. | Class dan upgrade boleh dibeli dengan Robux atau diperoleh dengan grinding. Tidak ada class/level eksklusif Robux; syarat rank dan urutan upgrade tetap berlaku. Tampilkan dengan jelas bahwa class mengubah gameplay, lalu ukur waktu grind, pemakaian, win rate, dan dampaknya terhadap pemain tanpa pembelian. |
+| P1 | **Belum ada peti loot umum atau pedagang keliling untuk suplai.** Bandage sudah menjadi item healing untuk Medic, tetapi sumber dunia yang konsisten belum ditetapkan. | Pemain mungkin bergantung pada recipe atau hasil loot yang tidak merata; peta kehilangan titik eksplorasi dan peluang bertemu pemain. | Sebarkan peti dengan isi acak—Bandage hanya salah satu kemungkinan, tidak dijamin—dan pedagang keliling yang menjual Bandage dengan mata uang dalam game. Harga, stok, frekuensi, dan lokasi pedagang perlu diuji. |
+| P1 | **Bandage tidak me-revive.** Bandage tetap untuk heal; mekanik revive belum ditentukan dan tidak boleh diasumsikan sebagai bagian Bandage. | UI atau deskripsi yang mencampur heal dan revive dapat membuat pemain salah mengandalkan item saat sekarat. | Tegaskan fungsi heal pada deskripsi/UX. Bahas revive sebagai keputusan terpisah: item/aturan, status pemain, waktu, biaya, dan kondisi gangguan harus diputuskan sebelum implementasi. |
+| P1 | **Tutorial L9 berbeda dari tutorial yang dibayangkan di GDD.** GDD mengusulkan latihan 5–7 menit tanpa PvP; implementasi adalah checklist di sesi nyata dan progres checklist hilang saat rejoin. L9 Studio test juga menandai desain ini untuk dikonfirmasi. | Tutorial dapat mengajari gather/build ketika pemain sedang diserang; pemain yang terputus kehilangan langkah, dan pemain bisa salah mengira checklist sebagai sesi aman. | Uji first-session flow dengan pemain yang belum mengenal game. Tegaskan bahwa sesi aktif berbahaya; pertimbangkan pengantar aman/latihan terpisah setelah prototipe layak. Jangan membangun server tutorial privat sebelum kebutuhan dan biaya session-lock handoff dibuktikan. |
+| P1 | **Campfire/Workbench dapat diletakkan di dalam base lawan dan menghalangi fondasi.** Dicatat sebagai open item di release checklist; StationService belum mengikuti batas BaseService/BuildingService. | Placement terasa seperti griefing dan bisa merusak rencana bangunan pemain lain tanpa counterplay yang jelas. | Tetapkan aturan izin dan zona placement untuk station; cegah overlap yang memblokir fondasi; sediakan aturan penghancuran/cleanup yang konsisten. |
+| P1 | **Offline raid, storage raid loot, repair, dan beberapa bagian M11 belum lengkap.** Catatan M11 menyebut storage piece/raid loot dan repair remote belum dikerjakan. | Pemain dapat merusak base tanpa sasaran loot yang jelas, sementara pemilik tidak memiliki cara pemulihan yang cukup. | Lengkapi hanya jika playtest menunjukkan raid sebagai loop utama yang dipahami dan menyenangkan. Prioritaskan aturan damage, perlindungan, repair, dan pemulihan sebelum menambah jenis senjata raid. |
+| P1 | **Panel-panel lama belum diaudit untuk ponsel.** GDD v1 mensyaratkan UI mobile, tetapi catatan M17 hanya menerapkan scaling pada sebagian panel M14–M17. | Sebagian pemain Roblox tidak dapat membaca atau mengoperasikan inventory, crafting, building, lobby, dan HUD dengan nyaman. | Audit layar dan kontrol inti pada emulator perangkat; perbaiki layout, ukuran sentuh, safe area, scroll, dan konflik input. Target minimal area sentuh 44 px sesuai prinsip Phase 2. |
+| P1 | **Implementasi belum diverifikasi menyeluruh di Studio.** Banyak milestone M dan L sudah ditulis serta beberapa diuji dengan Lune/luau-lsp, tetapi belum diuji end-to-end di Studio. Beberapa lint/type-check juga belum dijalankan untuk bagian tertentu. | Perilaku replikasi, fisika, prompt, DataStore, respawn, streaming, dan UI nyata masih bisa berbeda dari test simulasi. | Bekukan fitur baru sementara; lakukan checklist end-to-end multi-client, dua sesi berturut-turut, rejoin, DataStore, mobile, dan Output bersih. Catat bukti tiap tes, jangan menyebut fitur “terverifikasi” hanya dari unit test. |
+| P1 | **Empat pemeriksaan rotasi Featured Shop tercatat gagal** pada `tests/shop_service` (catatan status proyek; perlu direproduksi pada revisi terkini). | Rotasi pilihan shop mungkin tidak konsisten atau test tidak sesuai aturan yang dimaksud; kepercayaan pada toko dan regresi ikut terdampak. | Reproduksi kegagalan, putuskan perilaku rotasi yang diharapkan, perbaiki implementasi atau ekspektasi test dengan bukti, lalu jalankan ulang test terkait sebelum menyalakan shop publik. |
+| P2 | **Aset dan isi produk masih berupa placeholder.** Catatan L7/L8 menyebut AnimationId emote perlu diverifikasi; badge dan Developer Product menunggu konfigurasi Creator Hub; branding/icon/thumbnail masih manual. | Fitur terlihat belum selesai dan sebagian tombol/animasi/produk belum memberi hasil nyata. | Buat daftar aset rilis, verifikasi setiap ID di place uji, hapus/sembunyikan konten placeholder yang tidak siap, dan siapkan identitas visual serta capture gameplay asli. |
+| P2 | **Beberapa biaya performa diketahui, tetapi belum terbukti sebagai bottleneck di playtest.** Contoh: spawn resource satu frame, scan `GetTagged`, billboard Alliance dibangun ulang, dan rebuild penuh Crafting UI. | Dapat menyebabkan stutter atau beban server saat populasi/objek meningkat, tetapi optimasi tanpa profil berisiko membuang waktu. | Ukur Heartbeat, memori, jumlah Instance, dan perilaku UI pada sesi realistis; optimasi item yang melampaui target, lalu ukur ulang. |
+
+### 2.2 Risiko desain yang belum terbukti oleh data pemain
+
+Ini adalah hipotesis yang masuk akal dari desain, bukan klaim bahwa pemain sudah
+melaporkan masalah:
+
+- **Terlalu banyak sistem untuk dipahami sejak awal.** Pemain menghadapi
+  survival, full loot, base, PvP, monster, tiga objective, class, misi, shop,
+  leaderboard, dan tutorial. Perlu onboarding bertahap dan prioritas UI yang
+  jelas.
+- **Kualitas permainan bergantung pada kepadatan server.** PvP, CTF, raid, dan
+  Surrender bisa kurang bermakna pada server sepi; sebaliknya banyak pemain
+  meningkatkan konflik spawn dan tekanan bagi pemain baru.
+- **Sesi 90–120 menit mungkin terlalu panjang untuk percobaan pertama.**
+  Durasi dan siklus fase di GDD adalah rancangan, belum hasil uji retensi.
+- **Full loot dan snowball dapat memperbesar frustrasi.** Starter kit dan
+  respawn protection harus membantu pemain kembali bermain, bukan sekadar
+  mengurangi konsekuensi hingga PvP kehilangan makna.
+- **Progression dan misi bisa menggeser fokus dari pengalaman survival.**
+  Reward harus mendorong perilaku sehat, bukan membuat pemain melakukan grind
+  atau mengejar panel UI alih-alih bermain.
+- **Log saja belum cukup untuk keputusan produk.** L11 mencetak analytics ke
+  log sederhana; perlu proses pengumpulan dan pembacaan kohort yang konsisten
+  sebelum menyimpulkan retensi, funnel, atau konversi.
+
+## 3. Prinsip produk Phase 3
+
+1. **Pemain baru harus dapat mulai bermain, bukan membaca manual.** Tujuan,
+   ancaman, kontrol, dan langkah pertama harus terlihat dalam permainan.
+2. **Kekalahan harus menyakitkan tetapi memberi jalan kembali.** Pemain harus
+   paham apa yang hilang, mengapa ia kalah, dan apa yang bisa dilakukan
+   setelah respawn.
+3. **Pilihan pemain eksplisit.** Start, join extraction, pembelian, class,
+   surrender, dan perubahan sosial harus memberi informasi dan persetujuan
+   yang cukup.
+4. **Monetisasi class transparan.** Unlock/upgrade class boleh dibeli dengan
+   Robux atau dicapai lewat grinding; kelas memang dapat memengaruhi gameplay.
+   Tidak ada class atau level eksklusif Robux, dan pemain harus diberi tahu
+   tentang keuntungan serta jalur progresi sebelum membeli.
+5. **Mobile setara fungsinya.** Tidak ada aksi penting yang hanya bisa
+   dijalankan melalui tombol keyboard.
+6. **Keterbacaan mendahului kompleksitas.** Objective, jarak, ancaman, status
+   fase, grup/sekutu/lawan, dan alasan penolakan harus dapat dibedakan tanpa
+   mengandalkan warna saja.
+7. **Ukur sebelum memperluas.** Tambah konten hanya jika playtest menunjukkan
+   loop inti sudah dipahami dan ada alasan pemain kembali.
+
+## 4. Rencana kerja dan urutan prioritas
+
+Milestone berikut adalah urutan kerja, bukan janji jadwal. Satu orang
+mengerjakan proyek; tiap milestone harus punya hasil yang dapat diuji dan
+tidak membuka scope baru sebelum gate sebelumnya lulus.
+
+### P3.0 — Audit dan keputusan rilis
+
+- Jalankan ulang `python3 scripts/release_check.py`, seluruh test Lune, format,
+  lint, dan type-check yang tersedia; rekam kegagalan tanpa menutupinya.
+- Reproduksi empat kegagalan test rotasi shop dan klasifikasikan sebagai bug
+  atau test expectation yang usang.
+- Catat keputusan Q-14 class/Robux yang sudah ditetapkan; tetapkan mode
+  tutorial, consent extraction dan Start, serta aturan offline raid/reconnect.
+- Verifikasi daftar API, konfigurasi, dan produk Roblox di Creator Hub sebelum
+  publish; jangan mengasumsikan produk Creator Hub sudah dibuat.
+
+**Gate:** tidak ada keputusan P0 yang ambigu dan ada test plan Studio yang
+dapat dijalankan oleh developer lain atau pemain penguji.
+
+### P3.1 — Gameplay inti tanpa jalan buntu
+
+- Uji pemain baru dari lobby hingga alat pertama, base pertama, malam pertama,
+  kematian/respawn, lalu wipe.
+- Perbaiki jalur tier-0, consent Start, placement station, aturan disconnect
+  dan base, serta peserta extraction.
+- Periksa biaya, hasil recipe, inventory penuh, respawn, dan recovery setelah
+  kalah. Tampilkan alasan kegagalan/penolakan dengan bahasa yang jelas.
+- Prototipe peti berisi loot acak (Bandage tidak dijamin) dan pedagang keliling
+  yang menjual Bandage dengan currency dalam game; pastikan item dapat dipakai
+  untuk heal dan tidak ditampilkan sebagai item revive.
+- Sebarkan peti pada lokasi eksplorasi yang masuk akal; server menentukan loot
+  dari pool/config, sementara lokasi, isi, dan stok pedagang diumumkan dengan
+  cukup jelas agar pemain bisa memilih untuk mencarinya tanpa jaminan loot.
+- Jalankan dua sesi berurutan untuk mencari state/Instance yang tertinggal.
+
+**Gate:** pemain baru dapat menyelesaikan langkah awal tanpa dev grant atau
+arahan lisan; tidak ada kehilangan item/data yang tak dijelaskan; pemain tidak
+dipaksa memulai atau ikut extraction tanpa aturan persetujuan yang diumumkan.
+
+### P3.2 — Fairness multiplayer dan onboarding
+
+- Jalankan sesi 2, 4, lalu kelompok lebih besar; uji solo vs team, pemain baru
+  vs berpengalaman, late join, rejoin, disconnect, full loot, base release,
+  recruitment, dan kondisi server sepi.
+- Tentukan perlindungan pemain baru yang terbatas dan dapat berakhir; hindari
+  invulnerability atau perlindungan yang bisa dieksploitasi.
+- Buat first-session onboarding singkat dengan kontrol yang juga tersedia di
+  mobile. Sampaikan kapan pemain berada dalam sesi berbahaya dan apa arti
+  kehilangan inventory.
+- Tinjau pacing fase, jumlah resource, waktu sampai craft/claim pertama,
+  kematian pertama, serta apakah pemain yang kalah masih punya tujuan.
+
+**Gate:** playtester dapat menjelaskan objective dan konsekuensi utama tanpa
+bantuan developer; tidak ada pola dominasi/griefing yang membuat sesi tidak
+dapat dimainkan.
+
+### P3.3 — Mobile, keterbacaan, dan presentasi
+
+- Audit HUD dan setiap panel yang dipakai dalam core loop di beberapa rasio
+  layar ponsel; uji touch, virtual keyboard, safe area, landscape/portrait yang
+  didukung, dan UI saat banyak notifikasi.
+- Tambahkan feedback audio/visual untuk aksi penting: gather, craft selesai,
+  damage, ancaman malam, placement gagal/berhasil, objective dimulai/selesai,
+  dan hasil kematian. Feedback tidak boleh menutupi informasi gameplay.
+- Ganti placeholder graybox yang paling terlihat di jalur awal, objective,
+  monster, dan lobby. Prioritaskan siluet serta identitas Nightfall daripada
+  jumlah aset.
+- Periksa kontras, ikon, animasi, suara, lisensi aset, dan opsi aksesibilitas.
+
+**Gate:** core loop bisa dijalankan di perangkat uji tanpa keyboard; aksi dan
+ancaman dapat dikenali tanpa membaca log atau menebak warna.
+
+### P3.4 — Retensi, ekonomi, dan trust
+
+- Mulai cohort playtest yang konsisten; catat titik keluar onboarding, waktu ke
+  aksi penting, durasi sesi, alasan kalah/keluar, kemenangan, dan kunjungan
+  ulang.
+- Bandingkan XP/Coins yang diterima dan dibelanjakan, waktu unlock class
+  melalui grinding vs Robux, tingkat misi selesai, serta pemakaian/win rate
+  tiap class. Tuning melalui config dan satu perubahan terukur per putaran.
+- Pastikan shop menampilkan harga/currency/hasil yang jelas, preview tidak
+  mengubah karakter asli, dan produk yang belum dikonfigurasi tidak terlihat
+  seolah bisa dibeli.
+- Perluas analytics hanya untuk pertanyaan yang akan dijawab. Hindari
+  mengumpulkan data pribadi yang tidak diperlukan; log server bukan pengganti
+  dashboard/cohort analysis.
+
+**Gate:** pembelian class/upgrade Robux dan jalur grinding memberi level yang
+sama, syarat rank/urutan tidak dapat dilewati, dan receipt konsisten setelah
+rejoin; ada baseline ekonomi dan class-impact sebelum event/live-ops
+dijadwalkan.
+
+### P3.5 — Advanced Building System
+
+Advanced building masuk scope Phase 3. M7 saat ini hanya mendukung Foundation,
+Wall, Door, dan Roof pada grid XZ satu tingkat; belum ada lantai atas, tangga,
+watchtower, atau turret. Karena itu sistem vertikal dan dukungan struktur harus
+dibangun sebelum menambahkan banyak jenis piece.
+
+#### Scope implementasi awal
+
+| Fitur | Rancangan Phase 3 | Batas/validasi awal |
+|---|---|---|
+| Bangunan bertingkat | Tambahkan piece lantai atas dan koordinat layer/elevasi ke grid, sehingga posisi satu tile di lantai berbeda tidak memakai slot yang sama. | Lantai atas harus mendapat dukungan dari struktur di bawah/sisi sesuai aturan support; ada batas jumlah lantai dan tinggi yang configurable; piece tidak boleh melayang atau menembus terrain. |
+| Tangga | Piece Stairs menyambungkan dua level yang valid dan dapat dilalui karakter dari kedua arah. | Harus snap ke lantai bawah/atas yang cocok; placement gagal bila tidak ada endpoint atau jalur terhalang; uji collision dan character traversal di Studio. |
+| Watchtower | Menara pengintai yang dapat dibangun dari fondasi/platform bertingkat, lantai dan akses tangga. | Menggunakan aturan claim, izin, biaya, HP, batas piece, support, damage, dan demolish yang sama dengan struktur lain. |
+| Turret | Piece pertahanan otomatis dengan akuisisi target dan serangan server-authoritative. | Rekomendasi prototipe pertama: target hanya monster hostile saat Raid Active; tidak menembak pemain; memakai ammo yang dibayar dari inventory. Target PvP, jenis ammo, jarak, damage, cooldown, biaya, dan batas jumlah wajib diputuskan setelah uji balance. |
+| Piece lanjutan | Window, Fence, Trap, Storage, dan Repair berasal dari daftar GDD v1/M7. | Jangan masukkan semuanya dalam rilis pertama; Storage memerlukan aturan akses/isi/raid, Trap perlu aturan damage dan anti-grief, Repair perlu biaya dan fase yang jelas. Prioritaskan berdasarkan hasil playtest. |
+
+#### Urutan dan kriteria selesai
+
+1. Rancang key/slot bangunan dengan layer vertikal; jaga kompatibilitas struktur
+   M7 yang tersimpan di memori selama sesi.
+2. Implementasikan lantai atas, aturan support/collapse, demolish, dan batas
+   lantai; uji penempatan bersamaan dan dependensi saat fondasi dihancurkan.
+3. Implementasikan tangga dan jalur traversal; uji beberapa avatar serta
+   perangkat mobile, bukan hanya build ghost.
+4. Buat blueprint Watchtower dari piece yang sudah didukung; jangan membuat
+   jalur placement yang melewati validasi normal.
+5. Tambahkan turret setelah sistem struktur stabil; semua target, damage,
+   ammo, cooldown, dan permission diputuskan server.
+
+**Gate:** pemain dapat membangun dan menaiki sedikitnya dua tingkat; setiap
+lantai/tangga mempunyai dukungan yang sah; collapse/demolish tidak meninggalkan
+piece atau collision yatim; turret tidak menyerang target yang dilarang dan
+tidak menembak tanpa ammo; biaya, izin, HP, dan batas piece konsisten antara UI
+dan server. Uji base padat di sesi multi-client dan ukur dampak Instance serta
+Heartbeat sebelum menaikkan batas piece.
+
+### P3.6 — Ekspansi terbatas setelah bukti
+
+Baru dipertimbangkan setelah P3.1–P3.5 lulus:
+
+- Storage/repair dan pendalaman raid jika pemain memahami tujuan raid dan
+  perlindungan offline sudah benar.
+- Satu zona, monster, recipe, atau objective baru jika data menunjukkan
+  pengulangan peta/strategi sebagai penyebab pemain berhenti.
+- Party/queue improvement jika kesulitan bermain dengan teman atau server
+  kosong terbukti menjadi hambatan.
+- Bahasa, event, dan kosmetik tambahan berdasarkan kebutuhan pemain aktif.
+
+Pulau banyak, season/battle pass, kendaraan, mode baru, turret PvP, serta
+piece lanjutan yang belum diputuskan tidak otomatis masuk rilis Phase 3.
+Masing-masing harus punya hipotesis pemain, estimasi pemeliharaan, dan alasan
+bisnis yang terukur.
+
+## 5. Rencana pengukuran
+
+Tidak ada baseline produk yang cukup dalam catatan proyek saat dokumen ini
+ditulis. Karena itu nilai target numerik final ditetapkan **setelah**
+playtest baseline, bukan direkayasa sebagai fakta.
+
+| Pertanyaan | Ukuran yang dikumpulkan | Cara menggunakan hasil |
+|---|---|---|
+| Apakah pemain paham apa yang harus dilakukan? | Persentase pemain baru yang mencapai gather pertama, craft pertama, claim/build pertama, dan malam pertama; waktu sampai tiap langkah; permintaan bantuan. | Perbaiki onboarding dan titik kebingungan sebelum menambah tutorial/panel. |
+| Apakah sesi terasa adil dan membuat ingin lanjut? | Penyebab kematian, kehilangan inventory, respawn, pemain yang keluar setelah kalah, rejoin, base raid, Join/Reject, extraction opt-in. | Tuning full loot, perlindungan, recovery, dan consent. |
+| Apakah pemain kembali? | Retensi D1/D7 per cohort, sesi per pemain, durasi, pemain kembali setelah wipe, dan alasan berhenti dari survei singkat. | Identifikasi satu friksi terbesar; jangan menambah reward sebagai solusi otomatis. |
+| Apakah permainan cukup ramai? | Jumlah pemain saat mulai, waktu menunggu, jumlah interaksi PvP/objective, proporsi sesi tanpa kontestasi. | Tuning aturan start, distribusi server, atau desain tujuan untuk server kecil. |
+| Apakah ekonomi sehat? | Coins/XP per source, cap yang terkena, reward yang diklaim, spend per kategori, waktu unlock class via grind vs Robux, class dipakai vs dimiliki. | Pastikan grinding tetap masuk akal dan ukur dampak modifier class berbayar pada hasil permainan. |
+| Apakah advanced building berfungsi sebagai strategi? | Jumlah base bertingkat, penggunaan tangga/watchtower/turret, struktur yang runtuh, ammo terpakai, kemenangan/defense dengan turret. | Tuning batas lantai, biaya, dukungan, target turret, dan apakah pertahanan otomatis mengurangi interaksi pemain. |
+| Apakah perangkat dan server stabil? | Heartbeat, ping, memori, Instance, errors/warnings, UI input failures, hasil emulator ponsel, beban saat base bertingkat/turret aktif. | Optimasi berdasarkan profil; blokir rilis jika ada crash, duplikasi, atau UI/core building yang tidak dapat dipakai. |
+
+**Metode:** mulai dari 4–8 playtester yang belum menghafal sistem; lanjutkan
+ke private beta lebih besar hanya setelah blocker P0 hilang. Catat build/version,
+jumlah pemain, platform, durasi, kejadian utama, dan hasil. Untuk metrik
+retensi, bandingkan cohort dengan definisi yang sama; jangan menyimpulkan dari
+satu sesi atau satu pemain.
+
+## 6. Kriteria rilis Phase 3
+
+Phase 3 siap menuju public alpha hanya jika seluruh syarat berikut terpenuhi:
+
+- [ ] `release_check.py`, semua test yang dijadikan gate, formatter, linter,
+  dan type-check yang tersedia lulus atau memiliki pengecualian tertulis.
+- [ ] Checklist Studio core loop lulus di server-client multi-pemain; dua sesi
+  berturut-turut bersih; rejoin, disconnect, wipe, dan DataStore sudah diuji.
+- [ ] Semua isu P0 di Bab 2 ditutup atau punya keputusan yang diterapkan dan
+  diuji; tidak ada fitur yang diklaim selesai hanya berdasarkan Lune.
+- [ ] Tidak ada error server yang belum dipahami, duplikasi item/reward/receipt,
+  atau kehilangan data yang tidak tertangani.
+- [ ] Inventory, crafting, building, combat, objective, dan lobby dapat
+  digunakan di ponsel.
+- [ ] Building bertingkat, tangga, Watchtower, dan turret lulus gate P3.5;
+  turret mematuhi target, ammo, fase, permission, dan batas performa yang
+  diputuskan.
+- [ ] Produk class Robux yang dirilis sudah disiapkan dan diverifikasi; shop
+  menjelaskan bahwa class memberi modifier gameplay dan menyediakan jalur
+  grinding untuk class/level yang sama.
+- [ ] Nama/deskripsi, ikon, thumbnail, rating konten, pengaturan privasi,
+  lisensi aset, laporan/moderasi, dan prosedur rollback sudah disiapkan.
+- [ ] Playtest mencatat baseline pengalaman pemain dan satu daftar prioritas
+  perbaikan pascarilis. Tidak perlu menunggu angka retensi “sempurna” untuk
+  private beta, tetapi jangan menyebut alpha sebagai produk tervalidasi tanpa
+  data.
+
+## 7. Register keputusan Phase 3
+
+Semua baris ini adalah **[PROPOSED]** sampai disetujui dan dicatat hasilnya.
+
+| ID | Keputusan yang perlu dibuat | Rekomendasi awal | Bukti yang dibutuhkan |
+|---|---|---|---|
+| P3-01 | Cara pemain baru memperoleh alat pertama | Satu jalur tier-0 yang menjamin akses ke bahan Stone Axe tanpa dev grant. | Tes pemain baru tanpa item/admin grant. |
+| P3-02 | Siapa yang dapat memulai sesi | Status siap + aturan leader/quorum dan countdown yang dapat dipahami. | Sesi multi-client; pemain yang belum siap dan late join. |
+| P3-03 | Keikutsertaan extraction | Pemain opt-in; daftar peserta terlihat sebelum aktivasi dan hasil. | Solo/team/alliance, disconnect, keluar zona, perubahan aliansi. |
+| P3-04 | Base saat grup offline | Grace, damage, flag, storage, ownership, reconnect, dan release harus membentuk satu aturan. | Uji disconnect/rejoin dan skenario raid di server terpublikasi yang aman. |
+| P3-05 | Class dan Robux | **Diputuskan:** unlock/upgrade class boleh dibeli dengan Robux atau lewat grinding; tidak ada konten class eksklusif Robux. | Uji purchase/rejoin, rank gate, waktu grinding, transparansi shop, dan win rate/pemakaian class. |
+| P3-06 | Format tutorial | Checklist sesi nyata atau latihan aman; jangan memberi kesan aman pada sesi PvP. | Observasi pemain baru, termasuk pemain ponsel. |
+| P3-07 | Ambang start dan sesi sepi | Aturan harus menjaga pilihan Solo sekaligus menjelaskan peluang PvP yang rendah. | Private beta dengan populasi berbeda; jangan menutup Solo tanpa data. |
+| P3-08 | Pacing dan durasi | Uji durasi/fase pendek dan penuh sebelum mengubah nilai desain. | Drop-off, waktu ke milestone, pengalaman pemain dengan sesi pendek/panjang. |
+| P3-09 | Monetisasi publik | Hanya produk yang berfungsi penuh, transparan, dan sesuai kebijakan Roblox. | Produk Creator Hub, receipt/rejoin, disclosure harga dan kebijakan terbaru. |
+| P3-10 | Loot dan Bandage | **Diputuskan:** peti tersebar di map dan berisi loot acak (Bandage tidak dijamin); pedagang keliling menjual Bandage untuk currency dalam game; Bandage hanya heal. Revive terpisah dan belum diputuskan. | Uji sebaran loot, ketersediaan pedagang, biaya, healing, dan kejelasan deskripsi; putuskan revive sebelum membuat sistemnya. |
+| P3-11 | Advanced Building | **Masuk scope Phase 3:** bangunan bertingkat, lantai atas, tangga, Watchtower, dan turret. Rekomendasi awal turret hanya melawan monster hostile saat Raid Active, memakai ammo, dan tidak menembak pemain. | Uji dukungan/collapse, traversal, placement, permission, konsumsi ammo, target turret, performa, dan batas ketinggian. Aturan turret selain batas awal masih **[PROPOSED]**. |
+
+## 8. Hal yang sengaja tidak dikerjakan dulu
+
+- Tidak menambah class/level eksklusif Robux; jalur grinding harus tetap ada.
+  Keputusan membolehkan Robux untuk progression class tidak otomatis berarti
+  resource, senjata, revive, atau keuntungan gameplay lain boleh dijual.
+- Tidak menggunakan loot box berbayar. Peti di peta adalah loot gameplay acak;
+  Bandage bukan drop terjamin.
+- Tidak menambah pulau besar, kendaraan, battle pass, atau sistem guild sebelum
+  peta dan sesi saat ini terbukti dimainkan berulang.
+- Tidak mengoptimasi berdasarkan dugaan saja; lakukan profiling pada kondisi
+  representatif lebih dahulu.
+- Tidak menganggap jumlah milestone selesai, unit test lulus, atau fitur
+  tercantum di UI sebagai bukti kualitas pengalaman pemain.
+
+## 9. Dokumen rujukan
+
+- [GDD Phase 1](./NIGHTFALL_GDD_v1.md): core loop, aturan PvP/survival,
+  monetisasi, pengujian, risiko, dan keputusan awal.
+- [GDD Phase 2](./NIGHTFALL_GDD_Phase2.md): meta-game, class, shop, tutorial,
+  analytics, dan Q-14.
+- [Release checklist](./RELEASE_CHECKLIST.md): gerbang publish dan open item
+  Start, station placement, serta extraction.
+- [L9 Studio test](./L9_STUDIO_TEST.md): perbedaan desain tutorial dan alur
+  verifikasi.
+- [L12 Studio test](./L12_STUDIO_TEST.md) dan
+  [panduan langkah L12](./L12_STUDIO_STEP_BY_STEP.md): pengujian class dan
+  pembelian.
+- [README](../README.md): cara menjalankan proyek dan checklist Studio yang
+  sudah tersedia.
