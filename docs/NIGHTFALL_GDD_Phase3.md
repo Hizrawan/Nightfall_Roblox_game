@@ -17,7 +17,8 @@ Nightfall:
 2. mudah dipahami dan terasa adil bagi pemain baru maupun pemain lama;
 3. menyenangkan untuk dimainkan berulang, baik solo maupun bersama teman;
 4. nyaman dimainkan di ponsel dan dengan controller, bukan hanya di PC;
-5. punya identitas visual dan audio yang layak dipromosikan; dan
+5. punya identitas visual, UI, animasi, dan audio yang konsisten serta layak
+   dipromosikan; dan
 6. dapat dirilis dan dikelola tanpa menjanjikan fitur yang belum terverifikasi.
 
 **Aturan fase:** stabilisasi dan playtest didahulukan daripada pulau baru,
@@ -104,7 +105,9 @@ melaporkan masalah:
 
 Milestone berikut adalah urutan kerja, bukan janji jadwal. Satu orang
 mengerjakan proyek; tiap milestone harus punya hasil yang dapat diuji dan
-tidak membuka scope baru sebelum gate sebelumnya lulus.
+tidak membuka scope baru sebelum gate sebelumnya lulus. Setiap milestone
+memiliki deliverable yang dapat diperiksa dan bukti pengujian; ide atau kode
+yang belum memenuhi gate tidak dihitung sebagai selesai.
 
 ### P3.0 — Audit dan keputusan rilis
 
@@ -116,6 +119,17 @@ tidak membuka scope baru sebelum gate sebelumnya lulus.
   tetapkan mode tutorial, consent extraction, serta aturan offline raid/reconnect.
 - Verifikasi daftar API, konfigurasi, dan produk Roblox di Creator Hub sebelum
   publish; jangan mengasumsikan produk Creator Hub sudah dibuat.
+
+#### Deliverables
+
+1. **Audit status proyek:** hasil release check, test, formatter, lint, dan
+   type-check dengan versi tool serta daftar error/warning yang belum selesai.
+2. **Register keputusan terbaru:** keputusan P0, keputusan monetisasi, dan
+   asumsi yang masih **[PROPOSED]**, masing-masing dengan pemilik/aksi lanjut.
+3. **Shop regression report:** reproduksi empat kegagalan rotasi, bukti
+   perbaikan atau alasan terverifikasi bahwa test expectation yang usang.
+4. **Studio test plan dan Creator Hub preflight:** skenario, konfigurasi test
+   place, produk/aset yang perlu diverifikasi, dan kriteria lulus/gagal.
 
 **Gate:** tidak ada keputusan P0 yang ambigu dan ada test plan Studio yang
 dapat dijalankan oleh developer lain atau pemain penguji.
@@ -136,6 +150,18 @@ dapat dijalankan oleh developer lain atau pemain penguji.
   cukup jelas agar pemain bisa memilih untuk mencarinya tanpa jaminan loot.
 - Jalankan dua sesi berurutan untuk mencari state/Instance yang tertinggal.
 
+#### Deliverables
+
+1. **Core-loop test record** dari pemain tanpa dev grant: lobby, gather, craft,
+   base/build, malam, death/respawn, dan wipe.
+2. **Keputusan jalur awal dan aturan server** untuk tier-0, Start, station,
+   base saat disconnect, dan peserta extraction; sertakan alasan serta skenario
+   uji yang membuktikannya.
+3. **Playable prototype** peti loot dan pedagang Bandage beserta pool/config,
+   aturan server, lokasi awal, dan UX informasinya.
+4. **Two-session cleanup report** berisi state, Instance, atau data yang
+   tertinggal beserta hasil perbaikannya.
+
 **Gate:** pemain baru dapat menyelesaikan langkah awal tanpa dev grant atau
 arahan lisan; tidak ada kehilangan item/data yang tak dijelaskan; aturan Start
 server-wide dan countdown dipahami, sementara extraction tetap mengikuti
@@ -154,11 +180,25 @@ persetujuan peserta yang diumumkan.
 - Tinjau pacing fase, jumlah resource, waktu sampai craft/claim pertama,
   kematian pertama, serta apakah pemain yang kalah masih punya tujuan.
 
+#### Deliverables
+
+1. **Multiplayer scenario matrix** untuk Solo, 2 pemain, 4 pemain, populasi
+   lebih besar, late join, rejoin, disconnect, full loot, base release,
+   recruitment, dan server sepi.
+2. **Onboarding flow** satu sesi pertama dengan teks dan tujuan yang diuji
+   pemain baru; jelaskan kontrol, risiko PvP, kehilangan inventory, dan
+   langkah berikutnya setelah kalah.
+3. **Fairness decisions** untuk perlindungan pemain baru, respawn/recovery,
+   pacing fase, dan kondisi populasi rendah; catat nilai yang masih
+   **[PROPOSED]**.
+4. **Playtest findings** berisi titik kebingungan, kasus griefing/dominasi,
+   tindakan perbaikan, dan hasil tes ulang.
+
 **Gate:** playtester dapat menjelaskan objective dan konsekuensi utama tanpa
 bantuan developer; tidak ada pola dominasi/griefing yang membuat sesi tidak
 dapat dimainkan.
 
-### P3.3 — Optimasi mobile, controller, dan presentasi
+### P3.3 — Optimasi mobile, controller, dan UI lintas perangkat
 
 - Audit HUD dan setiap panel yang dipakai dalam core loop pada beberapa rasio
   layar ponsel; uji touch, virtual keyboard, safe area, orientasi yang
@@ -172,13 +212,25 @@ dapat dimainkan.
   alokasi UI, update per-frame, jumlah Instance, dan efek visual berdasarkan
   baseline sebelum dan sesudah. Tetapkan target performa dari hasil baseline,
   bukan angka tebakan.
-- Tambahkan feedback audio/visual untuk aksi penting: gather, craft selesai,
-  damage, ancaman malam, placement gagal/berhasil, objective dimulai/selesai,
-  dan hasil kematian. Feedback tidak boleh menutupi informasi gameplay.
-- Ganti placeholder graybox yang paling terlihat di jalur awal, objective,
-  monster, dan lobby. Prioritaskan siluet serta identitas Nightfall daripada
-  jumlah aset.
-- Periksa kontras, ikon, animasi, suara, lisensi aset, dan opsi aksesibilitas.
+- Pastikan semua aksi dan state penting memiliki feedback UI yang terbaca:
+  gather, craft selesai, damage, ancaman malam, placement gagal/berhasil,
+  objective dimulai/selesai, dan hasil kematian. Gaya visual final, ikon, VFX,
+  dan animasi diproduksi pada P3.8.
+- P3.3 mengatur perilaku, ukuran, layout, navigasi, dan input UI. Arah visual,
+  komponen UI final, aset seni, serta animasi menjadi deliverable P3.8 agar
+  kompatibilitas lintas perangkat tidak tercampur dengan produksi aset.
+
+#### Deliverables
+
+1. **Input mapping** keyboard, touch, dan controller untuk semua aksi penting,
+   termasuk aturan prioritas saat UI terbuka.
+2. **Device UI audit** per panel dan rasio layar: safe area, ukuran sentuh,
+   fokus gamepad, notifikasi, state UI, dan hasil perbaikannya.
+3. **Performance baseline/report** pada perangkat uji yang dipilih, target
+   yang ditetapkan dari baseline, serta hasil profiling sebelum/sesudah
+   optimasi.
+4. **Feedback coverage matrix** yang menunjukkan setiap aksi/state penting
+   memiliki feedback yang terbaca pada semua kontrol yang didukung.
 
 **Gate:** core loop dapat diselesaikan dengan touch, keyboard, maupun
 controller; UI tidak terpotong safe area, fokus gamepad tidak hilang, dan
@@ -224,6 +276,20 @@ target performa yang ditetapkan dari baseline.
   melewatkan hari masih **[PROPOSED]**. Tetapkan sebelum balancing; jangan
   mengasumsikan streak yang hilang atau hadiah otomatis tanpa keputusan.
 
+#### Deliverables
+
+1. **Retention/cohort report** dengan definisi metrik, cohort, periode, dan
+   temuan dari playtest; pisahkan data terukur dari dugaan.
+2. **Economy tuning record** untuk perubahan XP/Coins, class grind vs Robux,
+   shop disclosure, serta perbandingan hasil sebelum/sesudah.
+3. **Daily Login Reward specification and implementation** jika disetujui:
+   tabel hadiah/config, UI states, reset WIB, server-side eligibility/claim,
+   persistence migration, idempotency, dan test results. Jika streak atau
+   hadiah belum diputuskan, deliverable-nya adalah keputusan tertulis—bukan
+   asumsi yang dikodekan.
+4. **Shop trust checklist** untuk harga, currency, hasil pembelian, receipt,
+   preview, produk yang belum siap, dan pemulihan setelah rejoin.
+
 **Gate:** pembelian class/upgrade Robux dan jalur grinding memberi level yang
 sama, syarat rank/urutan tidak dapat dilewati, dan receipt konsisten setelah
 rejoin; ada baseline ekonomi dan class-impact sebelum event/live-ops
@@ -246,6 +312,19 @@ dibangun sebelum menambahkan banyak jenis piece.
 | Watchtower | Menara pengintai yang dapat dibangun dari fondasi/platform bertingkat, lantai dan akses tangga. | Menggunakan aturan claim, izin, biaya, HP, batas piece, support, damage, dan demolish yang sama dengan struktur lain. |
 | Turret | Piece pertahanan otomatis dengan akuisisi target dan serangan server-authoritative. | Rekomendasi prototipe pertama: target hanya monster hostile saat Raid Active; tidak menembak pemain; memakai ammo yang dibayar dari inventory. Target PvP, jenis ammo, jarak, damage, cooldown, biaya, dan batas jumlah wajib diputuskan setelah uji balance. |
 | Piece lanjutan | Window, Fence, Trap, Storage, dan Repair berasal dari daftar GDD v1/M7. | Jangan masukkan semuanya dalam rilis pertama; Storage memerlukan aturan akses/isi/raid, Trap perlu aturan damage dan anti-grief, Repair perlu biaya dan fase yang jelas. Prioritaskan berdasarkan hasil playtest. |
+
+#### Deliverables
+
+1. **Building rules/config spec** untuk grid vertikal, support, collapse,
+   batas lantai, biaya, izin, HP, dan interaksi antar-piece.
+2. **Playable implementation** untuk lantai bertingkat, tangga, Watchtower,
+   dan turret sesuai target/phase/ammo yang sudah diputuskan; UI menunjukkan
+   biaya dan alasan placement ditolak.
+3. **Server validation and cleanup tests** untuk placement, demolish,
+   collapse, izin, simultaneous placement, dan struktur yang dihancurkan.
+4. **Studio test/performance report** dari base bertingkat multi-client,
+   termasuk traversal, collision, Instance/Heartbeat, dan pengecualian
+   gameplay yang belum disetujui.
 
 #### Urutan dan kriteria selesai
 
@@ -279,6 +358,18 @@ masuk `GameConfig`; stamina adalah state sesi dan tidak disimpan ke DataStore.
 | Sprint/lari cepat | Input tahan atau toggle yang konsisten antar-device; kecepatan meningkat selama stamina tersedia. | Drain dan regenerasi stamina, jeda regenerasi, serta interaksi dengan Hunger/Thirst ditentukan lewat playtest. Tidak boleh memberi kecepatan tanpa batas. |
 | Dash/dodge | Burst gerak pendek ke arah yang dipilih pemain, memakai stamina dan cooldown. Tersedia untuk menghindari ancaman atau mengubah posisi saat combat. | Server memvalidasi cooldown, stamina, jarak, dan keadaan karakter. Dash tidak memberi invulnerability, tidak menembus collision/base, dan tidak menghapus penalti gerak flag carrier tanpa aturan eksplisit. |
 | Slide/vault | Prototipe traversal situasional—misalnya slide setelah sprint atau vault melewati penghalang rendah—hanya jika sprint/dash sudah stabil. | Bukan syarat rilis awal; uji collision, kamera, animasi, aksesibilitas input, dan exploit sebelum diputuskan masuk scope. |
+
+#### Deliverables
+
+1. **Movement rules/config spec** untuk input, stamina, cooldown, drain/regen,
+   dan interaksi dengan Hunger/Thirst, combat, class, serta flag carrier.
+   Semua nilai yang belum diuji tetap **[PROPOSED]**.
+2. **Playable movement implementation** untuk mekanik yang disetujui,
+   terhubung ke kontrol keyboard/touch/controller dan UI stamina.
+3. **Server validation and regression tests** untuk speed, cooldown, stamina,
+   status karakter, collision, respawn, dan kemampuan client mengirim intent.
+4. **Movement playtest report** dengan baseline traversal, feedback pemain,
+   counterplay, penggunaan per-device, serta hasil profiling dan tuning.
 
 #### Urutan dan kriteria selesai
 
@@ -318,6 +409,84 @@ piece lanjutan yang belum diputuskan tidak otomatis masuk rilis Phase 3.
 Masing-masing harus punya hipotesis pemain, estimasi pemeliharaan, dan alasan
 bisnis yang terukur.
 
+#### Deliverables
+
+1. **Expansion decision brief** untuk setiap kandidat: masalah pemain yang
+   ingin diatasi, bukti playtest/analytics, biaya implementasi/pemeliharaan,
+   risiko, dan kriteria sukses.
+2. **Go/no-go register** yang menyatakan fitur mana yang dipilih, ditunda, atau
+   ditolak beserta alasannya.
+3. Untuk fitur yang lolos: **satu scope spec dan playable vertical slice**
+   dengan test plan; jangan mulai produksi luas sebelum slice lolos gate.
+4. Jika tidak ada kandidat yang didukung bukti, deliverable-nya adalah
+   keputusan eksplisit untuk tidak memperluas scope dan daftar prioritas
+   stabilisasi berikutnya.
+
+**Gate:** setiap kandidat memiliki keputusan go/no-go berbasis bukti. Fitur
+yang dipilih lolos uji vertical slice sebelum produksi luas; keputusan untuk
+tidak memperluas scope juga memenuhi gate jika tidak ada kandidat yang layak.
+
+### P3.8 — Art Direction, UI Visual, dan Animasi
+
+Milestone ini khusus untuk menyatukan identitas visual Nightfall dan
+menghasilkan aset final untuk core loop. P3.3 tetap bertanggung jawab atas
+perilaku dan kompatibilitas UI di touch/controller; P3.8 bertanggung jawab
+atas gaya visual, aset, dan animasi yang digunakan UI serta gameplay.
+Kerjakan satu vertical slice lebih dahulu sebelum memproduksi seluruh aset.
+
+#### Deliverables
+
+1. **Visual direction guide:** disusun di [style bible](./style-bible/README.md)
+   dengan palet warna, bentuk/siluet, material, pencahayaan, aturan kontras
+   dan keterbacaan, serta contoh penerapan pada lobby, pulau, monster,
+   struktur, dan UI. Guide harus membuat faksi/status penting tetap mudah
+   dibedakan tanpa mengandalkan warna saja. Gambar acuan disimpan pada
+   `docs/style-bible/references/` dan dicatat sumber/hak penggunaannya.
+2. **UI visual kit:** token warna dan tipografi, ikon, tombol, panel, tab,
+   progress bar, notifikasi, serta state normal/fokus/disabled/loading/error.
+   Terapkan pada HUD dan panel core loop, termasuk lobby, inventory, crafting,
+   building, objective, combat/death, dan Daily Reward. Layout responsif dan
+   dukungan input tetap mengikuti gate P3.3.
+3. **Prioritized art asset pack:** daftar aset dengan prioritas dan status;
+   model final untuk area yang paling terlihat dalam sesi pertama—lobby,
+   karakter/monster utama, resource, loot, station, objective, dan struktur
+   dasar. Aset graybox yang belum diganti dicatat sebagai pengecualian, bukan
+   dianggap final.
+4. **Animation pack:** animasi karakter yang dibutuhkan core loop (idle,
+   locomotion, gather, combat, hit/death, dan carry flag bila relevan) serta
+   animasi monster utama (locomotion, attack, hit, dan death). Sprint/dash
+   hanya dibuat jika mekaniknya lolos P3.6. Daftar akhir mengikuti rig dan
+   aksi yang benar-benar dipakai game.
+5. **Asset manifest:** nama aset, lokasi/source, ID Roblox bila dipakai,
+   pemilik/hak penggunaan, status verifikasi, dan fallback jika aset gagal
+   dimuat. Hapus atau sembunyikan placeholder yang tidak siap untuk rilis.
+6. **Studio validation pass:** bukti bahwa UI, model, animasi, dan efek tampil
+   benar pada rig serta perangkat yang didukung; tidak menutupi informasi
+   gameplay, tidak mengganti keputusan server, dan tidak melampaui target
+   performa yang ditetapkan pada P3.3.
+
+#### Urutan dan kriteria selesai
+
+1. Pilih referensi yang relevan di `docs/style-bible/references/`, catat sumber
+   dan atribut yang dijadikan acuan, lalu tandai yang disetujui sebagai
+   **Approved**. Buat visual direction guide di style bible dan satu vertical
+   slice lengkap (satu alur UI, satu area gameplay, satu karakter/monster,
+   dan animasi yang terkait).
+2. Uji slice dengan pemain yang belum mengenal game; revisi siluet, hierarchy
+   UI, kontras, dan keterbacaan feedback sebelum memperluas produksi.
+3. Produksi UI kit dan aset sesuai prioritas core loop; cek layout final pada
+   touch, keyboard, dan controller bersama P3.3.
+4. Integrasikan animasi menggunakan rig yang dipakai game. Animasi hanya
+   presentasi: hit, damage, cooldown, dan hasil combat tetap diputuskan server.
+5. Audit manifest dan hak penggunaan semua aset; validasi ID dan fallback
+   sebelum rilis.
+
+**Gate:** aset dan UI core loop konsisten dengan guide; pemain uji dapat
+mengenali aksi, ancaman, objective, dan state UI; animasi dapat dimainkan
+tanpa error pada rig target dan tidak memengaruhi otoritas combat; seluruh
+placeholder kritis diganti atau memiliki pengecualian tertulis; lisensi serta
+performa lulus pemeriksaan Studio.
+
 ## 5. Rencana pengukuran
 
 Tidak ada baseline produk yang cukup dalam catatan proyek saat dokumen ini
@@ -334,6 +503,7 @@ playtest baseline, bukan direkayasa sebagai fakta.
 | Apakah Daily Login membantu pemain kembali? | UI ditampilkan, klaim berhasil, reward per source, pemain kembali pada hari berikutnya, dan pemain yang menutup UI tanpa klaim. | Evaluasi apakah reward meningkatkan kunjungan tanpa membuat ekonomi terlalu inflatif atau menghukum pemain yang melewatkan hari. |
 | Apakah advanced building berfungsi sebagai strategi? | Jumlah base bertingkat, penggunaan tangga/watchtower/turret, struktur yang runtuh, ammo terpakai, kemenangan/defense dengan turret. | Tuning batas lantai, biaya, dukungan, target turret, dan apakah pertahanan otomatis mengurangi interaksi pemain. |
 | Apakah movement menambah keseruan tanpa merusak fairness? | Pemakaian sprint/dash, stamina kosong, penggunaan per-device, kematian setelah dash, hit rate, waktu traversal, laporan input gagal. | Tuning biaya/cooldown dan counterplay; buang ability yang menghapus risiko atau tidak berguna di mobile/controller. |
+| Apakah art, UI, dan animasi terbaca? | Pemain uji mengenali ancaman/objective/state UI, feedback yang salah dipahami, animasi/aset gagal dimuat, serta performa pada perangkat target. | Perbaiki siluet, hierarchy UI, kontras, atau aset yang menyebabkan salah tafsir; jangan menambah detail visual yang menurunkan keterbacaan/performa. |
 | Apakah perangkat dan server stabil? | Heartbeat, ping, memori, Instance, errors/warnings, UI input failures, hasil emulator ponsel dan gamepad, beban saat base bertingkat/turret aktif. | Optimasi berdasarkan profil; blokir rilis jika ada crash, duplikasi, atau UI/core gameplay yang tidak dapat dipakai. |
 
 **Metode:** mulai dari 4–8 playtester yang belum menghafal sistem; lanjutkan
@@ -348,6 +518,9 @@ Phase 3 siap menuju public alpha hanya jika seluruh syarat berikut terpenuhi:
 
 - [ ] `release_check.py`, semua test yang dijadikan gate, formatter, linter,
   dan type-check yang tersedia lulus atau memiliki pengecualian tertulis.
+- [ ] Deliverable dan bukti gate untuk setiap milestone yang masuk rilis
+  tercatat dengan build/version yang diuji; pengecualian dan risiko terbuka
+  didokumentasikan.
 - [ ] Checklist Studio core loop lulus di server-client multi-pemain; dua sesi
   berturut-turut bersih; rejoin, disconnect, wipe, dan DataStore sudah diuji.
 - [ ] Semua isu P0 di Bab 2 ditutup atau punya keputusan yang diterapkan dan
@@ -359,6 +532,8 @@ Phase 3 siap menuju public alpha hanya jika seluruh syarat berikut terpenuhi:
   hanya tersedia lewat keyboard.
 - [ ] Sprint/dash lulus gate P3.6 dan tidak melewati batas movement,
   stamina, flag carrier, atau combat.
+- [ ] Art Direction, UI visual, animasi, dan asset manifest lulus gate P3.8;
+  placeholder kritis sudah diganti atau dicatat sebagai pengecualian.
 - [ ] Building bertingkat, tangga, Watchtower, dan turret lulus gate P3.5;
   turret mematuhi target, ammo, fase, permission, dan batas performa yang
   diputuskan.
@@ -392,6 +567,7 @@ Baris berstatus **[PROPOSED]** masih menunggu persetujuan; keputusan yang sudah 
 | P3-12 | Movement dan stamina | **[PROPOSED]:** sprint, dash/dodge berbiaya stamina; slide/vault opsional setelah playtest. Bukan sistem pay-to-win atau invulnerability. | Uji input keyboard/touch/controller, stamina, cooldown, counterplay, flag carrier, combat, dan performa. |
 | P3-13 | Mobile dan controller | **Masuk scope Phase 3:** audit dan optimasi semua panel/aksi core loop untuk touch dan gamepad, termasuk navigasi fokus serta performa perangkat mobile. | Uji lintas-device dari lobby sampai wipe; catat baseline dan target performa, safe area, ukuran touch, input/fokus, dan kegagalan kontrol. |
 | P3-14 | Daily Login Reward | **[PROPOSED]:** UI tampil otomatis saat login pertama pada hari WIB jika reward belum diklaim; klaim eksplisit, hadiah tidak hangus saat UI ditutup, klaim diproses server dan idempotent. Jadwal/streak/nilai reward belum diputuskan. | Uji reset 00.00 WIB, login ulang, tutup UI tanpa klaim, klik ganda/retry, data progression unavailable, dan dampak reward pada ekonomi/retensi. |
+| P3-15 | Art Direction, UI visual, dan animasi | **Masuk scope Phase 3:** visual direction guide, UI visual kit, prioritized art asset pack, animation pack, asset manifest, dan validasi Studio. P3.3 menangani layout/input lintas perangkat; P3.8 menangani visual final dan aset. | Uji keterbacaan dengan pemain baru, konsistensi visual, pemuatan aset/animasi pada rig target, hak penggunaan aset, serta performa lintas perangkat. |
 
 ## 8. Hal yang sengaja tidak dikerjakan dulu
 
