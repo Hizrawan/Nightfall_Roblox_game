@@ -13,6 +13,7 @@
 --   * NO DATA, NO REWARD. If the player's progression data is unavailable (failed load), nothing is
 --     paid and nothing is invented: "Unavailable".
 -- Built on ProgressionService.Mutate, so every payment is atomic and validated.
+-- L10 adds Revoke(): the admin panel can take Coins back (same idempotency and audit rules, see the function).
 -- Paid at session end (the only wired source in L2): SessionEndCoins to every participant who is
 -- still connected when SessionService.Ended fires ("hadir sampai akhir"), then an immediate save.
 
@@ -168,6 +169,86 @@ function RewardService.Grant(player: Player, request: GrantRequest): GrantResult
 	end
 	record(player, request, payCoins, payXp, clipped)
 	return result("Granted", payCoins, payXp, clipped)
+end
+
+-- L10: takes Coins away (admin panel). The only debit besides the shop's own atomic spend, and logged like a grant: the log
+-- entry has NEGATIVE coins, there is a "reward_revoke" Telemetry line and NO Granted signal (rank / missions must not react).
+-- Same safety as Grant: the revokeId goes into appliedRewardIds in the same commit as the balance, so a repeated id takes
+-- nothing; never more than the player has; no loaded data = nothing changes. Never throws; the result says what happened:
+--   Revoked | Duplicate | Unavailable | NothingToRevoke | UnknownSource | Invalid
+function RewardService.Revoke(
+	player: Player,
+	request: RewardMath.RevokeRequest
+): RewardMath.RevokeResult
+	local function answer(
+		status: RewardMath.RevokeStatus,
+		coins: number?,
+		balance: number?
+	): RewardMath.RevokeResult
+		local result: RewardMath.RevokeResult =
+			{ status = status, coins = coins or 0, balance = balance or 0 }
+		return result
+	end
+	local failure: RewardMath.RevokeStatus? = RewardMath.ValidateRevoke(request, CONFIG)
+	if failure then
+		warn(`[RewardService] rejected a revoke for {player.Name}: {failure}`)
+		return answer(failure)
+	end
+	if not ProgressionService.IsAvailable(player) then
+		return answer("Unavailable")
+	end
+
+	local duplicate, empty = false, false
+	local taken, balance = 0, 0
+	local committed = ProgressionService.Mutate(player, function(data)
+		if data.appliedRewardIds[request.revokeId] ~= nil then
+			duplicate = true
+			return false
+		end
+		if data.coins <= 0 then
+			empty = true
+			return false
+		end
+		taken = math.min(request.coins, data.coins)
+		data.coins -= taken
+		balance = data.coins
+		data.appliedRewardIds[request.revokeId] = os.time()
+		return true
+	end)
+	if duplicate then
+		return answer("Duplicate")
+	end
+	if empty then
+		return answer("NothingToRevoke")
+	end
+	if not committed then
+		return answer("Unavailable")
+	end
+
+	local entry: LogEntry = {
+		time = os.time(),
+		userId = player.UserId,
+		rewardId = request.revokeId,
+		source = request.source,
+		coins = -taken,
+		xp = 0,
+		requestedCoins = -request.coins,
+		requestedXp = 0,
+		clipped = taken < request.coins,
+		sessionId = SessionService.GetSessionId(),
+	}
+	table.insert(logEntries, entry)
+	while #logEntries > CONFIG.LogSize do
+		table.remove(logEntries, 1)
+	end
+	TelemetryService.Log("reward_revoke", {
+		userId = entry.userId,
+		revokeId = request.revokeId,
+		source = request.source,
+		coins = taken,
+		balance = balance,
+	})
+	return answer("Revoked", taken, balance)
 end
 
 -- A copy of the most recent grants (oldest first), optionally only one player's. For audits and tests.

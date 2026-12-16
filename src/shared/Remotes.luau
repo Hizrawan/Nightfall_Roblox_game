@@ -76,9 +76,35 @@ export type RemoteName =
 	| "TutorialUpdated"
 	| "TutorialSkip"
 	| "RequestTutorial"
+	| "ReportPlayer"
+	| "ReportResult"
+	| "RequestAdmin"
+	| "AdminState"
+	| "AdminKick"
+	| "AdminBan"
+	| "AdminUnban"
+	| "AdminLeaderboard"
+	| "AdminGrant"
+	| "AdminRevoke"
+	| "AdminLogRequest"
+	| "AdminLogData"
+	| "AdminResult"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
+	"ReportPlayer", -- C->S: (targetUserId: number, category: string) report a player in this server; categories in ModerationConfig (L10)
+	"ReportResult", -- S->C: ModerationMath.ReportResultPayload { ok, reason? } answer to ReportPlayer
+	"RequestAdmin", -- C->S: ask for the admin panel state (no arguments); only admins get an answer, everybody else is ignored (L10)
+	"AdminState", -- S->C: ModerationMath.AdminStatePayload, sent ONLY to admins (the client builds the panel when it arrives)
+	"AdminKick", -- C->S: (userId: number, reasonId: string) admin only (L10)
+	"AdminBan", -- C->S: (userId: number, reasonId: string, durationId: string) admin only; Players:BanAsync
+	"AdminUnban", -- C->S: (userId: number) admin only; Players:UnbanAsync
+	"AdminLeaderboard", -- C->S: (userId: number, exclude: boolean) admin only; take an account off / put it back on the boards
+	"AdminGrant", -- C->S: (userId: number, currency: "Coins" | "Xp", amount: number) admin only; paid through RewardService
+	"AdminRevoke", -- C->S: (userId: number, amount: number) admin only; takes Coins back through RewardService.Revoke
+	"AdminLogRequest", -- C->S: (kind: "Reports" | "Actions" | "Rewards" | "Purchases") admin only
+	"AdminLogData", -- S->C: ModerationMath.LogPayload (text rows, newest first)
+	"AdminResult", -- S->C: ModerationMath.AdminResultPayload { ok, action, reason?, detail? } answer to an Admin* remote, or a notice
 	"SwingAnimation", -- S->C: (attacker: Player, weaponId: string?)
 	"ExtractionUpdate",
 	"AllianceInvite",

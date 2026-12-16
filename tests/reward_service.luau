@@ -358,6 +358,91 @@ do
 	check("after the crash the balance is right", b.progression.Get(q).coins == 30)
 end
 
+-- 9. L10: RewardService.Revoke (admin takes Coins back).
+do
+	local backend = newBackend()
+	local a = makeServer("A", backend)
+	local p = joined(a, 1)
+	local granted = {}
+	a.reward.Granted:Connect(function(_, entry)
+		table.insert(granted, entry)
+	end)
+	a.reward.Grant(p, { rewardId = "m1", source = "Mission", coins = 100 })
+	local n = #granted
+	local r = a.reward.Revoke(p, { revokeId = "rv1", source = "Admin", coins = 30 })
+	check("revoke takes the coins", r.status == "Revoked" and r.coins == 30 and r.balance == 70)
+	check("the balance is lower", a.progression.Get(p).coins == 70)
+	check(
+		"the revoke id is recorded with the balance",
+		a.progression.Get(p).appliedRewardIds.rv1 ~= nil
+	)
+	check(
+		"a repeated revoke id takes nothing",
+		a.reward.Revoke(p, { revokeId = "rv1", source = "Admin", coins = 30 }).status == "Duplicate"
+			and a.progression.Get(p).coins == 70
+	)
+	local big = a.reward.Revoke(p, { revokeId = "rv2", source = "Admin", coins = 500 })
+	check(
+		"it never takes more than the player has",
+		big.status == "Revoked"
+			and big.coins == 70
+			and big.balance == 0
+			and a.progression.Get(p).coins == 0
+	)
+	check(
+		"an empty balance has nothing to revoke",
+		a.reward.Revoke(p, { revokeId = "rv3", source = "Admin", coins = 5 }).status
+			== "NothingToRevoke"
+	)
+	check(
+		"a failed revoke does not use up its id",
+		a.progression.Get(p).appliedRewardIds.rv3 == nil
+	)
+	check(
+		"only a revoke source can revoke",
+		a.reward.Revoke(p, { revokeId = "rv4", source = "Mission", coins = 5 }).status
+			== "UnknownSource"
+	)
+	check(
+		"bad amounts are Invalid",
+		a.reward.Revoke(p, { revokeId = "rv5", source = "Admin", coins = 0 }).status == "Invalid"
+			and a.reward.Revoke(p, { revokeId = "rv5", source = "Admin", coins = -1 }).status
+				== "Invalid"
+	)
+	check(
+		"revoke never fires the Granted signal",
+		(function()
+			task.wait(0.05)
+			return #granted == n
+		end)()
+	)
+	local log = a.reward.GetLog(1)
+	check(
+		"the audit log has the revoke with negative coins",
+		log[2].coins == -30
+			and log[2].source == "Admin"
+			and log[2].rewardId == "rv1"
+			and log[3].coins == -70
+	)
+	local lines = 0
+	for _, line in a.telemetry.lines do
+		if line.event == "reward_revoke" then
+			lines += 1
+		end
+	end
+	check("a Telemetry line per revoke", lines == 2)
+	local other = a.reward.Revoke(
+		{ UserId = 99, Name = "Nobody" },
+		{ revokeId = "rv6", source = "Admin", coins = 5 }
+	)
+	check("no loaded data, no revoke", other.status == "Unavailable")
+	-- an admin grant is a normal uncapped grant
+	check(
+		"Admin grants are not capped",
+		a.reward.Grant(p, { rewardId = "ag1", source = "Admin", coins = 1000 }).coins == 1000
+	)
+end
+
 print(`{passed} passed, {failed} failed`)
 if failed > 0 then
 	process.exit(1)

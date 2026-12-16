@@ -48,6 +48,8 @@ local CONTROLLER_ORDER: { string } = {
 	"ShopController",
 	"ShopUI",
 	"TutorialUI",
+	"ReportUI",
+	"AdminUI",
 	-- "InputController",
 	-- "UIController",
 }

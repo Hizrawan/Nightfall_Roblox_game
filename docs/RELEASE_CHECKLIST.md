@@ -42,3 +42,9 @@ Data yang dilihat per tahap: baris `[Telemetry]` (perf, phase, death), Night Rep
 - Stasiun (Campfire/Workbench) bisa ditaruh di dalam base musuh dan menghalangi fondasi (StationService tidak cek BaseService).
 - Satu pemain bisa menekan Start untuk semua (SessionService.RequestStart).
 - Extraction mengumpulkan bahan dan mengevakuasi sekutu sementara tanpa persetujuan mereka.
+
+## Moderation (L10)
+- [ ] `src/server/Systems/AdminList.luau` has the UserIds of everybody who may kick / ban / grant (release_check warns while empty).
+- [ ] Ran `docs/L10_STUDIO_TEST.md`, including a real ban and unban in a published place.
+- [ ] Reviewed Roblox Community Standards and the monetization policies before public release (GDD Phase 2 Bab 12).
+- [ ] Decided who watches the reports (Admin panel > Lihat: Reports) and how often.

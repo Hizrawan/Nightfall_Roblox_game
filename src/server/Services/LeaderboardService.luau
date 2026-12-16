@@ -109,8 +109,10 @@ local detailCache: { [string]: DetailEntry } = {} -- entry key -> details loaded
 local mineCache: { [string]: { value: number?, at: number } } = {}
 
 local excluded: { [number]: boolean } = {}
+local staticExcluded: { [number]: boolean } = {} -- GameConfig list: only a code change can undo it (Include refuses)
 for _, id in CONFIG.ExcludedUserIds :: { number } do
 	excluded[id] = true
+	staticExcluded[id] = true
 end
 
 -- Write queue --------------------------------------------------------------------------------------------------
@@ -885,23 +887,27 @@ function LeaderboardService.GetTop(boardId: string): { LeaderboardMath.Row }
 	return if top then copyRows(top.rows) else {}
 end
 
--- L10 hook: take an account off every board now. The static list is GameConfig.Leaderboard.ExcludedUserIds;
--- the admin tool must save its own list and call this at boot for each id.
-function LeaderboardService.Exclude(userId: number)
+-- L10: take an account off every board now. The static list is GameConfig.Leaderboard.ExcludedUserIds; the runtime list
+-- is owned and SAVED by ModerationService (store Moderation_v1), which calls this when an admin excludes an account and
+-- again at boot for every saved id with `alreadyRemoved = true`: the scores were removed from the stores when the admin
+-- acted, so a boot must not queue 8 removals per excluded account on every server start.
+function LeaderboardService.Exclude(userId: number, alreadyRemoved: boolean?)
 	if type(userId) ~= "number" or userId < 1 then
 		return
 	end
 	excluded[userId] = true
 	nextScanAt[userId] = nil
 	pendingWeekly[userId] = nil
-	for _, def in BOARDS do
-		enqueue({
-			kind = "Remove",
-			def = def,
-			scope = scopeOf(def),
-			userId = userId,
-			value = 0,
-		})
+	if alreadyRemoved ~= true then
+		for _, def in BOARDS do
+			enqueue({
+				kind = "Remove",
+				def = def,
+				scope = scopeOf(def),
+				userId = userId,
+				value = 0,
+			})
+		end
 	end
 	for boardId, top in tops do
 		local kept: { LeaderboardMath.Row } = {}
@@ -921,6 +927,20 @@ end
 
 function LeaderboardService.IsExcluded(userId: number): boolean
 	return excluded[userId] == true
+end
+
+-- L10: lets an account back onto the boards (admin "restore"). Returns false for an id of the static config list.
+-- Scores that were removed stay removed: a connected player's all-time totals are written again by the next scan (they
+-- are derived from stats and rank); weekly and session records are gone.
+function LeaderboardService.Include(userId: number): boolean
+	if type(userId) ~= "number" or userId < 1 or staticExcluded[userId] then
+		return false
+	end
+	excluded[userId] = nil
+	if Players:GetPlayerByUserId(userId) then
+		nextScanAt[userId] = os.clock() + CONFIG.FirstScanDelaySeconds
+	end
+	return true
 end
 
 -- Lobby wall ---------------------------------------------------------------------------------------------------------

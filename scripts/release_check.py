@@ -81,6 +81,18 @@ for m in re.finditer(r'ItemId = "(\w+)", Currency = "Robux"[^}]*?ProductId = (\d
     if m.group(2) == "0":
         warnings.append(f"ShopConfig: Robux offer {m.group(1)} has ProductId 0 (create the Developer Product in Creator Hub)")
 
+# 9. L10 moderation: the admin list must stay server-only (GameConfig and src/shared are replicated to every client)
+if (src / "shared" / "AdminList.luau").exists():
+    errors.append("AdminList must live in src/server/Systems, never in src/shared (it would be sent to every client)")
+admin = (src / "server/Systems/AdminList.luau").read_text(encoding="utf-8")
+ids = re.search(r"UserIds = \{([^}]*)\}", admin)
+if ids is None or not re.search(r"\d", ids.group(1)):
+    warnings.append("AdminList: no admin UserId configured (nobody can use the admin panel in a live server)")
+for p in files:
+    if "shared" in p.parts and "AdminList" in p.read_text(encoding="utf-8").replace("AdminList.luau", ""):
+        if p.name != "ModerationConfig.luau" and p.name != "GameConfig.luau" and p.name != "ModerationMath.luau":
+            errors.append(f"{p.relative_to(root)}: shared code must not reference AdminList")
+
 for w in warnings:
     print("WARN ", w)
 for e in errors:

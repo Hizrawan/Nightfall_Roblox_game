@@ -215,6 +215,7 @@ end
 --   mocks    = { SessionService = {...}, ... }           stand-ins returned for ServerScriptService.Services.<name>
 --   gameServices = { MarketplaceService = {...} }        extra stand-ins returned by game:GetService(<name>) (L8)
 --   sharedModules = { ShopConfig = {...} }               replaces ReplicatedStorage.Shared.<name> with a table (L8: a shop with product ids)
+--   systemModules = { AdminList = {...} }                replaces ServerScriptService.Systems.<name> with a table (L10: a test admin list)
 function Harness.newServer(jobId: string, backend, options)
 	options = options or {}
 	local server =
@@ -311,6 +312,9 @@ function Harness.newServer(jobId: string, backend, options)
 			return loadFile("src/server/Services/" .. serviceName .. ".luau")
 		end
 		local system = string.match(path, "^ServerScriptService%.Systems%.(%w+)$")
+		if system and options.systemModules and options.systemModules[system] then
+			return options.systemModules[system] -- L10: e.g. a test admin list instead of the real, empty one
+		end
 		if system then
 			return loadFile("src/server/Systems/" .. system .. ".luau")
 		end

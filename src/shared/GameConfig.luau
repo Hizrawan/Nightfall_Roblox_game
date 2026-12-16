@@ -28,7 +28,7 @@ local GameConfig = {
 	},
 
 	Lobby = {
-		MinPlayers = 1, -- PROPOSED (GDD Bab 5.2): the Start button needs this many players
+		MinPlayers = 4, -- PROPOSED (GDD Bab 5.2): the Start button needs this many players
 		CountdownDuration = 30, -- seconds between pressing Start and the teleport
 	},
 
@@ -58,6 +58,7 @@ local GameConfig = {
 		BuildingMaterials = { Wood = 120, Stone = 40, Fiber = 30 },
 		MonsterScale = 1, -- multiplies the wanted monster/wildlife population (budget still caps it)
 		ProgressionMemoryOnly = false, -- L1: if the DataStore load fails, play with fresh in-memory data that is NEVER saved
+		StudioAdmin = true, -- L10: in Studio every player may open the admin panel (AdminList is still the only list in a live server)
 	},
 
 	Phases = {
@@ -278,6 +279,34 @@ local GameConfig = {
 	-- M16 permanent statistics (GDD 15.3). One DataStore key per player; the schema version
 	-- lives in the saved data (PlayerStatsService migrates older shapes).
 	-- M18: plain server log (GDD 24.3). One "[Telemetry] {json}" line per event.
+	-- L10 moderation and admin tools (GDD Phase 2 Bab 12). The admin UserIds are NOT here: GameConfig is replicated to every
+	-- client, so the list lives in the server-only module ServerScriptService/Systems/AdminList.luau. Report categories, ban
+	-- reasons and ban durations are data in src/shared/ModerationConfig.luau.
+	Moderation = {
+		Enabled = true, -- false: reports are refused and the admin panel does nothing (existing Roblox bans stay)
+		DataStoreName = "Moderation_v1", -- keys: State (leaderboard exclusions) and Log (reports + admin actions)
+		Retries = 3,
+		BackoffSeconds = 1,
+		FlushTimeoutSeconds = 20, -- BindToClose waits this long for the log to be saved
+		LogCap = 300, -- entries kept in the stored log (the oldest are dropped)
+		PendingCap = 200, -- unsaved entries kept in memory while the store is down (the oldest are dropped)
+		LogFlushSeconds = 20, -- reports are saved in one batch this often; admin actions are saved at once
+		MemoryLogSize = 100, -- entries kept in memory per server, shown when the store can not be read
+		LogCacheSeconds = 30, -- the stored log is re-read at most this often for the admin panel
+		StateRetrySeconds = 60, -- a failed load of the exclusion list is retried this often
+		LogViewRows = 40, -- rows the admin panel gets for one log request
+		-- Player reports (Bab 12: categories, saved with UserId, SessionId and time). A report never punishes anybody by itself.
+		ReportEnabled = true,
+		ReportRateLimit = { Max = 4, Window = 10 }, -- ReportPlayer remote
+		ReportCooldownSeconds = 20, -- per reporter, between two reports
+		ReportMaxPerSession = 5, -- per reporter and session (lobby time counts as one more bucket)
+		ReportAlertReporters = 3, -- this many DIFFERENT reporters on one target in one session -> one alert for the admins
+		-- Admin panel (only accounts in AdminList can use any of it; everybody else is ignored silently).
+		AdminRateLimit = { Max = 10, Window = 5 }, -- shared by every Admin* remote and RequestAdmin
+		MaxAdminGrant = 1000, -- one admin grant / revoke, must stay <= Rewards.MaxSingleGrant
+		BanAltAccounts = false, -- true: BanAsync also bans the account's detected alts (false = ExcludeAltAccounts)
+	},
+
 	Telemetry = {
 		Enabled = true,
 		SampleSeconds = 30,
@@ -384,7 +413,11 @@ local GameConfig = {
 			RankUp = { Capped = false }, -- L3
 			Achievement = { Capped = false }, -- L4
 			Tutorial = { Capped = false }, -- L9 (paid once per account: id "Tutorial:done", see GameConfig.Tutorial)
+			Admin = { Capped = false }, -- L10 (admin panel: GameConfig.Moderation.MaxAdminGrant limits one grant)
 		},
+		-- Sources that may TAKE Coins away through RewardService.Revoke (L10). Nothing else can debit a balance this way
+		-- (the shop spends Coins in ShopService, in its own atomic commit).
+		RevokeSources = { Admin = true },
 	},
 
 	-- L6 leaderboards (GDD Phase 2 Bab 7). Board definitions live in LeaderboardConfig; these are the tunables.

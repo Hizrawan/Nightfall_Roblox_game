@@ -11,6 +11,7 @@ export type RewardConfig = {
 	SessionCapXp: number,
 	MaxSingleGrant: number,
 	Sources: { [string]: SourceDef },
+	RevokeSources: { [string]: boolean }?, -- L10: sources allowed to take Coins away (RewardService.Revoke)
 }
 
 export type GrantRequest = {
@@ -34,6 +35,27 @@ export type GrantResult = {
 	coins: number, -- what was really paid (after the cap)
 	xp: number,
 	clipped: boolean, -- the soft cap reduced the payment
+}
+
+-- L10: an admin takes Coins away (RewardService.Revoke). Coins only: XP / level changes would have to undo rank rewards.
+export type RevokeRequest = {
+	revokeId: string, -- idempotency key, stored in appliedRewardIds like a reward id (same length limit)
+	source: string, -- must be in GameConfig.Rewards.RevokeSources
+	coins: number, -- the most to take; never more than the player has
+}
+
+export type RevokeStatus =
+	"Revoked"
+	| "Duplicate" -- revokeId was already used: nothing changed
+	| "Unavailable" -- the player's progression data is not loaded / writable
+	| "UnknownSource"
+	| "Invalid"
+	| "NothingToRevoke" -- the balance is 0
+
+export type RevokeResult = {
+	status: RevokeStatus,
+	coins: number, -- what was really taken
+	balance: number, -- the balance after (0 unless Revoked)
 }
 
 export type LogEntry = {
@@ -85,6 +107,29 @@ function RewardMath.Validate(request: any, config: RewardConfig): GrantStatus?
 		return "Invalid"
 	end
 	if (source.coins or 0) + (source.xp or 0) <= 0 then
+		return "Invalid"
+	end
+	return nil
+end
+
+-- Checks a revoke request. Returns nil when it is fine, otherwise the status to answer with.
+function RewardMath.ValidateRevoke(request: any, config: RewardConfig): RevokeStatus?
+	if type(request) ~= "table" then
+		return "Invalid"
+	end
+	local source: any = request
+	local revokeId = source.revokeId
+	if type(revokeId) ~= "string" or #revokeId == 0 or #revokeId > RewardMath.MaxIdLength then
+		return "Invalid"
+	end
+	if type(source.source) ~= "string" then
+		return "Invalid"
+	end
+	local allowed = config.RevokeSources
+	if allowed == nil or allowed[source.source] ~= true then
+		return "UnknownSource"
+	end
+	if not isWholeAmount(source.coins, config.MaxSingleGrant) or source.coins < 1 then
 		return "Invalid"
 	end
 	return nil
