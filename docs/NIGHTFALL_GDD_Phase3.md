@@ -200,10 +200,35 @@ target performa yang ditetapkan dari baseline.
   mengumpulkan data pribadi yang tidak diperlukan; log server bukan pengganti
   dashboard/cohort analysis.
 
+#### P3-14 — Daily Login Reward
+
+- Saat pemain pertama kali masuk pada suatu hari dan progression berhasil
+  dimuat, tampilkan UI Daily Reward otomatis jika hadiah hari itu belum
+  diklaim. Batas hari mengikuti 00.00 WIB, sama seperti daily mission dan
+  rotasi shop; waktu dihitung server, bukan jam client.
+- UI menampilkan hadiah yang tersedia dan tombol Klaim. Membuka atau menutup
+  UI tidak membayar hadiah dan tidak menghanguskannya. Jika pemain menutup UI
+  tanpa klaim, sediakan tombol untuk membukanya lagi; pada login berikutnya
+  hari yang sama UI boleh muncul lagi selama hadiah belum diklaim.
+- Klaim divalidasi server dan dibayar melalui `RewardService`; client tidak
+  menentukan jumlah atau jenis hadiah. Gunakan ID idempotensi per hari seperti
+  `Daily:<dayKey>` agar retry atau klik ganda tidak menggandakan pembayaran.
+- Simpan hari klaim terakhir pada `PlayerProgression` dan migrasikan data lama.
+  Jangan membuat DataStore baru khusus daily reward. Jika progression tidak
+  tersedia, jangan tampilkan klaim yang seolah berhasil dan jangan menyimpan
+  status klaim.
+- Hadiah dapat berupa Coins/XP atau kosmetik meta-game. Jangan memasukkan item
+  langsung ke inventory sesi dari sistem meta-game; inventory sesi tetap
+  terpisah dan dihapus pada akhir sesi.
+- Jadwal hadiah, nilai reward, sumber reward, apakah ada streak, dan akibat
+  melewatkan hari masih **[PROPOSED]**. Tetapkan sebelum balancing; jangan
+  mengasumsikan streak yang hilang atau hadiah otomatis tanpa keputusan.
+
 **Gate:** pembelian class/upgrade Robux dan jalur grinding memberi level yang
 sama, syarat rank/urutan tidak dapat dilewati, dan receipt konsisten setelah
 rejoin; ada baseline ekonomi dan class-impact sebelum event/live-ops
-dijadwalkan.
+dijadwalkan. Daily reward hanya muncul untuk data yang berhasil dimuat, tidak
+membayar lebih dari sekali per hari, dan tetap dapat diklaim setelah UI ditutup.
 
 ### P3.5 — Advanced Building System
 
@@ -305,7 +330,8 @@ playtest baseline, bukan direkayasa sebagai fakta.
 | Apakah sesi terasa adil dan membuat ingin lanjut? | Penyebab kematian, kehilangan inventory, respawn, pemain yang keluar setelah kalah, rejoin, base raid, Join/Reject, extraction opt-in. | Tuning full loot, perlindungan, recovery, dan consent. |
 | Apakah pemain kembali? | Retensi D1/D7 per cohort, sesi per pemain, durasi, pemain kembali setelah wipe, dan alasan berhenti dari survei singkat. | Identifikasi satu friksi terbesar; jangan menambah reward sebagai solusi otomatis. |
 | Apakah permainan cukup ramai? | Jumlah pemain saat mulai, waktu menunggu, jumlah interaksi PvP/objective, proporsi sesi tanpa kontestasi. | Tuning aturan start, distribusi server, atau desain tujuan untuk server kecil. |
-| Apakah ekonomi sehat? | Coins/XP per source, cap yang terkena, reward yang diklaim, spend per kategori, waktu unlock class via grind vs Robux, class dipakai vs dimiliki. | Pastikan grinding tetap masuk akal dan ukur dampak modifier class berbayar pada hasil permainan. |
+| Apakah ekonomi sehat? | Coins/XP per source, cap yang terkena, reward yang diklaim (termasuk Daily Login), spend per kategori, waktu unlock class via grind vs Robux, class dipakai vs dimiliki. | Pastikan grinding tetap masuk akal dan ukur dampak modifier class berbayar pada hasil permainan. |
+| Apakah Daily Login membantu pemain kembali? | UI ditampilkan, klaim berhasil, reward per source, pemain kembali pada hari berikutnya, dan pemain yang menutup UI tanpa klaim. | Evaluasi apakah reward meningkatkan kunjungan tanpa membuat ekonomi terlalu inflatif atau menghukum pemain yang melewatkan hari. |
 | Apakah advanced building berfungsi sebagai strategi? | Jumlah base bertingkat, penggunaan tangga/watchtower/turret, struktur yang runtuh, ammo terpakai, kemenangan/defense dengan turret. | Tuning batas lantai, biaya, dukungan, target turret, dan apakah pertahanan otomatis mengurangi interaksi pemain. |
 | Apakah movement menambah keseruan tanpa merusak fairness? | Pemakaian sprint/dash, stamina kosong, penggunaan per-device, kematian setelah dash, hit rate, waktu traversal, laporan input gagal. | Tuning biaya/cooldown dan counterplay; buang ability yang menghapus risiko atau tidak berguna di mobile/controller. |
 | Apakah perangkat dan server stabil? | Heartbeat, ping, memori, Instance, errors/warnings, UI input failures, hasil emulator ponsel dan gamepad, beban saat base bertingkat/turret aktif. | Optimasi berdasarkan profil; blokir rilis jika ada crash, duplikasi, atau UI/core gameplay yang tidak dapat dipakai. |
@@ -365,6 +391,7 @@ Baris berstatus **[PROPOSED]** masih menunggu persetujuan; keputusan yang sudah 
 | P3-11 | Advanced Building | **Masuk scope Phase 3:** bangunan bertingkat, lantai atas, tangga, Watchtower, dan turret. Rekomendasi awal turret hanya melawan monster hostile saat Raid Active, memakai ammo, dan tidak menembak pemain. | Uji dukungan/collapse, traversal, placement, permission, konsumsi ammo, target turret, performa, dan batas ketinggian. Aturan turret selain batas awal masih **[PROPOSED]**. |
 | P3-12 | Movement dan stamina | **[PROPOSED]:** sprint, dash/dodge berbiaya stamina; slide/vault opsional setelah playtest. Bukan sistem pay-to-win atau invulnerability. | Uji input keyboard/touch/controller, stamina, cooldown, counterplay, flag carrier, combat, dan performa. |
 | P3-13 | Mobile dan controller | **Masuk scope Phase 3:** audit dan optimasi semua panel/aksi core loop untuk touch dan gamepad, termasuk navigasi fokus serta performa perangkat mobile. | Uji lintas-device dari lobby sampai wipe; catat baseline dan target performa, safe area, ukuran touch, input/fokus, dan kegagalan kontrol. |
+| P3-14 | Daily Login Reward | **[PROPOSED]:** UI tampil otomatis saat login pertama pada hari WIB jika reward belum diklaim; klaim eksplisit, hadiah tidak hangus saat UI ditutup, klaim diproses server dan idempotent. Jadwal/streak/nilai reward belum diputuskan. | Uji reset 00.00 WIB, login ulang, tutup UI tanpa klaim, klik ganda/retry, data progression unavailable, dan dampak reward pada ekonomi/retensi. |
 
 ## 8. Hal yang sengaja tidak dikerjakan dulu
 
