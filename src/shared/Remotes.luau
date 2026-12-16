@@ -39,6 +39,8 @@ export type RemoteName =
 	| "PieceStateChanged"
 	| "ConsumeItem"
 	| "BandageAlly"
+	| "SprintRequest"
+	| "HotbarSelect"
 	| "RequestClass"
 	| "ClassSelect"
 	| "ClassUnlock"
@@ -50,6 +52,7 @@ export type RemoteName =
 	| "CombatFeedback"
 	| "LootFeedback"
 	| "SwingAnimation"
+	| "ActionAnimation"
 	| "ExtractionUpdate"
 	| "AllianceInvite"
 	| "AllianceRespond"
@@ -112,7 +115,8 @@ local REMOTE_NAMES: { RemoteName } = {
 	"AdminLogRequest", -- C->S: (kind: "Reports" | "Actions" | "Rewards" | "Purchases") admin only
 	"AdminLogData", -- S->C: ModerationMath.LogPayload (text rows, newest first)
 	"AdminResult", -- S->C: ModerationMath.AdminResultPayload { ok, action, reason?, detail? } answer to an Admin* remote, or a notice
-	"SwingAnimation", -- S->C: (attacker: Player, weaponId: string?)
+	"SwingAnimation", -- S->C: (attacker: Player, weaponId: string?) accepted melee swing
+	"ActionAnimation", -- S->C: ActionAnimationPayload (presentation only: gather, craft, build, hurt, monsters...)
 	"ExtractionUpdate",
 	"AllianceInvite",
 	"AllianceRespond",
@@ -177,6 +181,8 @@ local REMOTE_NAMES: { RemoteName } = {
 	"BuildResult", -- S->C: BuildResultPayload
 	"PieceStateChanged", -- S->C: PieceStatePayload to the owning group (destroyed / decayed / under attack)
 	"BandageAlly", -- C->S: (userId) Medic L2 bandages a teammate
+	"SprintRequest", -- C->S: (active: boolean) hold/release sprint; the server owns stamina and WalkSpeed (P3.6)
+	"HotbarSelect", -- C->S: (index: number) equip the hotbar slot (1..HotbarSlots); 0 unequips
 	"RequestClass", -- C->S
 	"ClassSelect", -- C->S: (classId) lobby only
 	"ClassUnlock", -- C->S: (classId, "Coins" | "Robux")
@@ -185,7 +191,7 @@ local REMOTE_NAMES: { RemoteName } = {
 	"ClassResult", -- S->C: { ok, reason, classId }
 	"ConsumeItem", -- C->S: (itemId: string) eat or drink one item from the inventory
 	"ConsumeResult", -- S->C: ConsumeResultPayload
-	"AttackRequest", -- C->S: swing once; no arguments, the server picks weapon and target
+	"AttackRequest", -- C->S: (aim: Vector3?) swing once; optional aim direction, server picks weapon and validates the rest
 	"CombatFeedback", -- S->C: CombatFeedbackPayload
 	"LootFeedback", -- S->C: LootFeedbackPayload
 }

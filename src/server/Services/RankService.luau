@@ -117,7 +117,12 @@ function RankService.Start()
 		for _, userId in victory.playerIds do
 			local player = Players:GetPlayerByUserId(userId)
 			if player then
-				grant(player, "XpVictory", amount, `{victory.type}{math.floor(victory.sessionTime)}`)
+				grant(
+					player,
+					"XpVictory",
+					amount,
+					`{victory.type}{math.floor(victory.sessionTime)}`
+				)
 			end
 		end
 	end)

@@ -67,16 +67,19 @@ local function build()
 		DisplayOrder = 5, -- below the lobby screen (10)
 	}, nil)
 
+	UIKit.applyScale(gui)
+
 	frame = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 8),
 		Size = UDim2.fromScale(0.36, 0.09),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.2,
+		BackgroundTransparency = 0.15,
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	make("UICorner", { CornerRadius = UDim.new(0, 10) }, frame)
+	make("UICorner", { CornerRadius = UDim.new(0, UIKit.RADIUS_LG) }, frame)
+	UIKit.stroke(frame, nil, UIKit.STROKE, 0.35)
 	-- Phones are narrow: keep the pill readable instead of letting Scale shrink it.
 	make(
 		"UISizeConstraint",

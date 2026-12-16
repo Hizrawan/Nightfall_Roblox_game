@@ -43,7 +43,9 @@ function MonsterMath.HostileTarget(
 	return math.clamp(math.floor(full * fraction + 0.5), 0, budget)
 end
 
--- Daytime wildlife wanted right now (only during Day).
+-- Wildlife wanted right now. Boars roam all day and thin out at night instead of vanishing:
+-- full in Day, half through NightPreparation, a quarter during RaidActive, gone by NightEnding
+-- (they shelter from the stalkers). Never zero while a session runs before NightEnding.
 function MonsterMath.AnimalTarget(
 	phaseName: string,
 	playerCount: number,
@@ -51,10 +53,21 @@ function MonsterMath.AnimalTarget(
 	perPlayer: number,
 	budget: number
 ): number
-	if phaseName ~= "Day" or playerCount <= 0 then
+	if playerCount <= 0 then
 		return 0
 	end
-	return math.clamp(base + perPlayer * playerCount, 0, budget)
+	local fraction = 0
+	if phaseName == "Day" then
+		fraction = 1
+	elseif phaseName == "NightPreparation" then
+		fraction = 0.5
+	elseif phaseName == "RaidActive" then
+		fraction = 0.25
+	end
+	if fraction <= 0 then
+		return 0
+	end
+	return math.clamp(math.floor((base + perPlayer * playerCount) * fraction + 0.5), 0, budget)
 end
 
 -- Lower is better. Damage a player dealt to the monster (threat) pulls its attention.

@@ -20,7 +20,7 @@ local UIKit = require(script.Parent.UIKit)
 local make = UIKit.make
 local makeLabel = UIKit.makeLabel
 
-local SLOT_SIZE = 56 -- matches InventoryUI / CraftingUI so the buttons line up with the hotbar
+local SLOT_SIZE = 56 -- hotbar slot size, used for the toast offset above the hotbar
 local TOAST_DURATION = 3
 local ROW_HEIGHT = 40
 
@@ -49,24 +49,53 @@ local function hasFlag(): boolean
 	return false
 end
 
+-- Themed action button: card fill (or accent for the panel's primary action, danger fill for a
+-- destructive one), theme radius, hairline border and hover feedback.
 local function makeButton(text: string, color: Color3, parent: Instance, onActivated: () -> ()): any
+	local primary = color == UIKit.COLOR_ACCENT
+	local danger = color == UIKit.COLOR_DANGER_SOFT
+	local textColor = UIKit.COLOR_TEXT
+	if primary then
+		textColor = Color3.new(1, 1, 1)
+	elseif danger then
+		textColor = Color3.fromRGB(255, 168, 168)
+	end
 	local button = make("TextButton", {
 		Text = text,
 		TextScaled = true,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = UIKit.COLOR_TEXT,
+		Font = UIKit.FONT_TITLE,
+		TextSize = 15,
+		TextColor3 = textColor,
 		BackgroundColor3 = color,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
 	}, parent)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, button)
-	make("UITextSizeConstraint", { MaxTextSize = 18 }, button)
+	UIKit.corner(button, UIKit.RADIUS_MD)
+	UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
+	make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
 	make("UIPadding", {
 		PaddingLeft = UDim.new(0, 4),
 		PaddingRight = UDim.new(0, 4),
 		PaddingTop = UDim.new(0, 3),
 		PaddingBottom = UDim.new(0, 3),
 	}, button)
+	if primary then
+		UIKit.hover(
+			button,
+			UIKit.COLOR_ACCENT,
+			Color3.fromRGB(96, 172, 240),
+			UIKit.COLOR_ACCENT_DEEP
+		)
+	elseif danger then
+		UIKit.hover(
+			button,
+			UIKit.COLOR_DANGER_SOFT,
+			Color3.fromRGB(104, 44, 48),
+			Color3.fromRGB(72, 30, 34)
+		)
+	else
+		UIKit.hover(button)
+	end
 	button.Activated:Connect(function()
 		if button:GetAttribute("Disabled") ~= true then
 			onActivated()
@@ -169,7 +198,7 @@ local function render()
 		local levelText = Locale.get("base.level." .. member.level)
 		local canEdit = base.myLevel == "Owner" and member.userId ~= localUserId
 		if canEdit then
-			local button = makeButton(levelText, UIKit.COLOR_ACCENT, row, function()
+			local button = makeButton(levelText, UIKit.COLOR_CARD, row, function()
 				BaseController.SetPermission(member.userId, nextLevel(member.level))
 			end)
 			button.Position = UDim2.fromScale(0.55, 0.12)
@@ -208,26 +237,35 @@ local function build()
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 5,
 	}, nil)
+	UIKit.applyScale(gui)
+	-- Bottom-left action column (shared with CraftUI index 1 and BuildUI index 2): stacked up
+	-- from above the EmoteBar, 6px gap, clear of the hotbar in the centre of the screen.
+	local emoteBarHeight = UIKit.touchHeight(44, gui)
+	local buttonHeight = UIKit.touchHeight(40, gui)
 	root = make(
 		"Frame",
 		{ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false },
 		gui
 	)
 
-	-- Base button: left of the Craft button, which sits left of the hotbar.
+	-- Base button: index 0 of the column (bottom slot, just above the EmoteBar).
 	local toggle = make("TextButton", {
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(0.5, -(5 * (SLOT_SIZE + 6) / 2) - 6 - (SLOT_SIZE + 8) - 6, 1, -12),
-		Size = UDim2.fromOffset(SLOT_SIZE + 8, SLOT_SIZE),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		BorderSizePixel = 0,
-		Font = Enum.Font.GothamBold,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 12, 1, -(emoteBarHeight + 18)),
+		Size = UDim2.fromOffset(108, buttonHeight),
+		BackgroundColor3 = UIKit.COLOR_CARD,
 		TextColor3 = UIKit.COLOR_TEXT,
+		Font = UIKit.FONT_TITLE,
+		TextSize = 15,
 		TextScaled = true,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
 		Text = Locale.get("base.toggle") .. " [N]",
 	}, root)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, toggle)
-	make("UITextSizeConstraint", { MaxTextSize = 16 }, toggle)
+	UIKit.corner(toggle, UIKit.RADIUS_MD)
+	UIKit.stroke(toggle, nil, UIKit.STROKE, 0.45)
+	UIKit.hover(toggle)
+	make("UITextSizeConstraint", { MaxTextSize = 15 }, toggle)
 	toggle.Activated:Connect(togglePanel)
 
 	panel = make("Frame", {
@@ -239,7 +277,7 @@ local function build()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, root)
-	make("UICorner", { CornerRadius = UDim.new(0, 10) }, panel)
+	UIKit.panelChrome(panel)
 	make(
 		"UISizeConstraint",
 		{ MinSize = Vector2.new(260, 200), MaxSize = Vector2.new(320, 480) },

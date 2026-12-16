@@ -24,7 +24,7 @@ function RecruitmentUI.Start()
 
 	local gui = UIKit.make(
 		"ScreenGui",
-		{ Name = "RecruitmentUI", ResetOnSpawn = false },
+		{ Name = "RecruitmentUI", ResetOnSpawn = false, DisplayOrder = 10 },
 		Players.LocalPlayer:WaitForChild("PlayerGui")
 	)
 	UIKit.applyScale(gui)
@@ -38,11 +38,12 @@ function RecruitmentUI.Start()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 8) }, panel)
+	UIKit.corner(panel, UIKit.RADIUS_LG)
+	UIKit.stroke(panel)
 	local title = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(16, 12),
 		Size = UDim2.new(1, -32, 0, 30),
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
 		TextColor3 = UIKit.COLOR_DANGER,
 	})
 	local body = UIKit.makeLabel("", panel, {
@@ -59,32 +60,18 @@ function RecruitmentUI.Start()
 		Size = UDim2.new(1, -32, 0, 22),
 		TextColor3 = UIKit.COLOR_DAY,
 	})
-	local joinButton = UIKit.make("TextButton", {
+	local joinButton = UIKit.primaryButton(panel, Locale.get("recruit.join"), nil, {
 		Position = UDim2.fromOffset(16, 140),
 		Size = UDim2.new(0.5, -22, 0, UIKit.touchHeight(48, gui)),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		BorderSizePixel = 0,
-		Text = Locale.get("recruit.join"),
-		TextColor3 = UIKit.COLOR_TEXT,
-		Font = Enum.Font.GothamBold,
 		TextScaled = true,
-		AutoButtonColor = true,
-	}, panel)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 6) }, joinButton)
+	})
 	UIKit.make("UITextSizeConstraint", { MaxTextSize = 20 }, joinButton)
-	local rejectButton = UIKit.make("TextButton", {
+	local rejectButton = UIKit.dangerButton(panel, Locale.get("recruit.reject"), nil, {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -16, 0, 140),
 		Size = UDim2.new(0.5, -22, 0, UIKit.touchHeight(48, gui)),
-		BackgroundColor3 = UIKit.COLOR_DANGER,
-		BorderSizePixel = 0,
-		Text = Locale.get("recruit.reject"),
-		TextColor3 = UIKit.COLOR_TEXT,
-		Font = Enum.Font.GothamBold,
 		TextScaled = true,
-		AutoButtonColor = true,
-	}, panel)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 6) }, rejectButton)
+	})
 	UIKit.make("UITextSizeConstraint", { MaxTextSize = 20 }, rejectButton)
 	local countdown = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(16, 204),
@@ -98,10 +85,15 @@ function RecruitmentUI.Start()
 		Position = UDim2.fromScale(0.5, 0.27),
 		Size = UDim2.new(0.8, 0, 0, 40),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Visible = false,
 	})
+	UIKit.corner(toast, UIKit.RADIUS_SM)
+	UIKit.stroke(toast)
 
 	local function showToast(text: string)
 		toastToken += 1

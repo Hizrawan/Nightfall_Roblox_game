@@ -23,6 +23,7 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
+local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 
@@ -81,7 +82,10 @@ end
 -- L12: Builder level 3 needs fewer materials for the Claim Flag.
 local function ingredientsFor(player: Player, recipe: RecipeConfig.Recipe): { [string]: number }
 	if recipe.Id == "ClaimFlag" then
-		return ClassMath.Discount(recipe.Ingredients, ClassModifiers.Get(player, "FlagCostReduction"))
+		return ClassMath.Discount(
+			recipe.Ingredients,
+			ClassModifiers.Get(player, "FlagCostReduction")
+		)
 	end
 	return recipe.Ingredients
 end
@@ -131,8 +135,7 @@ local function finish(player: Player, entry: PendingCraft)
 		fail(player, entry.recipeId, reason or "Unknown")
 		return
 	end
-	local swapped, swapReason =
-		InventoryService.Exchange(
+	local swapped, swapReason = InventoryService.Exchange(
 		player,
 		ingredientsFor(player, recipe),
 		recipe.ResultItem,
@@ -143,6 +146,7 @@ local function finish(player: Player, entry: PendingCraft)
 		return
 	end
 	respond(player, { event = "Completed", recipeId = entry.recipeId })
+	ActionAnim.Player(player, "CraftDone") -- replaces the loop with a short finish nod
 	CraftingService.Crafted:Fire(player, entry.recipeId, recipe.ResultItem, recipe.ResultQty)
 end
 
@@ -173,6 +177,7 @@ function CraftingService.StartCraft(player: Player, recipeId: string): (boolean,
 		startedAt = workspace:GetServerTimeNow(),
 		duration = duration,
 	})
+	ActionAnim.Player(player, "Craft", { duration = duration })
 	task.delay(duration, finish, player, entry)
 	return true, nil
 end
@@ -184,7 +189,8 @@ function CraftingService.CancelCraft(player: Player): boolean
 	end
 	pending[player] = nil
 	respond(player, { event = "Cancelled", recipeId = entry.recipeId })
-	return true
+	ActionAnim.Player(player, "CancelCraft")
+	return true, nil
 end
 
 function CraftingService.IsCrafting(player: Player): boolean
@@ -233,6 +239,7 @@ function CraftingService.SetOpen(isOpen: boolean)
 	if not isOpen then
 		for player, entry in pending do
 			respond(player, { event = "Cancelled", recipeId = entry.recipeId })
+			ActionAnim.Player(player, "CancelCraft")
 		end
 		table.clear(pending)
 	end

@@ -46,15 +46,7 @@ function MissionUI.Start()
 	)
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.make("TextButton", {
-		Position = UDim2.fromOffset(140, 100),
-		Size = UDim2.fromOffset(120, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextSize = 16,
-		Font = Enum.Font.GothamMedium,
-		Text = "Misi",
-	}, gui)
+	local toggle = UIKit.menuButton(gui, "Misi", "left", 1, 0)
 	local dot = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -4, 0, 4),
@@ -73,17 +65,12 @@ function MissionUI.Start()
 		ScrollBarThickness = 6,
 		Visible = false,
 	}, gui)
+	UIKit.panelChrome(panel)
 	UIKit.make(
 		"UIListLayout",
 		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
 		panel
 	)
-	UIKit.make("UIPadding", {
-		PaddingTop = UDim.new(0, 6),
-		PaddingBottom = UDim.new(0, 6),
-		PaddingLeft = UDim.new(0, 6),
-		PaddingRight = UDim.new(0, 6),
-	}, panel)
 
 	local toast = UIKit.makeLabel("", gui, {
 		AnchorPoint = Vector2.new(0.5, 1),

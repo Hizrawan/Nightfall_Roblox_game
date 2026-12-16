@@ -12,7 +12,7 @@ export type NodeSpec = {
 	MaxHealth: number,
 	BaseYield: number, -- items per hit before the tool tier multiplier
 	ToolClass: string?, -- nil = bare hands allowed
-	MinTier: number, -- minimum tool tier (0 = hands)
+	MinTier: number, -- minimum tool tier; 0 = bare hands allowed (a matching tool still gives its bonus)
 	Respawn: number, -- seconds, before jitter (GDD: tree 5, rock 7, bush 3 min)
 }
 
@@ -22,13 +22,16 @@ export type TierSpec = {
 }
 
 local NODES: { [string]: NodeSpec } = {
+	-- MinTier 0: bare hands can chop / mine at tier 0 (slower, lower yield). A matching tool
+	-- (tier 1) still applies its bonus. This keeps Wood and Stone reachable before the first
+	-- axe / pickaxe is crafted; otherwise StoneAxe / StonePickaxe recipes would deadlock.
 	Tree = {
 		NodeType = "Tree",
 		ItemId = "Wood",
 		MaxHealth = 100,
 		BaseYield = 2,
 		ToolClass = "Axe",
-		MinTier = 1,
+		MinTier = 0,
 		Respawn = 5 * MINUTE,
 	},
 	Rock = {
@@ -37,7 +40,7 @@ local NODES: { [string]: NodeSpec } = {
 		MaxHealth = 120,
 		BaseYield = 2,
 		ToolClass = "Pickaxe",
-		MinTier = 1,
+		MinTier = 0,
 		Respawn = 7 * MINUTE,
 	},
 	Bush = {

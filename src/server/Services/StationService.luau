@@ -22,6 +22,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 
@@ -239,6 +240,7 @@ function StationService.Place(player: Player, itemId: string): (boolean, string?
 	model:SetAttribute("IslandId", WorldConfig.IslandId)
 	CollectionService:AddTag(model, TAG)
 	model.Parent = getFolder()
+	ActionAnim.Player(player, "Build")
 	StationService.Placed:Fire(player, stationType, model)
 	return true, nil
 end

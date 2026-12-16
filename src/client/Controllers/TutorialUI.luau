@@ -1,6 +1,6 @@
 --!strict
 -- TutorialUI (L9, GDD Phase 2 Bab 10): the beginner guide as a small tracker + a checklist panel + first-time hints.
---   * Tracker (top right): "Panduan 2/5 - Buat sesuatu", only while the guide is active.
+--   * Tracker (under the left menu buttons, covered by the panel when it opens): "Panduan 2/5 - Buat sesuatu", only while the guide is active.
 --   * Panel: the five steps with progress, a Skip button (two taps: "Lewati" then "Yakin?") and, once finished or skipped,
 --     a closing message. Opened by the "Panduan" button (only while active) or the lobby Tutorial Portal prompt (always).
 --   * Hints: the first time the player opens the bag / craft / build / base menu (their key), a short tooltip. Only while the
@@ -46,26 +46,18 @@ function TutorialUI.Start()
 
 	local payload: TutorialMath.Payload? = nil
 
-	local toggle = UIKit.make("TextButton", {
-		Position = UDim2.fromOffset(652, 100),
-		Size = UDim2.fromOffset(120, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextSize = 16,
-		Font = Enum.Font.GothamMedium,
-		Text = "Panduan",
-		Visible = false,
-	}, gui)
+	local toggle = UIKit.menuButton(gui, "Panduan", "right", 0, 0)
+	toggle.Visible = false
 
 	local tracker = UIKit.makeLabel("", gui, {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 64),
+		Position = UDim2.fromOffset(10, 164),
 		Size = UDim2.fromOffset(280, 34),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BackgroundTransparency = 0.2,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Visible = false,
 	})
+	UIKit.corner(tracker, UIKit.RADIUS_SM)
 	UIKit.make(
 		"UIPadding",
 		{ PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) },
@@ -86,12 +78,7 @@ function TutorialUI.Start()
 		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
 		panel
 	)
-	UIKit.make("UIPadding", {
-		PaddingTop = UDim.new(0, 6),
-		PaddingBottom = UDim.new(0, 6),
-		PaddingLeft = UDim.new(0, 6),
-		PaddingRight = UDim.new(0, 6),
-	}, panel)
+	UIKit.panelChrome(panel)
 
 	local hintLabel = UIKit.makeLabel("", gui, {
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -128,7 +115,12 @@ function TutorialUI.Start()
 
 	local function render()
 		for _, child in panel:GetChildren() do
-			if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+			if
+				not child:IsA("UIListLayout")
+				and not child:IsA("UIPadding")
+				and not child:IsA("UICorner")
+				and not child:IsA("UIStroke")
+			then
 				child:Destroy()
 			end
 		end

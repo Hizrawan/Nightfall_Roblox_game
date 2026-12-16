@@ -8,6 +8,15 @@ export type WeaponSpec = {
 	Wear: number, -- durability lost per hit that lands
 }
 
+export type SwingStyle = "Punch" | "Slash" | "Chop" | "Mine" | "Thrust"
+
+-- Presentation timing of one swing (used by the server hit wind-up and the client pose).
+export type SwingAnim = {
+	Style: SwingStyle,
+	Windup: number, -- seconds from the click to the hit check (matches the strike in the pose)
+	Duration: number, -- seconds of the visual swing; keep <= Cooldown
+}
+
 local FISTS: WeaponSpec = table.freeze({ Damage = 5, Range = 6, Cooldown = 0.8, Wear = 0 })
 
 local WEAPONS: { [string]: WeaponSpec } = table.freeze({
@@ -17,9 +26,28 @@ local WEAPONS: { [string]: WeaponSpec } = table.freeze({
 	StonePickaxe = table.freeze({ Damage = 10, Range = 6.5, Cooldown = 1, Wear = 1 }),
 })
 
+local SWING_ANIMS: { [string]: SwingAnim } = table.freeze({
+	Fists = table.freeze({ Style = "Punch", Windup = 0.09, Duration = 0.3 }),
+	Machete = table.freeze({ Style = "Slash", Windup = 0.12, Duration = 0.38 }),
+	WoodenSpear = table.freeze({ Style = "Thrust", Windup = 0.16, Duration = 0.45 }),
+	StoneAxe = table.freeze({ Style = "Chop", Windup = 0.16, Duration = 0.42 }),
+	StonePickaxe = table.freeze({ Style = "Mine", Windup = 0.16, Duration = 0.42 }),
+})
+
 local CombatConfig = {}
 
 CombatConfig.Fists = FISTS
 CombatConfig.Weapons = WEAPONS
+
+-- Animation timing for a weapon id (nil / unknown = bare-hand punch).
+function CombatConfig.GetSwingAnimation(weaponId: string?): SwingAnim
+	if weaponId then
+		local anim = SWING_ANIMS[weaponId]
+		if anim then
+			return anim
+		end
+	end
+	return SWING_ANIMS.Fists
+end
 
 return CombatConfig

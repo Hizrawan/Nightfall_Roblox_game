@@ -8,6 +8,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
+local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local Services = ServerScriptService.Services
 local GroupService = require(Services.GroupService)
 local InventoryService = require(Services.InventoryService)
@@ -120,8 +121,16 @@ local function activate(activator: Player)
 	for _, player in team do
 		members[player] = now()
 	end
-	run = { mode = mode, members = members, spent = table.clone(cost), endsAt = now() + mode.Duration }
+	run = {
+		mode = mode,
+		members = members,
+		spent = table.clone(cost),
+		endsAt = now() + mode.Duration,
+	}
 	broadcast("Active", { endsAt = now() + mode.Duration })
+	for _, player in team do
+		ActionAnim.Player(player, "Extract")
+	end
 end
 
 local function tick()

@@ -44,10 +44,35 @@ local function nameOf(payload: Types.CombatFeedbackPayload): string
 	return payload.name or ""
 end
 
-local function attack()
-	if PhaseController.GetSessionState() == "InSession" then
-		attackRemote:FireServer()
+-- Turns the local character toward the horizontal aim direction. Done on the client (the local
+-- character is client-owned, so this replicates cleanly); the server must not write the root
+-- CFrame, which used to fight the controller and snap the avatar sideways.
+local function faceAim(direction: Vector3)
+	local character = Players.LocalPlayer.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if root and root:IsA("BasePart") then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + direction)
 	end
+end
+
+-- Sends the camera's horizontal look direction as aim; the server clamps it to the ground
+-- plane and still decides whether anything is hit (client aim is only an intent).
+local function attack()
+	if PhaseController.GetSessionState() ~= "InSession" then
+		return
+	end
+	local camera = workspace.CurrentCamera
+	if camera then
+		local look = camera.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude > 0.05 then
+			local direction = flat.Unit
+			faceAim(direction)
+			attackRemote:FireServer(direction)
+			return
+		end
+	end
+	attackRemote:FireServer()
 end
 
 local function renderVisibility()
@@ -61,6 +86,8 @@ local function build()
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 4,
 	}, nil)
+	UIKit.applyScale(gui)
+
 	-- Above the mobile jump button.
 	button = make("TextButton", {
 		AnchorPoint = Vector2.new(1, 1),
@@ -71,10 +98,18 @@ local function build()
 		Font = Enum.Font.GothamBold,
 		TextColor3 = UIKit.COLOR_TEXT,
 		TextScaled = true,
+		AutoButtonColor = false,
 		Text = Locale.get("combat.attack") .. " [R]",
 		Visible = false,
 	}, gui)
 	make("UICorner", { CornerRadius = UDim.new(1, 0) }, button)
+	UIKit.stroke(button, nil, UIKit.STROKE_SELECTED, 0.3)
+	UIKit.hover(
+		button,
+		UIKit.COLOR_DANGER,
+		Color3.fromRGB(218, 92, 92),
+		Color3.fromRGB(160, 54, 54)
+	)
 	make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
 	button.Activated:Connect(attack)
 	messageLabel = makeLabel("", gui, {

@@ -13,17 +13,26 @@ local BANNER_SECONDS = 6
 local RaidUI = {}
 
 function RaidUI.Start()
-	local gui = UIKit.make("ScreenGui", { Name = "RaidUI", ResetOnSpawn = false },
-		Players.LocalPlayer:WaitForChild("PlayerGui"))
+	local gui = UIKit.make(
+		"ScreenGui",
+		{ Name = "RaidUI", ResetOnSpawn = false, DisplayOrder = 8 },
+		Players.LocalPlayer:WaitForChild("PlayerGui")
+	)
+	UIKit.applyScale(gui)
 	local banner = UIKit.makeLabel("", gui, {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0.18),
 		Size = UDim2.new(0.8, 0, 0, 40),
-		BackgroundColor3 = UIKit.COLOR_DANGER,
-		BackgroundTransparency = 0.15,
+		BackgroundColor3 = UIKit.COLOR_PANEL,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Visible = false,
 	})
+	UIKit.corner(banner, UIKit.RADIUS_SM)
+	UIKit.stroke(banner, UIKit.COLOR_DANGER)
 	local token = 0
 	Remotes.get("RaidAlert").OnClientEvent:Connect(function(event: string)
 		token += 1

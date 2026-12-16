@@ -62,7 +62,10 @@ local function unlock(player: Player, id: string)
 			continue
 		end
 		-- Pay first: the reward id makes a retry harmless.
-		local paid = RewardService.Grant(player, { rewardId = "Ach:" .. id, source = "Achievement", coins = def.Coins })
+		local paid = RewardService.Grant(
+			player,
+			{ rewardId = "Ach:" .. id, source = "Achievement", coins = def.Coins }
+		)
 		if paid.status ~= "Granted" and paid.status ~= "Duplicate" then
 			return
 		end
@@ -150,7 +153,11 @@ function AchievementService.Start()
 				local player = Players:GetPlayerByUserId(userId)
 				if player then
 					checkStats(player)
-					if victory.type == "Flee" and #victory.playerIds >= 2 and trackOf(userId).allied then
+					if
+						victory.type == "Flee"
+						and #victory.playerIds >= 2
+						and trackOf(userId).allied
+					then
 						progress(player, "Social", 1)
 					end
 				end

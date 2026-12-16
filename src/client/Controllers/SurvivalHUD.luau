@@ -40,13 +40,14 @@ local function makeBar(key: string, order: number, color: Color3)
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BorderSizePixel = 0,
 	}, root)
-	make("UICorner", { CornerRadius = UDim.new(0, 6) }, back)
+	make("UICorner", { CornerRadius = UDim.new(0, UIKit.RADIUS_SM) }, back)
+	UIKit.stroke(back, nil, UIKit.STROKE, 0.55)
 	local fill = make("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = color,
 		BorderSizePixel = 0,
 	}, back)
-	make("UICorner", { CornerRadius = UDim.new(0, 6) }, fill)
+	make("UICorner", { CornerRadius = UDim.new(0, UIKit.RADIUS_SM) }, fill)
 	local label = makeLabel("", back, {
 		Position = UDim2.fromOffset(8, 2),
 		Size = UDim2.new(1, -16, 1, -4),
@@ -74,6 +75,7 @@ end
 local function render()
 	local hunger = player:GetAttribute("Hunger")
 	local thirst = player:GetAttribute("Thirst")
+	local stamina = player:GetAttribute("Stamina")
 	local show = PhaseController.GetSessionState() == "InSession"
 		and type(hunger) == "number"
 		and type(thirst) == "number"
@@ -90,6 +92,11 @@ local function render()
 	)
 	setBar("hunger", hunger :: number, GameConfig.Survival.MaxHunger)
 	setBar("thirst", thirst :: number, GameConfig.Survival.MaxThirst)
+	setBar(
+		"stamina",
+		if type(stamina) == "number" then stamina else GameConfig.Movement.Stamina.Max,
+		GameConfig.Movement.Stamina.Max
+	)
 	if messageLabel.Visible and os.clock() >= messageUntil then
 		messageLabel.Visible = false
 	end
@@ -123,7 +130,8 @@ local function bandageAlly()
 	if not root.Visible or ClassController.Modifier("BandageAlly") < 1 then
 		return
 	end
-	local own = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local own = player.Character
+		and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not own then
 		return
 	end
@@ -133,7 +141,13 @@ local function bandageAlly()
 		local character = other.Character
 		local part = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		if other ~= player and part and humanoid and humanoid.Health > 0 and humanoid.Health < humanoid.MaxHealth then
+		if
+			other ~= player
+			and part
+			and humanoid
+			and humanoid.Health > 0
+			and humanoid.Health < humanoid.MaxHealth
+		then
 			local distance = (part.Position - own.Position).Magnitude
 			if distance <= bestDistance then
 				best, bestDistance = other, distance
@@ -147,16 +161,24 @@ end
 
 local function makeButton(itemId: string, xScale: number, row: number?)
 	local button = make("TextButton", {
-		Position = UDim2.new(xScale, if xScale > 0 then 3 else 0, 0, 3 * (BAR_HEIGHT + 4) + (row or 0) * 48),
+		Position = UDim2.new(
+			xScale,
+			if xScale > 0 then 3 else 0,
+			0,
+			4 * (BAR_HEIGHT + 4) + (row or 0) * 48
+		),
 		Size = UDim2.new(0.5, -3, 0, 44),
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
 		Font = Enum.Font.GothamBold,
 		TextColor3 = UIKit.COLOR_TEXT,
 		TextScaled = true,
+		AutoButtonColor = false,
 		Text = "",
 	}, root)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, button)
+	make("UICorner", { CornerRadius = UDim.new(0, UIKit.RADIUS_MD) }, button)
+	UIKit.stroke(button, nil, UIKit.STROKE, 0.4)
+	UIKit.hover(button)
 	make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
 	button.Activated:Connect(function()
 		if itemId == "BandageAlly" then
@@ -175,16 +197,18 @@ local function build()
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 4,
 	}, nil)
+	UIKit.applyScale(gui)
 	root = make("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 12, 0.45, 0),
-		Size = UDim2.fromOffset(200, 3 * (BAR_HEIGHT + 4) + 92 + 28),
+		Size = UDim2.fromOffset(200, 4 * (BAR_HEIGHT + 4) + 92 + 28),
 		BackgroundTransparency = 1,
 		Visible = false,
 	}, gui)
 	makeBar("health", 1, Color3.fromRGB(190, 60, 60))
 	makeBar("hunger", 2, Color3.fromRGB(190, 130, 50))
 	makeBar("thirst", 3, Color3.fromRGB(60, 120, 200))
+	makeBar("stamina", 4, Color3.fromRGB(72, 196, 168))
 	makeButton("Food", 0)
 	makeButton("Water", 0.5)
 	makeButton("Bandage", 0, 1)

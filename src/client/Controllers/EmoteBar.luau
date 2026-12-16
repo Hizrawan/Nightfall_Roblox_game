@@ -23,6 +23,8 @@ function EmoteBar.Start()
 		Players.LocalPlayer:WaitForChild("PlayerGui")
 	)
 	UIKit.applyScale(gui)
+	-- Height contract: the bottom-left action column (Base / Craft / Build) stacks itself above
+	-- this bar and derives the same number with UIKit.touchHeight(44, gui) - keep them in sync.
 	local height = UIKit.touchHeight(44, gui)
 	local bar = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(0, 1),
@@ -43,12 +45,19 @@ function EmoteBar.Start()
 			Size = UDim2.fromOffset(108, height),
 			BackgroundColor3 = UIKit.COLOR_CARD,
 			TextColor3 = UIKit.COLOR_TEXT,
-			TextSize = 14,
-			Font = Enum.Font.GothamMedium,
+			Font = UIKit.FONT_TITLE,
+			TextSize = 15,
+			TextScaled = true,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
 			Text = "",
 			LayoutOrder = index,
 			Visible = false,
 		}, bar)
+		UIKit.corner(button, UIKit.RADIUS_MD)
+		UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
+		UIKit.make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
+		UIKit.hover(button)
 		button.Activated:Connect(function()
 			CosmeticController.PlayEmote(index)
 		end)

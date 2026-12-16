@@ -138,9 +138,10 @@ becomes Solo players and gets a small kit. Flags also return home when the raid 
 
 Build the graybox first, then Play (Studio grants a stone axe and pickaxe, `GameConfig.Dev`). When the
 session starts, nodes appear in the Forest (trees, bushes, fruit), Rocky Highlands (boulders, scrap) and
-Beach (bushes, springs, scrap). Walk up and hold the prompt (E on keyboard). Trees need an axe,
-boulders and scrap piles need a pickaxe; bushes, fruit and springs work bare-handed. The bag opens with
-the Bag button or the B key. Node counts, yields, respawn times and the soft cap are in
+Beach (bushes, springs, scrap). Walk up and hold the prompt (E on keyboard). Trees and boulders can be
+worked bare-handed at tier 0; a stone axe / pickaxe speeds them up and raises the yield. Scrap piles
+still need a pickaxe, while bushes, fruit and springs work bare-handed. The bag opens with the Bag
+button or the B key. Node counts, yields, respawn times and the soft cap are in
 `src/shared/ResourceConfig.luau` and `GameConfig.Resources`.
 
 ## Testing survival (M8)

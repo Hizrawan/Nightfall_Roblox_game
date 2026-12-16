@@ -29,7 +29,12 @@ local ITEMS: { [string]: ItemDef } = {
 	MedicalSupply = { Id = "MedicalSupply", Kind = "Resource", StackSize = 10, Rarity = "Uncommon" },
 	Bandage = { Id = "Bandage", Kind = "Resource", StackSize = 10, Rarity = "Common" },
 	SignalFlare = { Id = "SignalFlare", Kind = "Resource", StackSize = 5, Rarity = "Uncommon" },
-	NavigationDevice = { Id = "NavigationDevice", Kind = "Resource", StackSize = 5, Rarity = "Rare" },
+	NavigationDevice = {
+		Id = "NavigationDevice",
+		Kind = "Resource",
+		StackSize = 5,
+		Rarity = "Rare",
+	},
 
 	StoneAxe = {
 		Id = "StoneAxe",

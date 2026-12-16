@@ -16,26 +16,20 @@ function AllianceUI.Start()
 	local me = Players.LocalPlayer
 	local playerGui = me:WaitForChild("PlayerGui")
 	local gui = UIKit.make("ScreenGui", { Name = "AllianceUI", ResetOnSpawn = false }, playerGui)
+	UIKit.applyScale(gui)
 	local markers = UIKit.make("Folder", { Name = "Markers" }, gui)
 	local state: any = { allies = {}, invites = {} }
 
-	local toggle = UIKit.make("TextButton", {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 80),
-		Size = UDim2.fromOffset(120, 44),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextSize = 16,
-	}, gui)
+	local toggle = UIKit.menuButton(gui, Locale.get("ally.title"), "left", 2, 1)
 	local panel = UIKit.make("ScrollingFrame", {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 130),
+		Position = UDim2.fromOffset(12, 160),
 		Size = UDim2.fromOffset(260, 260),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
 		Visible = false,
 	}, gui)
+	UIKit.panelChrome(panel)
 	UIKit.make("UIListLayout", { Padding = UDim.new(0, 4) }, panel)
 
 	local function row(text: string, onClick: (() -> ())?)

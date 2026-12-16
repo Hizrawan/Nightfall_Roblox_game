@@ -11,16 +11,15 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local groupList: Types.GroupListPayload = { teams = {}, mine = nil, formationOpen = true }
-local lobbyStatus: Types.LobbyStatusPayload =
-	{
-		playerCount = 0,
-		minPlayers = GameConfig.Lobby.MinPlayers,
-		playersInZone = 0,
-		waitForPlayers = GameConfig.Lobby.WaitForPlayers,
-		waitingForPlayers = false,
-		countdownEndsAt = nil,
-		countdownMode = nil,
-	}
+local lobbyStatus: Types.LobbyStatusPayload = {
+	playerCount = 0,
+	minPlayers = GameConfig.Lobby.MinPlayers,
+	playersInZone = 0,
+	waitForPlayers = GameConfig.Lobby.WaitForPlayers,
+	waitingForPlayers = false,
+	countdownEndsAt = nil,
+	countdownMode = nil,
+}
 
 local playSoloRemote: RemoteEvent? = nil
 local createRemote: RemoteEvent? = nil

@@ -130,7 +130,10 @@ local function countPlayersInStartZone(excluding: Player?): number
 	return count
 end
 
-local function buildLobbyStatus(playerCount: number, playersInZone: number): Types.LobbyStatusPayload
+local function buildLobbyStatus(
+	playerCount: number,
+	playersInZone: number
+): Types.LobbyStatusPayload
 	return {
 		playerCount = playerCount,
 		minPlayers = minPlayers(),
@@ -388,10 +391,7 @@ end
 
 -- Schedules the selected start mode or begins waiting for the configured number of players.
 -- Returns a stable error code when the player's request cannot be accepted.
-function SessionService.RequestStart(
-	player: Player,
-	mode: Types.LobbyStartMode
-): (boolean, string?)
+function SessionService.RequestStart(player: Player, mode: Types.LobbyStartMode): (boolean, string?)
 	if SessionService.GetState() ~= "Lobby" then
 		return false, "NotInLobby"
 	end
@@ -616,9 +616,13 @@ function SessionService.End(reason: string)
 	end)
 	local startedAt = if session then session.startedAt else workspace:GetServerTimeNow()
 	safe("VictoryService.SendSummary", function()
-		VictoryService.SendSummary(reason, workspace:GetServerTimeNow() - startedAt, function(player: Player)
-			return NightRecordService.GetTotals(player.UserId)
-		end)
+		VictoryService.SendSummary(
+			reason,
+			workspace:GetServerTimeNow() - startedAt,
+			function(player: Player)
+				return NightRecordService.GetTotals(player.UserId)
+			end
+		)
 	end)
 	SessionService.Ended:Fire(reason)
 

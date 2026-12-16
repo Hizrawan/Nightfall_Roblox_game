@@ -67,15 +67,7 @@ function AdminUI.Start()
 		)
 		UIKit.applyScale(gui)
 
-		local toggle = UIKit.make("TextButton", {
-			Position = UDim2.fromOffset(892, 100),
-			Size = UDim2.fromOffset(100, UIKit.touchHeight(44, gui)),
-			BackgroundColor3 = COLOR_NOTICE,
-			TextColor3 = Color3.fromRGB(30, 30, 30),
-			TextSize = 16,
-			Font = Enum.Font.GothamBold,
-			Text = "Admin",
-		}, gui)
+		local toggle = UIKit.menuButton(gui, "Admin", "right", 0, 2)
 
 		local panel = UIKit.make("ScrollingFrame", {
 			Position = UDim2.fromOffset(12, 160),
@@ -91,12 +83,7 @@ function AdminUI.Start()
 			{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
 			panel
 		)
-		UIKit.make("UIPadding", {
-			PaddingTop = UDim.new(0, 6),
-			PaddingBottom = UDim.new(0, 6),
-			PaddingLeft = UDim.new(0, 6),
-			PaddingRight = UDim.new(0, 6),
-		}, panel)
+		UIKit.panelChrome(panel)
 
 		local order = 0
 		local function nextOrder(): number

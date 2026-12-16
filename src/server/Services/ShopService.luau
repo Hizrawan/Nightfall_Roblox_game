@@ -439,7 +439,10 @@ end
 
 -- L12: `handler(player, receiptId)` returns true only once the purchase is granted AND saved.
 function ShopService.RegisterProductHandler(productId: number, handler: (Player, string) -> boolean)
-	assert(not productHandlers[productId] and not ShopConfig.ByProductId[productId], "product id used twice")
+	assert(
+		not productHandlers[productId] and not ShopConfig.ByProductId[productId],
+		"product id used twice"
+	)
 	productHandlers[productId] = handler
 end
 

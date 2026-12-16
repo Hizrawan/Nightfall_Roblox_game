@@ -23,6 +23,7 @@ type Service = {
 -- Add each new service module name here as its milestone lands.
 local SERVICE_ORDER: { string } = {
 	"PhaseService",
+	"MovementService", -- sprint + stamina (P3.6); owns WalkSpeed with Systems/MoveSpeed, no other service
 	"GroupService",
 	"SpawnService",
 	"InventoryService",

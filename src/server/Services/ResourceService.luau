@@ -21,6 +21,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
+local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 
@@ -175,7 +176,16 @@ local function buildModel(nodeType: string, ground: Vector3, yaw: number): (Mode
 			then Color3.fromRGB(190, 70, 50)
 			elseif nodeType == "MedCrate" then Color3.fromRGB(230, 230, 230)
 			else Color3.fromRGB(70, 110, 90)
-		main = addPart(model, "Crate", block, Vector3.new(3, 3, 3), base * CFrame.new(0, 1.5, 0), color, Enum.Material.Metal, true)
+		main = addPart(
+			model,
+			"Crate",
+			block,
+			Vector3.new(3, 3, 3),
+			base * CFrame.new(0, 1.5, 0),
+			color,
+			Enum.Material.Metal,
+			true
+		)
 	else -- WaterSpring
 		main = addPart(
 			model,
@@ -253,7 +263,9 @@ local function yieldFor(player: Player, spec: ResourceConfig.NodeSpec, multiplie
 	end
 	-- L12: Forager yield, on Wood / Stone / Fiber only.
 	local bonus = ClassModifiers.Get(player, "GatherYield")
-	if bonus > 0 and (spec.ItemId == "Wood" or spec.ItemId == "Stone" or spec.ItemId == "Fiber") then
+	if
+		bonus > 0 and (spec.ItemId == "Wood" or spec.ItemId == "Stone" or spec.ItemId == "Fiber")
+	then
 		qty = ClassMath.RoundChance(qty * (1 + bonus), rng:NextNumber())
 	end
 	return qty
@@ -288,19 +300,29 @@ local function onTriggered(player: Player, model: Model)
 
 	local now = os.clock()
 	local last = lastGather[player]
-	if last and now - last < config.GatherCooldown * (1 - ClassModifiers.Get(player, "GatherSpeed")) then
+	if
+		last
+		and now - last < config.GatherCooldown * (1 - ClassModifiers.Get(player, "GatherSpeed"))
+	then
 		return
 	end
 
-	-- Tool and tier. Bare hands only work on nodes without a ToolClass.
+	-- Tool and tier. Nodes with MinTier = 0 (Tree, Rock) can be worked bare-handed at tier 0;
+	-- a matching tool in the inventory still raises the tier / yield. Nodes with MinTier > 0
+	-- (ScrapPile) require the tool.
 	local tier = 0
 	if spec.ToolClass then
 		local best = InventoryService.GetBestToolTier(player, spec.ToolClass)
-		if best == nil or best < spec.MinTier then
+		if best ~= nil then
+			if best < spec.MinTier then
+				sendFailure(player, spec.NodeType, "Need" .. spec.ToolClass)
+				return
+			end
+			tier = best
+		elseif spec.MinTier > 0 then
 			sendFailure(player, spec.NodeType, "Need" .. spec.ToolClass)
 			return
 		end
-		tier = best
 	end
 	local tierSpec = ResourceConfig.GetTier(tier) or ResourceConfig.GetTier(0)
 	if not tierSpec then
@@ -337,6 +359,15 @@ local function onTriggered(player: Player, model: Model)
 	local payload: Types.GatherFeedbackPayload =
 		{ ok = true, nodeType = spec.NodeType, itemId = spec.ItemId, qty = added }
 	feedbackRemote:FireClient(player, payload)
+	local heldTool: string? = nil
+	if tier > 0 then
+		if spec.ToolClass == "Axe" then
+			heldTool = "StoneAxe"
+		elseif spec.ToolClass == "Pickaxe" then
+			heldTool = "StonePickaxe"
+		end
+	end
+	ActionAnim.Player(player, "Gather", { nodeType = spec.NodeType, weaponId = heldTool })
 	ResourceService.Gathered:Fire(player, spec.NodeType, spec.ItemId, added)
 end
 

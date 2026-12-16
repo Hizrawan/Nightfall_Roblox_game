@@ -26,6 +26,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 
@@ -360,6 +361,7 @@ function BaseService.ClaimBase(player: Player): (boolean, string?)
 	group.baseId = base.id
 
 	broadcast(group, nil)
+	ActionAnim.Player(player, "Claim")
 	BaseService.Claimed:Fire(base)
 	return true, nil
 end
@@ -470,7 +472,9 @@ end
 function BaseService.HandleMemberArrival(group: Types.GroupData, player: Player)
 	local base = BaseService.GetBaseOf(group)
 	if base and base.permissions[player.UserId] == nil then
-		base.permissions[player.UserId] = if config.DefaultMemberLevel == "Access" then "Access" else "Builder"
+		base.permissions[player.UserId] = if config.DefaultMemberLevel == "Access"
+			then "Access"
+			else "Builder"
 	end
 	broadcast(group, nil)
 end

@@ -20,7 +20,7 @@ function NightReportUI.Start()
 
 	local gui = UIKit.make(
 		"ScreenGui",
-		{ Name = "NightReportUI", ResetOnSpawn = false },
+		{ Name = "NightReportUI", ResetOnSpawn = false, DisplayOrder = 10 },
 		Players.LocalPlayer:WaitForChild("PlayerGui")
 	)
 	UIKit.applyScale(gui)
@@ -33,12 +33,13 @@ function NightReportUI.Start()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 8) }, panel)
+	UIKit.corner(panel, UIKit.RADIUS_LG)
+	UIKit.stroke(panel)
 
 	local title = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(16, 10),
 		Size = UDim2.new(1, -32, 0, 34),
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
 		TextColor3 = UIKit.COLOR_NIGHT,
 	})
 	local lines: { TextLabel } = {}
@@ -48,22 +49,15 @@ function NightReportUI.Start()
 			Size = UDim2.new(1, -32, 0, 24),
 		})
 	end
-	local closeButton = UIKit.make("TextButton", {
+	local closeButton = UIKit.primaryButton(panel, Locale.get("night.close"), function()
+		panel.Visible = false
+	end, {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -12),
 		Size = UDim2.fromOffset(160, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		BorderSizePixel = 0,
-		Text = Locale.get("night.close"),
-		TextColor3 = UIKit.COLOR_TEXT,
-		Font = Enum.Font.GothamBold,
 		TextScaled = true,
-	}, panel)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 6) }, closeButton)
+	})
 	UIKit.make("UITextSizeConstraint", { MaxTextSize = 20 }, closeButton)
-	closeButton.Activated:Connect(function()
-		panel.Visible = false
-	end)
 
 	remote.OnClientEvent:Connect(function(payload: Types.NightReportPayload)
 		local record = payload.record

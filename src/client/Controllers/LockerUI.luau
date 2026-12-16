@@ -55,15 +55,7 @@ function LockerUI.Start()
 	)
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.make("TextButton", {
-		Position = UDim2.fromOffset(396, 100),
-		Size = UDim2.fromOffset(120, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextSize = 16,
-		Font = Enum.Font.GothamMedium,
-		Text = "Locker",
-	}, gui)
+	local toggle = UIKit.menuButton(gui, "Locker", "left", 0, 1)
 
 	local panel = UIKit.make("Frame", {
 		Position = UDim2.fromOffset(12, 160),
@@ -71,6 +63,7 @@ function LockerUI.Start()
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		Visible = false,
 	}, gui)
+	UIKit.panelChrome(panel)
 
 	local tabHeight = UIKit.touchHeight(40, gui)
 	local tabs = UIKit.make("Frame", {

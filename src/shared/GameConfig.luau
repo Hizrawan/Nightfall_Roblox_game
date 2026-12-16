@@ -65,11 +65,13 @@ local GameConfig = {
 
 	Phases = {
 		-- Order of the cycle: Day -> NightPreparation -> RaidActive -> NightEnding
+		-- GDD Bab 10 [DECIDED]: Day 1,5 min, malam 3 min total (0,5 + 2 + 0,5),
+		-- one full cycle ~= 4,5 min => ~20-27 nights per 90-120 min session.
 		Order = { "Day", "NightPreparation", "RaidActive", "NightEnding" },
-		Day = { Duration = 11 * MINUTE, MinDuration = 30 }, -- 10-12 min
-		NightPreparation = { Duration = 2 * MINUTE, MinDuration = 10 },
-		RaidActive = { Duration = 8 * MINUTE, MinDuration = 10 },
-		NightEnding = { Duration = 2 * MINUTE, MinDuration = 10 },
+		Day = { Duration = 1.5 * MINUTE, MinDuration = 30 },
+		NightPreparation = { Duration = 0.5 * MINUTE, MinDuration = 10 },
+		RaidActive = { Duration = 2 * MINUTE, MinDuration = 10 },
+		NightEnding = { Duration = 0.5 * MINUTE, MinDuration = 10 },
 	},
 
 	-- Visual only. Gameplay decisions use server timers, never ClockTime (GDD Bab 10.1).
@@ -86,6 +88,23 @@ local GameConfig = {
 	Inventory = {
 		BagSlots = 20, -- GDD Bab 6.4, PROPOSED
 		HotbarSlots = 5,
+	},
+
+	-- Movement (GDD Phase 3 Bab P3.6 [PROPOSED]): hold Shift to sprint, paid for with stamina.
+	-- Server-authoritative: the client only sends the intent (SprintRequest), the server owns
+	-- the stamina counter, the WalkSpeed and the Player attributes `Stamina` / `Sprinting`.
+	Movement = {
+		BaseWalkSpeed = 16, -- Humanoid default; every speed modifier multiplies this
+		SprintMultiplier = 1.6,
+		Stamina = {
+			Max = 100,
+			DrainPerSecond = 14, -- only while sprinting AND moving
+			RegenPerSecond = 14,
+			RegenDelay = 1.2, -- seconds after releasing sprint before it regenerates
+			MinToStart = 12, -- stamina needed to start sprinting (an empty bar cannot start)
+		},
+		TickRate = 0.25, -- seconds between server stamina updates
+		RateLimit = { Max = 12, Window = 5 }, -- SprintRequest calls per player per window
 	},
 
 	-- Per-node tables (drops, tiers, zone counts) live in ResourceConfig.
@@ -224,12 +243,24 @@ local GameConfig = {
 		Group = {
 			MinPlayers = 2,
 			Duration = 4 * MINUTE,
-			Cost = { Fuel = 2, SignalFlare = 1, RadioPart = 2, MedicalSupply = 1, NavigationDevice = 1 },
+			Cost = {
+				Fuel = 2,
+				SignalFlare = 1,
+				RadioPart = 2,
+				MedicalSupply = 1,
+				NavigationDevice = 1,
+			},
 		},
 		Solo = {
 			MinPlayers = 1,
 			Duration = 6 * MINUTE,
-			Cost = { Fuel = 4, SignalFlare = 2, RadioPart = 4, MedicalSupply = 2, NavigationDevice = 2 },
+			Cost = {
+				Fuel = 4,
+				SignalFlare = 2,
+				RadioPart = 4,
+				MedicalSupply = 2,
+				NavigationDevice = 2,
+			},
 		},
 		ZoneRadius = 40,
 		LeaveGraceSeconds = 10,
@@ -243,7 +274,7 @@ local GameConfig = {
 	CaptureFlag = {
 		Enabled = true,
 		CarrierSpeedMultiplier = 0.75, -- GDD: -25% movement for the carrier
-		BaseWalkSpeed = 16, -- Humanoid default, restored when the flag is dropped
+		BaseWalkSpeed = 16, -- reference only: Systems/MoveSpeed owns WalkSpeed, this penalty multiplies it
 		PickupDistance = 12, -- server check: flat distance from the flag
 		PickupMaxHeight = 10, -- server check: vertical distance
 		PromptDistance = 9,
@@ -508,6 +539,7 @@ local GameConfig = {
 			Attempts = 8, -- candidate points tried per spawn
 			NoSpawnMargin = 40, -- studs kept free around safe zones and claimed bases
 			MinGroundHeight = 1, -- studs above sea level (keeps spawns out of the water)
+			WildernessWeight = 0.6, -- acceptance weight for points outside every zone disc
 		},
 		Despawn = {
 			FarDistance = 300, -- removed early when this far from every player

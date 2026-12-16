@@ -25,7 +25,7 @@ local UIKit = require(script.Parent.UIKit)
 local make = UIKit.make
 local makeLabel = UIKit.makeLabel
 
-local SLOT_SIZE = 56 -- matches InventoryUI so the buttons line up with the hotbar
+local SLOT_SIZE = 56 -- hotbar slot size, used for the progress bar and toast offsets
 local TOAST_DURATION = 2.5
 local CARD_HEIGHT = 84
 local PLACE_ROW_HEIGHT = 40
@@ -60,24 +60,53 @@ local function countItem(state: Types.InventoryPayload, itemId: string): number
 	return total
 end
 
+-- Themed action button: card fill (accent for a primary action, danger fill for Cancel),
+-- theme radius, hairline border and hover feedback.
 local function makeButton(text: string, color: Color3, parent: Instance, onActivated: () -> ()): any
+	local primary = color == UIKit.COLOR_ACCENT
+	local danger = color == UIKit.COLOR_DANGER_SOFT
+	local textColor = UIKit.COLOR_TEXT
+	if primary then
+		textColor = Color3.new(1, 1, 1)
+	elseif danger then
+		textColor = Color3.fromRGB(255, 168, 168)
+	end
 	local button = make("TextButton", {
 		Text = text,
 		TextScaled = true,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = UIKit.COLOR_TEXT,
+		Font = UIKit.FONT_TITLE,
+		TextSize = 15,
+		TextColor3 = textColor,
 		BackgroundColor3 = color,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
 	}, parent)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, button)
-	make("UITextSizeConstraint", { MaxTextSize = 18 }, button)
+	UIKit.corner(button, UIKit.RADIUS_MD)
+	UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
+	make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
 	make("UIPadding", {
 		PaddingLeft = UDim.new(0, 4),
 		PaddingRight = UDim.new(0, 4),
 		PaddingTop = UDim.new(0, 3),
 		PaddingBottom = UDim.new(0, 3),
 	}, button)
+	if primary then
+		UIKit.hover(
+			button,
+			UIKit.COLOR_ACCENT,
+			Color3.fromRGB(96, 172, 240),
+			UIKit.COLOR_ACCENT_DEEP
+		)
+	elseif danger then
+		UIKit.hover(
+			button,
+			UIKit.COLOR_DANGER_SOFT,
+			Color3.fromRGB(104, 44, 48),
+			Color3.fromRGB(72, 30, 34)
+		)
+	else
+		UIKit.hover(button)
+	end
 	button.Activated:Connect(function()
 		if button:GetAttribute("Disabled") ~= true then
 			onActivated()
@@ -167,7 +196,9 @@ local function renderRecipe(
 		TextYAlignment = Enum.TextYAlignment.Top,
 	})
 
-	local speed = if recipe.Id == "Bandage" then ClassController.Modifier("BandageCraftSpeed") else 0
+	local speed = if recipe.Id == "Bandage"
+		then ClassController.Modifier("BandageCraftSpeed")
+		else 0
 	local seconds = math.ceil(recipe.Time * GameConfig.Crafting.TimeScale * (1 - speed))
 	local info =
 		Locale.format("craft.stationInfo", Locale.get("craft.station." .. recipe.Station), seconds)
@@ -321,38 +352,47 @@ local function build()
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 5,
 	}, nil)
+	UIKit.applyScale(gui)
+	-- Bottom-left action column (BaseUI index 0, CraftUI index 1, BuildUI index 2): stacked up
+	-- from above the EmoteBar, 6px gap, clear of the hotbar in the centre of the screen.
+	local emoteBarHeight = UIKit.touchHeight(44, gui)
+	local buttonHeight = UIKit.touchHeight(40, gui)
 	root = make(
 		"Frame",
 		{ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false },
 		gui
 	)
 
-	-- Craft button: left of the hotbar (the Bag button sits on the right).
+	-- Craft button: index 1 of the column (between Base and Build).
 	local toggle = make("TextButton", {
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(0.5, -(5 * (SLOT_SIZE + 6) / 2) - 6, 1, -12),
-		Size = UDim2.fromOffset(SLOT_SIZE + 8, SLOT_SIZE),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		BorderSizePixel = 0,
-		Font = Enum.Font.GothamBold,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 12, 1, -(emoteBarHeight + 18 + buttonHeight + 6)),
+		Size = UDim2.fromOffset(108, buttonHeight),
+		BackgroundColor3 = UIKit.COLOR_CARD,
 		TextColor3 = UIKit.COLOR_TEXT,
+		Font = UIKit.FONT_TITLE,
+		TextSize = 15,
 		TextScaled = true,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
 		Text = Locale.get("craft.toggle") .. " [C]",
 	}, root)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, toggle)
-	make("UITextSizeConstraint", { MaxTextSize = 16 }, toggle)
+	UIKit.corner(toggle, UIKit.RADIUS_MD)
+	UIKit.stroke(toggle, nil, UIKit.STROKE, 0.45)
+	UIKit.hover(toggle)
+	make("UITextSizeConstraint", { MaxTextSize = 15 }, toggle)
 	toggle.Activated:Connect(togglePanel)
 
 	panel = make("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 12, 0.5, 0),
+		Position = UDim2.new(0, 132, 0.5, 0), -- right of the bottom-left action column (12 + 108 + 12)
 		Size = UDim2.new(0, 340, 0.72, 0),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
 		Visible = false,
 	}, root)
-	make("UICorner", { CornerRadius = UDim.new(0, 10) }, panel)
+	UIKit.panelChrome(panel)
 	make(
 		"UISizeConstraint",
 		{ MinSize = Vector2.new(260, 220), MaxSize = Vector2.new(340, 560) },
@@ -385,7 +425,8 @@ local function build()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, root)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, progressFrame)
+	UIKit.corner(progressFrame, UIKit.RADIUS_MD)
+	UIKit.stroke(progressFrame, nil, UIKit.STROKE, 0.45)
 	local barBack = make("Frame", {
 		Position = UDim2.fromOffset(8, 22),
 		Size = UDim2.new(1, -90, 0, 6),
@@ -405,7 +446,7 @@ local function build()
 	})
 	local cancel = makeButton(
 		Locale.get("craft.cancel"),
-		UIKit.COLOR_DANGER,
+		UIKit.COLOR_DANGER_SOFT,
 		progressFrame,
 		function()
 			CraftingController.Cancel()

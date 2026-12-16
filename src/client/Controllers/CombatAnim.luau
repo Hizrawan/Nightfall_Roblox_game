@@ -1,72 +1,1314 @@
 --!strict
--- CombatAnim: procedural arm swing for every accepted attack (no uploaded animation asset needed).
--- The machete is shown in the attacker's hand while swinging. Visual only.
+-- CombatAnim: client-side action animation for every accepted player action (attacks, gather,
+-- craft, build, eat/drink, hurt, death, interactions...) and monster presentation effects.
+-- Presentation only: every event is fired by the server AFTER it decided the outcome, and this
+-- module never changes damage, cooldown or hit detection.
+--
+-- Clips are authored in code as pose curves (pose language: radians per body part, same axes as
+-- the procedural version) and baked at 60 fps into a KeyframeSequence, registered once per rig
+-- type through AnimationClipProvider and played with Animator:LoadAnimation at Action priority.
+-- Nothing is uploaded: this works on modern R15 rigs (AnimationConstraint) and on R6 (Motor6D),
+-- because the built-in Animator drives the rig instead of us writing transforms under it.
 
+local AnimationClipProvider = game:GetService("AnimationClipProvider")
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
 
-local DURATION = 0.4 -- seconds; keep below the fastest weapon cooldown
+type Angles = { number } -- { pitch (about character right), roll (about forward), yaw (about up) } in radians
+type Pose = { [string]: Angles }
+type RigName = "R15" | "R6"
+type RigPose = { [string]: Angles }
+type PoseFn = (alpha: number) -> Pose
+type ActiveClip = {
+	token: number,
+	kind: string,
+	track: AnimationTrack,
+	props: { Instance },
+}
+type DyingMonster = {
+	started: number,
+	duration: number,
+	base: CFrame,
+	drop: number,
+	pitch: number,
+	roll: number,
+}
+
+local FPS = 60
+local CARRY_DURATION = 1.4
 
 local CombatAnim = {}
 
-local function addMachete(hand: BasePart, isR15: boolean): BasePart
-	local blade = Instance.new("Part")
-	blade.Name = "SwingMachete"
-	blade.Size = Vector3.new(0.15, 0.6, 3)
-	blade.Color = Color3.fromRGB(190, 195, 205)
-	blade.Material = Enum.Material.Metal
-	blade.CanCollide = false
-	blade.CanQuery = false
-	blade.CanTouch = false
-	blade.Massless = true
-	local offset = CFrame.new(0, if isR15 then -0.1 else -1, -1.5)
-	blade.CFrame = hand.CFrame * offset
-	local weld = Instance.new("Weld")
-	weld.Part0 = hand
-	weld.Part1 = blade
-	weld.C0 = offset
-	weld.Parent = blade
-	blade.Parent = hand.Parent
-	return blade
+-- ---------------------------------------------------------------------------
+-- Math helpers
+-- ---------------------------------------------------------------------------
+
+local function a(pitch: number, roll: number?, yaw: number?): Angles
+	return { pitch, roll or 0, yaw or 0 }
 end
 
-local function swing(attacker: Player, weaponId: string?)
+local function easeOut(alpha: number): number
+	return 1 - (1 - math.clamp(alpha, 0, 1)) ^ 3
+end
+
+local function smooth(alpha: number): number
+	local t = math.clamp(alpha, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+local function pulse(alpha: number): number
+	return math.sin(math.clamp(alpha, 0, 1) * math.pi)
+end
+
+local function mix(from: Pose, to: Pose, t: number): Pose
+	local out: Pose = {}
+	for key, value in from do
+		local target = to[key]
+		local tp = if target then target[1] else 0
+		local tr = if target then target[2] else 0
+		local ty = if target then target[3] else 0
+		out[key] = {
+			value[1] + (tp - value[1]) * t,
+			value[2] + (tr - value[2]) * t,
+			value[3] + (ty - value[3]) * t,
+		}
+	end
+	for key, value in to do
+		if out[key] == nil then
+			out[key] = { value[1] * t, value[2] * t, value[3] * t }
+		end
+	end
+	return out
+end
+
+-- Rest -> anticipation (0..windup) -> strike (2 frames) -> hitstop hold -> recover.
+local function swingPose(
+	alpha: number,
+	windupSeconds: number,
+	duration: number,
+	windup: Pose,
+	strike: Pose
+): Pose
+	local w = math.clamp(windupSeconds / duration, 0.08, 0.6)
+	local hit = math.min(0.92, w + 2 / FPS / duration)
+	local hold = math.min(0.96, hit + 3 / FPS / duration)
+	if alpha < w then
+		return mix({}, windup, easeOut(alpha / w))
+	elseif alpha < hit then
+		return mix(windup, strike, smooth((alpha - w) / (hit - w)))
+	elseif alpha < hold then
+		return strike
+	else
+		return mix(strike, {}, smooth((alpha - hold) / (1 - hold)))
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Rig pose language -> KeyframeSequence poses
+-- ---------------------------------------------------------------------------
+
+-- Logical joint key -> real R15/R6 pose (part) name. R6 has no elbows / knees, so those entries
+-- are dropped there exactly like the old procedural rig did.
+local R15_MAP: { [string]: string } = {
+	root = "LowerTorso",
+	waist = "UpperTorso",
+	neck = "Head",
+	rshoulder = "RightUpperArm",
+	lshoulder = "LeftUpperArm",
+	relbow = "RightLowerArm",
+	lelbow = "LeftLowerArm",
+	rhand = "RightHand",
+	lhand = "LeftHand",
+	rhip = "RightUpperLeg",
+	lhip = "LeftUpperLeg",
+	rknee = "RightLowerLeg",
+	lknee = "LeftLowerLeg",
+	rankle = "RightFoot",
+	lankle = "LeftFoot",
+}
+
+local R6_MAP: { [string]: string } = {
+	root = "Torso",
+	waist = "Torso",
+	neck = "Head",
+	rshoulder = "Right Arm",
+	lshoulder = "Left Arm",
+	rhip = "Right Leg",
+	lhip = "Left Leg",
+}
+
+local R15_PARENT: { [string]: string } = {
+	LowerTorso = "HumanoidRootPart",
+	UpperTorso = "LowerTorso",
+	Head = "UpperTorso",
+	RightUpperArm = "UpperTorso",
+	RightLowerArm = "RightUpperArm",
+	RightHand = "RightLowerArm",
+	LeftUpperArm = "UpperTorso",
+	LeftLowerArm = "LeftUpperArm",
+	LeftHand = "LeftLowerArm",
+	RightUpperLeg = "LowerTorso",
+	RightLowerLeg = "RightUpperLeg",
+	RightFoot = "RightLowerLeg",
+	LeftUpperLeg = "LowerTorso",
+	LeftLowerLeg = "LeftUpperLeg",
+	LeftFoot = "LeftLowerLeg",
+}
+
+local R6_PARENT: { [string]: string } = {
+	Torso = "HumanoidRootPart",
+	Head = "Torso",
+	["Right Arm"] = "Torso",
+	["Left Arm"] = "Torso",
+	["Right Leg"] = "Torso",
+	["Left Leg"] = "Torso",
+}
+
+-- R6 Motor6D C0 rotations (from the fwjelaa AnimKit rig): the pose CFrame is expressed in the
+-- joint frame, so the rig's C0 rotation has to be conjugated around it.
+local R6_ROOT = CFrame.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0)
+local R6_RIGHT = CFrame.new(0, 0, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0)
+local R6_LEFT = CFrame.new(0, 0, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0)
+local R6_ROT: { [string]: CFrame } = {
+	Torso = R6_ROOT,
+	Head = R6_ROOT,
+	["Right Arm"] = R6_RIGHT,
+	["Left Arm"] = R6_LEFT,
+	["Right Leg"] = R6_RIGHT,
+	["Left Leg"] = R6_LEFT,
+}
+
+local function toRigPose(logical: Pose, rigName: RigName): RigPose
+	local map = if rigName == "R6" then R6_MAP else R15_MAP
+	local out: RigPose = {}
+	for key, angles in logical do
+		local part = map[key]
+		if part then
+			local existing = out[part]
+			if existing then
+				for i = 1, 3 do
+					existing[i] = (existing[i] or 0) + (angles[i] or 0)
+				end
+				for i = 4, 6 do
+					local extra = angles[i]
+					if extra then
+						existing[i] = (existing[i] or 0) + extra
+					end
+				end
+			else
+				local copy: Angles = { angles[1] or 0, angles[2] or 0, angles[3] or 0 }
+				for i = 4, 6 do
+					local extra = angles[i]
+					if extra then
+						copy[i] = extra
+					end
+				end
+				out[part] = copy
+			end
+		end
+	end
+	return out
+end
+
+local function poseCFrame(rigName: RigName, part: string, value: Angles): CFrame
+	local localFrame = CFrame.new(value[4] or 0, value[5] or 0, value[6] or 0)
+		* CFrame.Angles(value[1] or 0, value[2] or 0, value[3] or 0)
+	if rigName == "R15" then
+		return localFrame
+	end
+	local rot = R6_ROT[part]
+	if not rot then
+		return localFrame
+	end
+	return rot:Inverse() * localFrame * rot
+end
+
+-- Bakes a pose curve into a KeyframeSequence: every frame carries every joint that moves at any
+-- point of the clip (missing values are rest), with linear easing between the 60 fps samples.
+local function buildKeyframeSequence(
+	rigName: RigName,
+	key: string,
+	duration: number,
+	loop: boolean,
+	poseFn: PoseFn
+): KeyframeSequence
+	local count = math.max(2, math.ceil(duration * FPS))
+	local samples: { [number]: RigPose } = {}
+	local keys: { [string]: boolean } = {}
+	for i = 0, count do
+		local framePose = toRigPose(poseFn(i / count), rigName)
+		samples[i] = framePose
+		for part in framePose do
+			keys[part] = true
+		end
+	end
+	local parentOf = if rigName == "R6" then R6_PARENT else R15_PARENT
+	local kfs = Instance.new("KeyframeSequence")
+	kfs.Name = key
+	kfs.Loop = loop
+	kfs.Priority = Enum.AnimationPriority.Action
+	for i = 0, count do
+		local kf = Instance.new("Keyframe")
+		kf.Time = i * duration / count
+		kf.Parent = kfs
+		local made: { [string]: Instance } = {}
+		local function poseFor(part: string): Instance
+			local existing = made[part]
+			if existing then
+				return existing
+			end
+			local pose = Instance.new("Pose")
+			pose.Name = part
+			pose.Weight = 0 -- placeholder ancestors are ignored by playback
+			local parent = if part == "HumanoidRootPart" then nil else parentOf[part]
+			pose.Parent = if parent then poseFor(parent) else kf
+			made[part] = pose
+			return pose
+		end
+		local framePose = samples[i]
+		local any = false
+		for part in keys do
+			local pose = poseFor(part)
+			pose.CFrame = poseCFrame(rigName, part, framePose[part] or { 0, 0, 0 })
+			pose.Weight = 1
+			pose.EasingStyle = Enum.PoseEasingStyle.Linear
+			pose.EasingDirection = Enum.PoseEasingDirection.In
+			any = true
+		end
+		if any then
+			poseFor("HumanoidRootPart")
+		end
+	end
+	return kfs
+end
+
+local registeredIds: { [string]: string } = {}
+local animations: { [string]: Animation } = {}
+
+local function getAnimation(
+	rigName: RigName,
+	key: string,
+	duration: number,
+	loop: boolean,
+	poseFn: PoseFn
+): Animation
+	local cacheKey = rigName .. "|" .. key
+	local cached = animations[cacheKey]
+	if cached then
+		return cached
+	end
+	local id = registeredIds[cacheKey]
+	if not id then
+		local kfs = buildKeyframeSequence(rigName, key, duration, loop, poseFn)
+		id = AnimationClipProvider:RegisterAnimationClip(kfs)
+		kfs:Destroy()
+		registeredIds[cacheKey] = id
+	end
+	local anim = Instance.new("Animation")
+	anim.Name = key
+	anim.AnimationId = id
+	animations[cacheKey] = anim
+	return anim
+end
+
+-- ---------------------------------------------------------------------------
+-- Playback state
+-- ---------------------------------------------------------------------------
+
+local active: { [Model]: ActiveClip } = setmetatable({}, { __mode = "k" }) :: any
+local tokens: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local dyingMonsters: { [Model]: DyingMonster } = {}
+
+local function rigNameOf(character: Model): RigName?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid:IsA("Humanoid") and humanoid.RigType == Enum.HumanoidRigType.R6 then
+		return "R6"
+	end
+	if character:FindFirstChild("LowerTorso") then
+		return "R15"
+	end
+	if character:FindFirstChild("Torso") then
+		return "R6"
+	end
+	return nil
+end
+
+local function destroyProps(props: { Instance })
+	for _, prop in props do
+		pcall(function()
+			prop:Destroy()
+		end)
+	end
+end
+
+local function stopClip(character: Model, fade: number?)
+	local clip = active[character]
+	if not clip then
+		return
+	end
+	active[character] = nil
+	tokens[character] = (tokens[character] or 0) + 1
+	pcall(function()
+		clip.track:Stop(fade or 0.05)
+	end)
+	destroyProps(clip.props)
+end
+
+local function playClip(
+	character: Model,
+	key: string,
+	duration: number,
+	loop: boolean,
+	poseFn: PoseFn,
+	props: { Instance }?,
+	stopAfter: number?
+)
+	local ownedProps = props or {}
+	local humanoidInstance = character:FindFirstChildOfClass("Humanoid")
+	local humanoid: Humanoid? = if humanoidInstance and humanoidInstance:IsA("Humanoid")
+		then humanoidInstance
+		else nil
+	local rigName = if humanoid then rigNameOf(character) else nil
+	if not humanoid or not rigName then
+		destroyProps(ownedProps)
+		return
+	end
+	local foundAnimator = humanoid:FindFirstChildOfClass("Animator")
+	local animator: Animator = if foundAnimator and foundAnimator:IsA("Animator")
+		then foundAnimator
+		else Instance.new("Animator")
+	animator.Parent = humanoid
+	stopClip(character, 0.06)
+	local token = (tokens[character] or 0) + 1
+	tokens[character] = token
+	local anim = getAnimation(rigName, key, duration, loop, poseFn)
+	local track: AnimationTrack = animator:LoadAnimation(anim)
+	track.Priority = Enum.AnimationPriority.Action
+	track.Looped = loop
+	track:Play(0.06, 1, 1)
+	local clip: ActiveClip = { token = token, kind = key, track = track, props = ownedProps }
+	active[character] = clip
+	local lifetime = if stopAfter then stopAfter elseif not loop then duration else nil
+	if lifetime then
+		task.delay(lifetime + 0.08, function()
+			if active[character] == clip and tokens[character] == token then
+				active[character] = nil
+				pcall(function()
+					track:Stop(0.08)
+				end)
+				destroyProps(ownedProps)
+			end
+		end)
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Tool props (temporary, client-side, welded to the right hand while an action plays)
+-- ---------------------------------------------------------------------------
+
+local function weldPart(
+	hand: BasePart,
+	size: Vector3,
+	offset: CFrame,
+	color: Color3,
+	material: Enum.Material
+): Part
+	local part = Instance.new("Part")
+	part.Name = "ActionProp"
+	part.Anchored = false
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Massless = true
+	part.Size = size
+	part.Color = color
+	part.Material = material
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.CFrame = hand.CFrame * offset
+	local weld = Instance.new("Weld")
+	weld.Part0 = hand
+	weld.Part1 = part
+	weld.C0 = offset
+	weld.Parent = part
+	part.Parent = hand.Parent
+	return part
+end
+
+local function rightHandOf(character: Model): (BasePart?, boolean)
+	local isR15 = character:FindFirstChild("RightHand") ~= nil
+	local hand = character:FindFirstChild(if isR15 then "RightHand" else "Right Arm")
+	if hand and hand:IsA("BasePart") then
+		return hand, isR15
+	end
+	return nil, isR15
+end
+
+local function buildTool(weaponId: string, hand: BasePart, isR15: boolean): { Instance }
+	local parts: { Instance } = {}
+	local drop = if isR15 then -0.1 else -0.95
+	local wood = Color3.fromRGB(122, 86, 52)
+	local stone = Color3.fromRGB(150, 155, 160)
+	local metal = Color3.fromRGB(190, 198, 210)
+
+	if weaponId == "Machete" then
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(0.2, 0.2, 0.75),
+				CFrame.new(0, drop, -0.25),
+				Color3.fromRGB(65, 55, 45),
+				Enum.Material.SmoothPlastic
+			)
+		)
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(0.12, 0.55, 2.9),
+				CFrame.new(0, drop, -1.95),
+				metal,
+				Enum.Material.Metal
+			)
+		)
+	elseif weaponId == "WoodenSpear" then
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(0.16, 0.16, 5.4),
+				CFrame.new(0, drop, -2.5),
+				wood,
+				Enum.Material.Wood
+			)
+		)
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(0.3, 0.3, 0.75),
+				CFrame.new(0, drop, -5.55),
+				stone,
+				Enum.Material.Slate
+			)
+		)
+	elseif weaponId == "StoneAxe" then
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(0.2, 0.2, 3.1),
+				CFrame.new(0, drop, -1.35),
+				wood,
+				Enum.Material.Wood
+			)
+		)
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(0.45, 1.15, 0.42),
+				CFrame.new(0.3, drop, -2.75),
+				stone,
+				Enum.Material.Slate
+			)
+		)
+	elseif weaponId == "StonePickaxe" then
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(0.2, 0.2, 3.1),
+				CFrame.new(0, drop, -1.35),
+				wood,
+				Enum.Material.Wood
+			)
+		)
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(2.0, 0.38, 0.42),
+				CFrame.new(0, drop, -2.8),
+				stone,
+				Enum.Material.Slate
+			)
+		)
+	end
+	return parts
+end
+
+-- Model -> the tool currently welded into its hand. Weak keys: a despawned character drops out.
+-- Declared before propsFor, which must know whether the tool is already held.
+local heldProps: { [Model]: { id: string, parts: { Instance } } } = setmetatable(
+	{},
+	{ __mode = "k" }
+) :: any
+local equippedItemId: string? = nil -- what the local player has selected, for respawns
+
+local function propsFor(character: Model, weaponId: string?): { Instance }
+	if not weaponId then
+		return {}
+	end
+	-- The local player's equipped tool is already in hand (CombatAnim.SetHeld): the clip must not
+	-- build a second copy of the same tool, and it must not destroy the held one when it ends.
+	local entry = heldProps[character]
+	if entry and entry.id == weaponId and character.Parent ~= nil then
+		return {}
+	end
+	local hand, isR15 = rightHandOf(character)
+	if hand then
+		return buildTool(weaponId, hand, isR15)
+	end
+	return {}
+end
+
+-- ---------------------------------------------------------------------------
+-- Held tool (the equipped hotbar slot, kept in the right hand until it changes)
+-- ---------------------------------------------------------------------------
+
+local function clearHeld(character: Model?)
+	if not character then
+		return
+	end
+	local entry = heldProps[character]
+	if entry then
+		heldProps[character] = nil
+		destroyProps(entry.parts)
+	end
+end
+
+-- Equip (or with nil, put away) the tool in the local player's right hand. Called by InventoryUI
+-- whenever the server confirms a new selection.
+function CombatAnim.SetHeld(itemId: string?)
+	local player = Players.LocalPlayer
+	equippedItemId = itemId
+	local character = player.Character
+	for model in heldProps do
+		if model ~= character then
+			clearHeld(model)
+		end
+	end
+	if not character or not itemId then
+		clearHeld(character)
+		return
+	end
+	local entry = heldProps[character]
+	if entry and entry.id == itemId then
+		return
+	end
+	clearHeld(character)
+	local hand, isR15 = rightHandOf(character)
+	if not hand then
+		return
+	end
+	local parts = buildTool(itemId, hand, isR15)
+	if #parts == 0 then
+		-- Not a hand-held item (resources, placeables): nothing to show.
+		return
+	end
+	heldProps[character] = { id = itemId, parts = parts }
+end
+
+-- ---------------------------------------------------------------------------
+-- Player pose library (radians, same meaning on R15 and R6 via the mapping above)
+-- ---------------------------------------------------------------------------
+
+local SWING_POSES: { [string]: { windup: Pose, strike: Pose } } = {
+	Punch = {
+		windup = {
+			rshoulder = a(0.75, -0.1, 0),
+			relbow = a(1.7, 0, 0),
+			lshoulder = a(0.95, 0.1, 0),
+			lelbow = a(1.4, 0, 0),
+			waist = a(0, 0, -0.25),
+			neck = a(-0.05, 0, 0),
+		},
+		strike = {
+			rshoulder = a(1.55, -0.05, 0),
+			relbow = a(0.08, 0, 0),
+			lshoulder = a(0.9, 0.1, 0),
+			lelbow = a(1.4, 0, 0),
+			waist = a(-0.08, 0, 0.3),
+			neck = a(-0.08, 0, 0),
+		},
+	},
+	Slash = {
+		windup = {
+			rshoulder = a(1.75, 1.0, 0.2),
+			relbow = a(0.75, 0, 0),
+			lshoulder = a(0.65, -0.2, 0),
+			lelbow = a(1.0, 0, 0),
+			waist = a(0.05, 0, -0.35),
+			neck = a(-0.05, 0, -0.1),
+		},
+		strike = {
+			rshoulder = a(1.1, -0.5, 0.1),
+			relbow = a(0.12, 0, 0),
+			lshoulder = a(0.5, -0.2, 0),
+			lelbow = a(1.0, 0, 0),
+			waist = a(-0.25, 0, 0.45),
+			neck = a(-0.12, 0, 0.1),
+		},
+	},
+	Chop = {
+		windup = {
+			rshoulder = a(2.85, 0.1, 0),
+			relbow = a(0.35, 0, 0),
+			lshoulder = a(1.9, -0.25, 0),
+			lelbow = a(0.85, 0, 0),
+			waist = a(0.22, 0, 0),
+			neck = a(0.05, 0, 0),
+		},
+		strike = {
+			rshoulder = a(0.75, 0.05, 0),
+			relbow = a(0.12, 0, 0),
+			lshoulder = a(1.15, -0.15, 0),
+			lelbow = a(0.45, 0, 0),
+			waist = a(-0.55, 0, 0),
+			neck = a(-0.18, 0, 0),
+		},
+	},
+	Mine = {
+		windup = {
+			rshoulder = a(2.95, 0.18, 0),
+			relbow = a(0.5, 0, 0),
+			lshoulder = a(1.95, -0.28, 0),
+			lelbow = a(1.0, 0, 0),
+			waist = a(0.25, 0, 0),
+			neck = a(0.05, 0, 0),
+		},
+		strike = {
+			rshoulder = a(0.65, 0.0, 0),
+			relbow = a(0.18, 0, 0),
+			lshoulder = a(1.15, -0.18, 0),
+			lelbow = a(0.5, 0, 0),
+			waist = a(-0.65, 0, 0),
+			neck = a(-0.22, 0, 0),
+		},
+	},
+	Thrust = {
+		windup = {
+			rshoulder = a(0.8, 0.3, -0.2),
+			relbow = a(1.9, 0, 0),
+			lshoulder = a(1.05, -0.2, 0),
+			lelbow = a(0.45, 0, 0),
+			waist = a(0.05, 0, -0.4),
+		},
+		strike = {
+			rshoulder = a(1.45, 0.05, 0.1),
+			relbow = a(0.05, 0, 0),
+			lshoulder = a(1.25, -0.1, 0),
+			lelbow = a(0.2, 0, 0),
+			waist = a(-0.25, 0, 0.35),
+			neck = a(-0.08, 0, 0),
+		},
+	},
+}
+
+local function swingAction(attacker: Player, weaponId: string?)
 	local character = attacker.Character
 	if not character then
 		return
 	end
-	local shoulder = character:FindFirstChild("RightShoulder", true)
-		or character:FindFirstChild("Right Shoulder", true)
-	local isR15 = character:FindFirstChild("RightHand") ~= nil
-	local hand = character:FindFirstChild(if isR15 then "RightHand" else "Right Arm")
-	if not shoulder or not shoulder:IsA("Motor6D") or not hand or not hand:IsA("BasePart") then
+	local cfg = CombatConfig.GetSwingAnimation(weaponId)
+	local poses = SWING_POSES[cfg.Style]
+	if not poses then
+		poses = SWING_POSES.Punch
+	end
+	local windup, strike = poses.windup, poses.strike
+	local windupSeconds, duration = cfg.Windup, cfg.Duration
+	local key = string.format(
+		"Swing_%s_%d_%d",
+		cfg.Style,
+		math.floor(windupSeconds * 100 + 0.5),
+		math.floor(duration * 100 + 0.5)
+	)
+	local function poseFn(alpha: number): Pose
+		return swingPose(alpha, windupSeconds, duration, windup, strike)
+	end
+	playClip(character, key, duration, false, poseFn, propsFor(character, weaponId))
+end
+
+local GATHER_DURATION = 0.55
+local GATHER_WINDUP = 0.21
+
+local function gatherAction(character: Model, weaponId: string?, nodeType: string)
+	local variant: string
+	local windup: Pose
+	local strike: Pose
+	if weaponId == "StoneAxe" then
+		variant = "Chop"
+		windup, strike = SWING_POSES.Chop.windup, SWING_POSES.Chop.strike
+	elseif weaponId == "StonePickaxe" then
+		variant = "Mine"
+		windup, strike = SWING_POSES.Mine.windup, SWING_POSES.Mine.strike
+	elseif nodeType == "Tree" then
+		variant = "Tree"
+		-- Bare hands: two-handed push/pull on the trunk.
+		windup = {
+			rshoulder = a(1.05, 0.12, 0),
+			lshoulder = a(1.05, -0.12, 0),
+			relbow = a(1.5, 0, 0),
+			lelbow = a(1.5, 0, 0),
+			waist = a(0.12, 0, 0),
+		}
+		strike = {
+			rshoulder = a(1.5, 0, 0),
+			lshoulder = a(1.5, 0, 0),
+			relbow = a(0.12, 0, 0),
+			lelbow = a(0.12, 0, 0),
+			waist = a(-0.22, 0, 0),
+			neck = a(-0.1, 0, 0),
+		}
+	elseif nodeType == "Rock" then
+		variant = "Rock"
+		-- Bare hands: double overhead smash on the rock.
+		windup = {
+			rshoulder = a(2.65, 0.12, 0),
+			lshoulder = a(2.65, -0.12, 0),
+			relbow = a(0.55, 0, 0),
+			lelbow = a(0.55, 0, 0),
+			waist = a(0.16, 0, 0),
+		}
+		strike = {
+			rshoulder = a(0.7, 0.05, 0),
+			lshoulder = a(0.7, -0.05, 0),
+			relbow = a(0.15, 0, 0),
+			lelbow = a(0.15, 0, 0),
+			waist = a(-0.48, 0, 0),
+			neck = a(-0.18, 0, 0),
+		}
+	else
+		variant = "Other"
+		-- Bushes, crates, springs: reach forward and pull back.
+		windup = {
+			rshoulder = a(0.55, 0.05, 0),
+			lshoulder = a(0.55, -0.05, 0),
+			relbow = a(0.9, 0, 0),
+			lelbow = a(0.9, 0, 0),
+		}
+		strike = {
+			rshoulder = a(1.35, 0, 0),
+			lshoulder = a(1.35, 0, 0),
+			relbow = a(0.25, 0, 0),
+			lelbow = a(0.25, 0, 0),
+			waist = a(-0.25, 0, 0),
+			neck = a(-0.1, 0, 0),
+		}
+	end
+	local w, s = windup, strike
+	local function poseFn(alpha: number): Pose
+		return swingPose(alpha, GATHER_WINDUP, GATHER_DURATION, w, s)
+	end
+	playClip(
+		character,
+		"Gather_" .. variant,
+		GATHER_DURATION,
+		false,
+		poseFn,
+		propsFor(character, weaponId)
+	)
+end
+
+-- One hammer cycle, looped while the craft is in progress (stopped by CraftDone / CancelCraft or
+-- after the server-provided duration).
+local CRAFT_CYCLE = 0.42
+
+local function craftPose(alpha: number): Pose
+	local hammer = (1 - math.cos(alpha * 2 * math.pi)) * 0.5
+	return {
+		rshoulder = a(0.95 + 0.55 * hammer, 0.05, 0),
+		relbow = a(1.25 - 0.6 * hammer, 0, 0),
+		lshoulder = a(0.85 + 0.08 * hammer, -0.08, 0),
+		lelbow = a(1.05, 0, 0),
+		waist = a(-0.28 + 0.07 * hammer, 0, 0),
+		neck = a(-0.15, 0, 0),
+	}
+end
+
+local function carryPose(alpha: number): Pose
+	-- Subtle breathing so the carry loop does not look frozen; seamless at alpha 0 / 1.
+	local lift = (1 - math.cos(alpha * 2 * math.pi)) * 0.5
+	return {
+		rshoulder = a(1.2 + 0.04 * lift, 0.12, 0),
+		lshoulder = a(1.2 + 0.04 * lift, -0.12, 0),
+		relbow = a(0.6 - 0.05 * lift, 0, 0),
+		lelbow = a(0.6 - 0.05 * lift, 0, 0),
+		waist = a(0.05 - 0.03 * lift, 0, 0),
+		neck = a(0.03 * lift, 0, 0),
+	}
+end
+
+local SIMPLE_ACTIONS: { [string]: { duration: number, pose: PoseFn } } = {
+	Hurt = {
+		duration = 0.34,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			return {
+				waist = a(0.35 * s, 0, 0),
+				neck = a(0.28 * s, 0, 0),
+				rshoulder = a(-0.3 * s, 0.35 * s, 0),
+				lshoulder = a(-0.3 * s, -0.35 * s, 0),
+				relbow = a(0.5 * s, 0, 0),
+				lelbow = a(0.5 * s, 0, 0),
+			}
+		end,
+	},
+	Death = {
+		duration = 0.8,
+		pose = function(alpha: number): Pose
+			local s = easeOut(alpha)
+			return {
+				root = a(math.rad(-82) * s, math.rad(10) * s, 0),
+				rshoulder = a(0, 0.5 * s, 0),
+				lshoulder = a(0, -0.55 * s, 0),
+				relbow = a(0.35 * s, 0, 0),
+				lelbow = a(0.35 * s, 0, 0),
+				neck = a(math.rad(-15) * s, 0, 0),
+			}
+		end,
+	},
+	CancelCraft = {
+		duration = 0.22,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			return {
+				rshoulder = a(0.45 * s, 0.05, 0),
+				lshoulder = a(0.45 * s, -0.05, 0),
+				relbow = a(0.5 * s, 0, 0),
+				lelbow = a(0.5 * s, 0, 0),
+				waist = a(-0.12 * s, 0, 0),
+			}
+		end,
+	},
+	CraftDone = {
+		duration = 0.32,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			return {
+				rshoulder = a(1.25 * s, 0.05, 0),
+				relbow = a(1.1 * s, 0, 0),
+				lshoulder = a(0.5 * s, -0.05, 0),
+				lelbow = a(0.7 * s, 0, 0),
+				waist = a(-0.14 * s, 0, 0),
+				neck = a(-0.1 * s, 0, 0),
+			}
+		end,
+	},
+	Build = {
+		duration = 0.5,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			return {
+				waist = a(-0.48 * s, 0, 0),
+				neck = a(-0.22 * s, 0, 0),
+				rshoulder = a(0.8 * s, 0.08 * s, 0),
+				lshoulder = a(0.8 * s, -0.08 * s, 0),
+				relbow = a(0.7 * s, 0, 0),
+				lelbow = a(0.7 * s, 0, 0),
+				rhip = a(-0.25 * s, 0, 0),
+				lhip = a(-0.25 * s, 0, 0),
+				rknee = a(0.45 * s, 0, 0),
+				lknee = a(0.45 * s, 0, 0),
+			}
+		end,
+	},
+	Demolish = {
+		duration = 0.45,
+		pose = function(alpha: number): Pose
+			local windup =
+				{ rshoulder = a(2.5, 0.1, 0), relbow = a(0.5, 0, 0), waist = a(0.15, 0, 0) }
+			local strike = {
+				rshoulder = a(0.65, 0.05, 0),
+				relbow = a(0.15, 0, 0),
+				waist = a(-0.5, 0, 0),
+				neck = a(-0.16, 0, 0),
+			}
+			return swingPose(alpha, 0.18, 0.45, windup, strike)
+		end,
+	},
+	Interact = {
+		duration = 0.45,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			return {
+				rshoulder = a(1.38 * s, -0.1 * s, 0),
+				relbow = a(0.55 * (1 - s), 0, 0),
+				lshoulder = a(0.35 * s, -0.05 * s, 0),
+				lelbow = a(0.7 * s, 0, 0),
+				waist = a(-0.14 * s, 0, 0),
+				neck = a(-0.1 * s, 0, 0),
+			}
+		end,
+	},
+	Extract = {
+		duration = 0.6,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			return {
+				rshoulder = a(1.38 * s, -0.1 * s, 0),
+				relbow = a(0.55 * (1 - s), 0, 0),
+				lshoulder = a(0.35 * s, -0.05 * s, 0),
+				lelbow = a(0.7 * s, 0, 0),
+				waist = a(-0.14 * s, 0, 0),
+				neck = a(-0.1 * s, 0, 0),
+			}
+		end,
+	},
+	Claim = {
+		duration = 0.72,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			local lift = math.clamp((alpha - 0.45) / 0.55, 0, 1)
+			return {
+				waist = a(-0.35 * s + 0.12 * lift, 0, 0),
+				rshoulder = a((1.15 * s) + 0.5 * lift, 0.06, 0),
+				lshoulder = a((1.15 * s) + 0.5 * lift, -0.06, 0),
+				relbow = a(0.45 * (1 - s * 0.5), 0, 0),
+				lelbow = a(0.45 * (1 - s * 0.5), 0, 0),
+				neck = a(-0.12 * s, 0, 0),
+			}
+		end,
+	},
+	Eat = {
+		duration = 0.58,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			local chew = math.sin(alpha * math.pi * 4) * 0.08
+			return {
+				rshoulder = a(1.25 * s, -0.16 * s, 0),
+				relbow = a(1.9 * s + chew, 0, 0),
+				lshoulder = a(0.35 * s, -0.05, 0),
+				lelbow = a(0.5 * s, 0, 0),
+				neck = a(0.12 * s, 0, 0),
+				waist = a(0.02 * s, 0, 0),
+			}
+		end,
+	},
+	Drink = {
+		duration = 0.58,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			return {
+				rshoulder = a(1.35 * s, -0.16 * s, 0),
+				relbow = a(2.05 * s, 0, 0),
+				lshoulder = a(0.35 * s, -0.05, 0),
+				lelbow = a(0.5 * s, 0, 0),
+				neck = a(0.26 * s, 0, 0),
+				waist = a(0.06 * s, 0, 0),
+			}
+		end,
+	},
+	Bandage = {
+		duration = 0.65,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			local wrap = math.sin(alpha * math.pi * 3) * 0.14 * s
+			return {
+				rshoulder = a((1.05 + wrap) * s, -0.2 * s, 0),
+				relbow = a(1.75 * s, 0, 0),
+				lshoulder = a((1.05 - wrap) * s, 0.2 * s, 0),
+				lelbow = a(1.75 * s, 0, 0),
+				waist = a(-0.18 * s, 0, 0),
+				neck = a(-0.22 * s, 0, 0),
+			}
+		end,
+	},
+	Bandaged = {
+		duration = 0.36,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			return {
+				neck = a(-0.16 * s, 0, 0),
+				waist = a(-0.08 * s, 0, 0),
+				rshoulder = a(0.35 * s, 0.12 * s, 0),
+				lshoulder = a(0.35 * s, -0.12 * s, 0),
+				relbow = a(0.5 * s, 0, 0),
+				lelbow = a(0.5 * s, 0, 0),
+			}
+		end,
+	},
+	Loot = {
+		duration = 0.52,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			return {
+				waist = a(-0.62 * s, 0, 0),
+				neck = a(0.18 * s, 0, 0),
+				rshoulder = a(0.7 * s, 0.1 * s, 0),
+				lshoulder = a(0.7 * s, -0.1 * s, 0),
+				relbow = a(0.35 * s, 0, 0),
+				lelbow = a(0.35 * s, 0, 0),
+				rhip = a(-0.35 * s, 0, 0),
+				lhip = a(-0.35 * s, 0, 0),
+				rknee = a(0.6 * s, 0, 0),
+				lknee = a(0.6 * s, 0, 0),
+			}
+		end,
+	},
+	Capture = {
+		duration = 0.85,
+		pose = function(alpha: number): Pose
+			local s = pulse(alpha)
+			return {
+				rshoulder = a(2.55 * s, 0.22 * s, 0),
+				lshoulder = a(2.55 * s, -0.22 * s, 0),
+				relbow = a(0.25 * s, 0, 0),
+				lelbow = a(0.25 * s, 0, 0),
+				waist = a(0.16 * s, 0, 0),
+				neck = a(0.16 * s, 0, 0),
+			}
+		end,
+	},
+}
+
+-- ---------------------------------------------------------------------------
+-- Monster presentation (graybox body and real meshes without a jointed rig)
+-- ---------------------------------------------------------------------------
+
+local function findMonster(id: number): Model?
+	local runtime = workspace:FindFirstChild("Runtime")
+	local folder = if runtime then runtime:FindFirstChild("Monsters") else nil
+	if folder then
+		for _, child in folder:GetChildren() do
+			if child:IsA("Model") and child:GetAttribute("MonsterId") == id then
+				return child
+			end
+		end
+	end
+	for _, tagged in CollectionService:GetTagged("Monster") do
+		if tagged:IsA("Model") and tagged:GetAttribute("MonsterId") == id then
+			return tagged
+		end
+	end
+	return nil
+end
+
+local function monsterAttackEffect(model: Model)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
 		return
 	end
-	local blade = if weaponId == "Machete" then addMachete(hand, isR15) else nil
+	local size = root.Size
+	local reach = math.max(2.4, size.Z * 0.9)
+	local slash = Instance.new("Part")
+	slash.Name = "AttackFx"
+	slash.Anchored = true
+	slash.CanCollide = false
+	slash.CanQuery = false
+	slash.CanTouch = false
+	slash.CastShadow = false
+	slash.Material = Enum.Material.Neon
+	slash.Color = if model:GetAttribute("DefId") == "WildBoar"
+		then Color3.fromRGB(255, 190, 140)
+		else Color3.fromRGB(255, 90, 90)
+	slash.Size = Vector3.new(0.2, math.min(2.6, size.Y * 0.75), reach)
+	slash.Transparency = 0.15
+	slash.Parent = workspace:FindFirstChild("Runtime") or workspace
+	local base = root.CFrame
+		* CFrame.new(size.X * 0.5, size.Y * 0.15, -size.Z * 0.55 - reach * 0.45)
 	local started = os.clock()
 	local connection: RBXScriptConnection
-	-- PreSimulation runs after the Animator, so this overrides the arm for the swing only.
-	connection = RunService.PreSimulation:Connect(function()
-		local alpha = (os.clock() - started) / DURATION
-		if alpha >= 1 or not shoulder.Parent then
+	connection = RunService.Heartbeat:Connect(function()
+		local alpha = (os.clock() - started) / 0.24
+		if alpha >= 1 or not slash.Parent then
 			connection:Disconnect()
-			if blade then
-				blade:Destroy()
-			end
+			slash:Destroy()
 			return
 		end
-		-- Quick wind-up overhead, then a slower chop down and back to rest.
-		local angle = if alpha < 0.3
-			then 2.8 * (alpha / 0.3)
-			else 2.8 * (1 - (alpha - 0.3) / 0.7)
-		shoulder.Transform = if isR15 then CFrame.Angles(angle, 0, 0) else CFrame.Angles(0, 0, angle)
+		local sweep = (alpha - 0.5) * 2.2
+		slash.CFrame = base * CFrame.Angles(0, sweep, math.rad(-30 + alpha * 65))
+		slash.Transparency = 0.15 + alpha * 0.8
 	end)
 end
 
+local function flashMonster(model: Model, color: Color3, duration: number)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Name ~= "Accent" then
+			local original = part.Color
+			part.Color = color
+			task.delay(duration, function()
+				if part.Parent then
+					part.Color = original
+				end
+			end)
+		end
+	end
+end
+
+local function monsterAction(monsterId: number, action: string)
+	local model = findMonster(monsterId)
+	if not model then
+		return
+	end
+	if action == "MonsterAttack" then
+		monsterAttackEffect(model)
+	elseif action == "MonsterHurt" then
+		flashMonster(model, Color3.fromRGB(255, 235, 235), 0.12)
+	elseif action == "MonsterDeath" then
+		flashMonster(model, Color3.fromRGB(255, 120, 120), 0.2)
+		local root = model:FindFirstChild("HumanoidRootPart")
+		local height = if root and root:IsA("BasePart") then root.Size.Y else 3
+		dyingMonsters[model] = {
+			started = os.clock(),
+			duration = 0.65,
+			base = model:GetPivot(),
+			drop = height * 0.35,
+			pitch = math.rad(-78),
+			roll = math.rad(14),
+		}
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- ActionAnimation dispatch (presentation only)
+-- ---------------------------------------------------------------------------
+
+local function onPlayerAction(player: Player, payload: Types.ActionAnimationPayload)
+	local character = player.Character
+	if not character then
+		return
+	end
+	local action = payload.action
+
+	if action == "Gather" then
+		gatherAction(character, payload.weaponId, payload.nodeType or "")
+	elseif action == "Craft" then
+		playClip(character, "Craft", CRAFT_CYCLE, true, craftPose, nil, payload.duration or 1)
+	elseif action == "CancelCraft" then
+		local clip = active[character]
+		if clip and clip.kind == "Craft" then
+			stopClip(character, 0.05)
+		end
+		local def = SIMPLE_ACTIONS.CancelCraft
+		playClip(character, "CancelCraft", def.duration, false, def.pose)
+	elseif action == "CraftDone" then
+		local clip = active[character]
+		if clip and clip.kind == "Craft" then
+			stopClip(character, 0.05)
+		end
+		local def = SIMPLE_ACTIONS.CraftDone
+		playClip(character, "CraftDone", def.duration, false, def.pose)
+	else
+		local def = SIMPLE_ACTIONS[action]
+		if def then
+			playClip(character, action, def.duration, false, def.pose)
+		end
+	end
+end
+
+local function onAction(payload: Types.ActionAnimationPayload)
+	if type(payload) ~= "table" or type(payload.action) ~= "string" then
+		return
+	end
+	if payload.monsterId then
+		monsterAction(payload.monsterId, payload.action)
+		return
+	end
+	local userId = payload.userId
+	if not userId then
+		return
+	end
+	local player = Players:GetPlayerByUserId(userId)
+	if player then
+		onPlayerAction(player, payload)
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Carry-flag loop and monster death fall (Heartbeat)
+-- ---------------------------------------------------------------------------
+
+local carryClock = 0
+
+local function updateCarry(dt: number)
+	carryClock += dt
+	if carryClock < 0.1 then
+		return
+	end
+	carryClock = 0
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character then
+			if player:GetAttribute("CarryingFlag") == true then
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				if humanoid and humanoid.Health > 0 and active[character] == nil then
+					playClip(character, "CarryFlag", CARRY_DURATION, true, carryPose)
+				end
+			else
+				local clip = active[character]
+				if clip and clip.kind == "CarryFlag" then
+					stopClip(character, 0.1)
+				end
+			end
+		end
+	end
+end
+
+local function updateMonsters()
+	local now = os.clock()
+	for model, info in dyingMonsters do
+		if model.Parent == nil then
+			dyingMonsters[model] = nil
+		else
+			local alpha = (now - info.started) / info.duration
+			if alpha >= 1 then
+				dyingMonsters[model] = nil
+			else
+				local eased = easeOut(alpha)
+				local cframe = info.base
+					* CFrame.new(0, -info.drop * eased, 0)
+					* CFrame.Angles(info.pitch * eased, 0, info.roll * eased)
+				pcall(function()
+					model:PivotTo(cframe)
+				end)
+			end
+		end
+	end
+end
+
 function CombatAnim.Start()
-	Remotes.get("SwingAnimation").OnClientEvent:Connect(swing)
+	-- A respawn loses the welded tool with the old character: rebuild it on the new one.
+	Players.LocalPlayer.CharacterAdded:Connect(function(character: Model)
+		local itemId = equippedItemId
+		if not itemId then
+			return
+		end
+		task.spawn(function()
+			for _ = 1, 30 do
+				if
+					character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+				then
+					break
+				end
+				task.wait(0.1)
+			end
+			if character.Parent and equippedItemId == itemId then
+				CombatAnim.SetHeld(itemId)
+			end
+		end)
+	end)
+	Remotes.get("SwingAnimation").OnClientEvent
+		:Connect(function(attacker: unknown, weaponId: unknown)
+			if typeof(attacker) == "Instance" and attacker:IsA("Player") then
+				swingAction(attacker, if type(weaponId) == "string" then weaponId else nil)
+			end
+		end)
+	Remotes.get("ActionAnimation").OnClientEvent:Connect(function(payload: unknown)
+		onAction(payload :: Types.ActionAnimationPayload)
+	end)
+	RunService.Heartbeat:Connect(function(dt: number)
+		updateCarry(dt)
+		updateMonsters()
+	end)
 end
 
 return CombatAnim

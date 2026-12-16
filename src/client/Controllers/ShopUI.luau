@@ -70,15 +70,7 @@ function ShopUI.Start()
 	)
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.make("TextButton", {
-		Position = UDim2.fromOffset(524, 100),
-		Size = UDim2.fromOffset(120, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextSize = 16,
-		Font = Enum.Font.GothamMedium,
-		Text = "Shop",
-	}, gui)
+	local toggle = UIKit.menuButton(gui, "Shop", "left", 1, 1)
 
 	local panel = UIKit.make("Frame", {
 		Position = UDim2.fromOffset(12, 160),
@@ -86,6 +78,7 @@ function ShopUI.Start()
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		Visible = false,
 	}, gui)
+	UIKit.panelChrome(panel)
 
 	local balance = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(10, 8),

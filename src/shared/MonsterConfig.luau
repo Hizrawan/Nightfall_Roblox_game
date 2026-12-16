@@ -5,7 +5,7 @@
 -- (ranges, timers, drops, zone weights) is PROPOSED and tuned by playtest.
 -- Global tunables (budget, spawn rules, tick rate) live in GameConfig.Monsters.
 
-export type Aggression = "Neutral" | "Hostile"
+export type Aggression = "Neutral" | "Hostile" | "Territorial"
 
 export type DropSpec = {
 	ItemId: string,
@@ -30,7 +30,8 @@ export type MonsterDef = {
 	AttackCooldown: number,
 	AttackWindup: number, -- seconds between starting a swing and the hit check (lets players dodge)
 	HitRadius: number, -- extra reach granted to players hitting this monster's body (studs)
-	ProvokeRadius: number, -- Neutral only: a player this close starts a fight
+	ProvokeRadius: number, -- Neutral/Territorial: a player this close starts a fight (Territorial needs line of sight)
+	EnrageRadius: number?, -- Territorial only: a player this close charges instantly (no Detect wait)
 	ReactionTime: number, -- Detect state delay before the first chase step
 	LoseSightSeconds: number, -- Chase gives up this long after the target was last seen
 	LoseRangeFactor: number, -- Chase also gives up beyond Detection * factor
@@ -58,27 +59,41 @@ local DEFS: { [string]: MonsterDef } = {
 	WildBoar = {
 		Id = "WildBoar",
 		Kind = "Animal",
-		Aggression = "Neutral",
+		-- Territorial: ignores players at range, but charges the moment it SEES one inside
+		-- ProvokeRadius (line of sight required), or instantly inside EnrageRadius. Like a
+		-- real territorial boar: approach = charge, and it keeps charging until it loses you.
+		Aggression = "Territorial",
 		MaxHealth = 60,
 		Damage = 12,
 		Speed = 16,
-		Detection = 30,
-		Leash = 60,
+		Detection = 32,
+		Leash = 90,
 		AttackRange = 4.5,
 		AttackCooldown = 1.5,
 		AttackWindup = 0.4,
 		HitRadius = 1.5,
-		ProvokeRadius = 10,
-		ReactionTime = 0.3,
-		LoseSightSeconds = 3,
-		LoseRangeFactor = 1.3,
-		SearchSeconds = 4,
+		ProvokeRadius = 26,
+		EnrageRadius = 12,
+		ReactionTime = 0.15,
+		LoseSightSeconds = 5,
+		LoseRangeFactor = 1.6,
+		SearchSeconds = 5,
 		IdleMin = 3,
 		IdleMax = 8,
 		PatrolRadius = 20,
 		RegenFraction = 0.05,
 		AvoidsLight = false,
-		Zones = { Forest = 1, Beach = 0.15 },
+		-- Spread across the island: densest in the Forest, present nearly everywhere else.
+		Zones = {
+			Forest = 1,
+			Beach = 0.5,
+			RockyHighlands = 0.55,
+			Ruins = 0.7,
+			Shipwreck = 0.55,
+			ExtractionPoint = 0.35,
+			CapturePoint = 0.3,
+			GatheringPoint = 0.15,
+		},
 		Drops = { { ItemId = "Food", Min = 2, Max = 3, Chance = 1 } },
 		Size = Vector3.new(2.4, 2.2, 4),
 		Color = Color3.fromRGB(110, 78, 52),
@@ -111,7 +126,16 @@ local DEFS: { [string]: MonsterDef } = {
 		PatrolRadius = 25,
 		RegenFraction = 0.05,
 		AvoidsLight = true,
-		Zones = { Forest = 1, RockyHighlands = 1, Beach = 0.5 },
+		-- Everywhere except the safe Gathering Point: stalkers hunt across the whole island.
+		Zones = {
+			Forest = 1,
+			RockyHighlands = 1,
+			Beach = 0.7,
+			Ruins = 0.9,
+			Shipwreck = 0.8,
+			ExtractionPoint = 0.6,
+			CapturePoint = 0.5,
+		},
 		Drops = {},
 		Size = Vector3.new(2.2, 5, 1.6),
 		Color = Color3.fromRGB(28, 26, 38),

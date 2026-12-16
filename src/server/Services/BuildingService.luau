@@ -39,6 +39,7 @@ local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
+local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local BaseService = require(ServerScriptService.Services.BaseService)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
@@ -504,6 +505,7 @@ local function toggleDoor(player: Player, piece: Piece)
 		return
 	end
 	setDoorOpen(piece, not piece.doorOpen)
+	ActionAnim.Player(player, "Interact")
 end
 
 local function attachDoorPrompt(piece: Piece)
@@ -578,7 +580,8 @@ function BuildingService.PlacePiece(
 	nextPieceNumber += 1
 	local model, closed, openFrame = buildModel(plan)
 	-- L12: Builder gives the pieces they place more HP.
-	local health = math.floor(plan.def.Health * (1 + ClassModifiers.Get(player, "PieceHealth")) + 0.5)
+	local health =
+		math.floor(plan.def.Health * (1 + ClassModifiers.Get(player, "PieceHealth")) + 0.5)
 	local piece: Piece = {
 		id = `P{nextPieceNumber}`,
 		pieceType = plan.def.Id,
@@ -605,6 +608,7 @@ function BuildingService.PlacePiece(
 		attachDoorPrompt(piece)
 	end
 	model.Parent = getFolder()
+	ActionAnim.Player(player, "Build")
 	BuildingService.PiecePlaced:Fire(piece.id, piece.pieceType, piece.baseId, player)
 	return true, nil
 end
@@ -788,6 +792,7 @@ function BuildingService.Demolish(player: Player, pieceId: string): (boolean, st
 		end
 	end
 	BuildingService.DestroyPiece(pieceId, "Demolished")
+	ActionAnim.Player(player, "Demolish")
 	return true, nil
 end
 

@@ -42,15 +42,7 @@ function ReportUI.Start()
 	)
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.make("TextButton", {
-		Position = UDim2.fromOffset(780, 100),
-		Size = UDim2.fromOffset(100, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_DANGER,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextSize = 16,
-		Font = Enum.Font.GothamMedium,
-		Text = "Lapor",
-	}, gui)
+	local toggle = UIKit.menuButton(gui, "Lapor", "right", 0, 1)
 
 	local panel = UIKit.make("ScrollingFrame", {
 		Position = UDim2.fromOffset(12, 160),
@@ -66,12 +58,7 @@ function ReportUI.Start()
 		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
 		panel
 	)
-	UIKit.make("UIPadding", {
-		PaddingTop = UDim.new(0, 6),
-		PaddingBottom = UDim.new(0, 6),
-		PaddingLeft = UDim.new(0, 6),
-		PaddingRight = UDim.new(0, 6),
-	}, panel)
+	UIKit.panelChrome(panel)
 
 	local selectedId: number? = nil
 	local selectedCategory: string? = nil
@@ -96,7 +83,12 @@ function ReportUI.Start()
 	local render: () -> ()
 	function render()
 		for _, child in panel:GetChildren() do
-			if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+			if
+				not child:IsA("UIListLayout")
+				and not child:IsA("UIPadding")
+				and not child:IsA("UICorner")
+				and not child:IsA("UIStroke")
+			then
 				child:Destroy()
 			end
 		end

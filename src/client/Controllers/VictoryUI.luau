@@ -48,7 +48,7 @@ function VictoryUI.Start()
 	local gui = UIKit.make("ScreenGui", {
 		Name = "VictoryUI",
 		ResetOnSpawn = false,
-		DisplayOrder = 12,
+		DisplayOrder = 10,
 	}, me:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
@@ -57,12 +57,15 @@ function VictoryUI.Start()
 		Position = UDim2.new(0.5, 0, 0, 150),
 		Size = UDim2.new(0.8, 0, 0, 44),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.1,
-		Font = Enum.Font.GothamBold,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		Font = UIKit.FONT_TITLE,
 		TextColor3 = UIKit.COLOR_DAY,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Visible = false,
 	})
+	UIKit.corner(banner, UIKit.RADIUS_SM)
+	UIKit.stroke(banner, UIKit.COLOR_DAY)
 
 	local panel = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -73,11 +76,12 @@ function VictoryUI.Start()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 8) }, panel)
+	UIKit.corner(panel, UIKit.RADIUS_LG)
+	UIKit.stroke(panel)
 	local title = UIKit.makeLabel(Locale.get("summary.title"), panel, {
 		Position = UDim2.fromOffset(16, 10),
 		Size = UDim2.new(1, -32, 0, 34),
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
 		TextColor3 = UIKit.COLOR_DAY,
 	})
 	local stats = UIKit.makeLabel("", panel, {
@@ -95,11 +99,13 @@ function VictoryUI.Start()
 		CanvasSize = UDim2.new(),
 		ScrollBarThickness = 6,
 	}, panel)
+	UIKit.corner(list, UIKit.RADIUS_MD)
+	UIKit.stroke(list, nil, UIKit.STROKE, 0.55)
 	UIKit.make("UIListLayout", { Padding = UDim.new(0, 2) }, list)
 	local mineLabel = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(16, 282),
 		Size = UDim2.new(1, -32, 0, 24),
-		Font = Enum.Font.GothamMedium,
+		Font = UIKit.FONT_MEDIUM,
 	})
 	local mineStats = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(16, 310),
@@ -110,22 +116,15 @@ function VictoryUI.Start()
 		Size = UDim2.new(1, -32, 0, 22),
 		TextColor3 = UIKit.COLOR_MUTED,
 	})
-	local closeButton = UIKit.make("TextButton", {
+	local closeButton = UIKit.primaryButton(panel, Locale.get("summary.close"), function()
+		panel.Visible = false
+	end, {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -12),
 		Size = UDim2.fromOffset(180, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		BorderSizePixel = 0,
-		Text = Locale.get("summary.close"),
-		TextColor3 = UIKit.COLOR_TEXT,
-		Font = Enum.Font.GothamBold,
 		TextScaled = true,
-	}, panel)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 6) }, closeButton)
+	})
 	UIKit.make("UITextSizeConstraint", { MaxTextSize = 20 }, closeButton)
-	closeButton.Activated:Connect(function()
-		panel.Visible = false
-	end)
 
 	local function typeName(kind: string): string
 		return Locale.get("obj." .. string.lower(kind) .. ".name")

@@ -41,7 +41,8 @@ function CompassHUD.Start()
 
 	local strip = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 92),
+		-- Just below the phase box (top 8 + 0.09 height) at any aspect ratio.
+		Position = UDim2.new(0.5, 0, 0.09, 16),
 		Size = UDim2.new(0.4, 0, 0, 28),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BackgroundTransparency = 0.45,

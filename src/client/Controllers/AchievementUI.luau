@@ -18,14 +18,7 @@ function AchievementUI.Start()
 		Players.LocalPlayer:WaitForChild("PlayerGui")
 	)
 	UIKit.applyScale(gui)
-	local toggle = UIKit.make("TextButton", {
-		Position = UDim2.fromOffset(12, 100),
-		Size = UDim2.fromOffset(120, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextSize = 16,
-		Text = "Badge",
-	}, gui)
+	local toggle = UIKit.menuButton(gui, "Badge", "left", 0, 0)
 	local panel = UIKit.make("ScrollingFrame", {
 		Position = UDim2.fromOffset(12, 160),
 		Size = UDim2.fromOffset(300, 320),
@@ -34,6 +27,7 @@ function AchievementUI.Start()
 		CanvasSize = UDim2.new(),
 		Visible = false,
 	}, gui)
+	UIKit.panelChrome(panel)
 	UIKit.make("UIListLayout", { Padding = UDim.new(0, 4) }, panel)
 
 	local function render()

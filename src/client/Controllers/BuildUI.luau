@@ -23,7 +23,7 @@ local UIKit = require(script.Parent.UIKit)
 local make = UIKit.make
 local makeLabel = UIKit.makeLabel
 
-local SLOT_SIZE = 56 -- matches InventoryUI / CraftingUI / BaseUI so the buttons line up with the hotbar
+local SLOT_SIZE = 56 -- hotbar slot size, used for the toast offset above the hotbar
 local TOAST_DURATION = 3
 local BUTTON_HEIGHT = 46
 local DEMOLISH_HEIGHT = 34
@@ -102,13 +102,18 @@ local function makePieceButton(pieceType: string, order: number)
 	end
 	local button = make("TextButton", {
 		Text = "",
+		Font = UIKit.FONT_TITLE,
+		TextSize = 15,
+		TextColor3 = UIKit.COLOR_TEXT,
 		AutoButtonColor = false,
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
 		LayoutOrder = order,
 	}, panel.List)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, button)
+	UIKit.corner(button, UIKit.RADIUS_MD)
+	UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
+	UIKit.hover(button)
 	makeLabel(Locale.get("piece." .. pieceType), button, {
 		Position = UDim2.fromOffset(10, 3),
 		Size = UDim2.new(1, -20, 0, 22),
@@ -133,43 +138,47 @@ local function build()
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 5,
 	}, nil)
+	UIKit.applyScale(gui)
+	-- Bottom-left action column (BaseUI index 0, CraftUI index 1, BuildUI index 2): stacked up
+	-- from above the EmoteBar, 6px gap, clear of the hotbar in the centre of the screen.
+	local emoteBarHeight = UIKit.touchHeight(44, gui)
+	local buttonHeight = UIKit.touchHeight(40, gui)
 	root = make(
 		"Frame",
 		{ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false },
 		gui
 	)
 
-	-- Build button: left of the Base button, which sits left of the Craft button and the hotbar.
+	-- Build button: index 2 of the column (top slot). Its fill is recoloured in refresh().
 	toggleButton = make("TextButton", {
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(
-			0.5,
-			-(5 * (SLOT_SIZE + 6) / 2) - 6 - (SLOT_SIZE + 8) - 6 - (SLOT_SIZE + 8) - 6,
-			1,
-			-12
-		),
-		Size = UDim2.fromOffset(SLOT_SIZE + 8, SLOT_SIZE),
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 12, 1, -(emoteBarHeight + 18 + 2 * (buttonHeight + 6))),
+		Size = UDim2.fromOffset(108, buttonHeight),
 		BackgroundColor3 = UIKit.COLOR_CARD,
-		BorderSizePixel = 0,
-		Font = Enum.Font.GothamBold,
 		TextColor3 = UIKit.COLOR_TEXT,
+		Font = UIKit.FONT_TITLE,
+		TextSize = 15,
 		TextScaled = true,
+		BorderSizePixel = 0,
+		AutoButtonColor = false,
 		Text = Locale.get("build.toggle") .. " [V]",
 	}, root)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, toggleButton)
-	make("UITextSizeConstraint", { MaxTextSize = 16 }, toggleButton)
+	UIKit.corner(toggleButton, UIKit.RADIUS_MD)
+	UIKit.stroke(toggleButton, nil, UIKit.STROKE, 0.45)
+	UIKit.hover(toggleButton)
+	make("UITextSizeConstraint", { MaxTextSize = 15 }, toggleButton)
 	toggleButton.Activated:Connect(BuildController.Toggle)
 
 	panel = make("Frame", {
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, -12),
+		Position = UDim2.new(0, 132, 1, -12), -- right of the bottom-left action column (12 + 108 + 12)
 		Size = UDim2.fromOffset(210, PANEL_HEIGHT),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
 		Visible = false,
 	}, root)
-	make("UICorner", { CornerRadius = UDim.new(0, 10) }, panel)
+	UIKit.panelChrome(panel)
 	makeLabel(Locale.get("build.title"), panel, {
 		Position = UDim2.fromOffset(12, 6),
 		Size = UDim2.new(1, -24, 0, 24),
@@ -178,7 +187,9 @@ local function build()
 	})
 	local list = make("Frame", {
 		Name = "List",
-		Position = UDim2.fromOffset(6, 36),
+		-- Offsets compensate for the 8px panelChrome padding so the inner layout keeps its
+		-- original position (title 30px tall, hint pinned to the bottom edge).
+		Position = UDim2.fromOffset(6, 30),
 		Size = UDim2.new(1, -12, 0, LIST_HEIGHT),
 		BackgroundTransparency = 1,
 	}, panel)
@@ -191,7 +202,8 @@ local function build()
 	demolishButton = make("TextButton", {
 		Text = Locale.get("build.demolish"),
 		TextScaled = true,
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
+		TextSize = 15,
 		TextColor3 = UIKit.COLOR_TEXT,
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		AutoButtonColor = false,
@@ -199,15 +211,17 @@ local function build()
 		Size = UDim2.new(1, 0, 0, DEMOLISH_HEIGHT),
 		LayoutOrder = 100,
 	}, list)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, demolishButton)
-	make("UITextSizeConstraint", { MaxTextSize = 16 }, demolishButton)
+	UIKit.corner(demolishButton, UIKit.RADIUS_MD)
+	UIKit.stroke(demolishButton, nil, UIKit.STROKE, 0.45)
+	UIKit.hover(demolishButton)
+	make("UITextSizeConstraint", { MaxTextSize = 15 }, demolishButton)
 	demolishButton.Activated:Connect(function()
 		BuildController.SetDemolish(not BuildController.IsDemolish())
 	end)
 
 	hintLabel = makeLabel("", panel, {
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, -8),
+		Position = UDim2.new(0, 4, 1, 0), -- + padding = the original 12 / 8 from the panel edge
 		Size = UDim2.new(1, -24, 0, 44),
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,

@@ -12,17 +12,26 @@ local UIState = require(script.Parent.UIState)
 local ExtractionUI = {}
 
 function ExtractionUI.Start()
-	local gui = UIKit.make("ScreenGui", { Name = "ExtractionUI", ResetOnSpawn = false },
-		Players.LocalPlayer:WaitForChild("PlayerGui"))
+	local gui = UIKit.make(
+		"ScreenGui",
+		{ Name = "ExtractionUI", ResetOnSpawn = false, DisplayOrder = 8 },
+		Players.LocalPlayer:WaitForChild("PlayerGui")
+	)
+	UIKit.applyScale(gui)
 	local banner = UIKit.makeLabel("", gui, {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0.26),
 		Size = UDim2.new(0.8, 0, 0, 40),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Visible = false,
 	})
+	UIKit.corner(banner, UIKit.RADIUS_SM)
+	UIKit.stroke(banner)
 	local anchor = UIKit.make("Attachment", {}, workspace.Terrain)
 	local marker = UIKit.make("BillboardGui", {
 		Adornee = anchor,
@@ -33,6 +42,7 @@ function ExtractionUI.Start()
 	UIKit.makeLabel("EXTRACTION", marker, {
 		Size = UDim2.fromScale(1, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
+		Font = UIKit.FONT_TITLE,
 		TextColor3 = UIKit.COLOR_DANGER,
 	})
 
@@ -77,7 +87,10 @@ function ExtractionUI.Start()
 	while true do
 		task.wait(0.25)
 		if endsAt then
-			banner.Text = Locale.format("flee.Active", UIKit.formatClock(endsAt - workspace:GetServerTimeNow()))
+			banner.Text = Locale.format(
+				"flee.Active",
+				UIKit.formatClock(endsAt - workspace:GetServerTimeNow())
+			)
 		end
 	end
 end

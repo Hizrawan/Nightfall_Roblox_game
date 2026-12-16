@@ -46,16 +46,14 @@ function ClassUI.Start()
 		return created
 	end
 
-	local toggle = button("Class", {
-		Position = UDim2.fromOffset(1004, 100),
-		Size = UDim2.fromOffset(100, height),
-	}, gui)
+	local toggle = UIKit.menuButton(gui, "Class", "right", 0, 3)
 	local panel = UIKit.make("Frame", {
 		Position = UDim2.fromOffset(12, 160),
 		Size = UDim2.fromOffset(460, 480),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		Visible = false,
 	}, gui)
+	UIKit.panelChrome(panel)
 	local header = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(10, 6),
 		Size = UDim2.new(1, -20 - height, 0, height),
@@ -63,7 +61,11 @@ function ClassUI.Start()
 	local close = button("X", {
 		Position = UDim2.new(1, -height - 6, 0, 6),
 		Size = UDim2.fromOffset(height, height),
+		BackgroundColor3 = UIKit.COLOR_CARD,
 	}, panel)
+	UIKit.corner(close, UIKit.RADIUS_SM)
+	UIKit.stroke(close, nil, UIKit.STROKE, 0.45)
+	UIKit.hover(close)
 	local list = UIKit.make("ScrollingFrame", {
 		Position = UDim2.fromOffset(6, height + 12),
 		Size = UDim2.new(1, -12, 1, -(height + 46)),

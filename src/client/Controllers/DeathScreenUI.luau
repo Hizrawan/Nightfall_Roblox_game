@@ -20,7 +20,7 @@ function DeathScreenUI.Start()
 	local gui = UIKit.make("ScreenGui", {
 		Name = "DeathScreenUI",
 		ResetOnSpawn = false,
-		DisplayOrder = 6,
+		DisplayOrder = 20,
 		IgnoreGuiInset = true,
 	}, me:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
@@ -28,7 +28,7 @@ function DeathScreenUI.Start()
 	-- Dim, non-interactive vignette plus a text panel: death is never shown by colour alone.
 	local dim = UIKit.make("Frame", {
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(60, 0, 0),
+		BackgroundColor3 = UIKit.COLOR_BACKDROP,
 		BackgroundTransparency = 0.65,
 		BorderSizePixel = 0,
 		Active = false,
@@ -43,11 +43,12 @@ function DeathScreenUI.Start()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 8) }, panel)
+	UIKit.corner(panel, UIKit.RADIUS_LG)
+	UIKit.stroke(panel)
 	local title = UIKit.makeLabel(Locale.get("death.title"), panel, {
 		Position = UDim2.fromOffset(16, 8),
 		Size = UDim2.new(1, -32, 0, 30),
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
 		TextColor3 = UIKit.COLOR_DANGER,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
@@ -59,7 +60,8 @@ function DeathScreenUI.Start()
 	local countdown = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(16, 64),
 		Size = UDim2.new(1, -32, 0, 22),
-		TextColor3 = UIKit.COLOR_MUTED,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	title.Text = Locale.get("death.title")

@@ -20,13 +20,15 @@ local Locale = require(ReplicatedStorage.Shared.Locale)
 local Types = require(ReplicatedStorage.Shared.Types)
 local GroupController = require(script.Parent.GroupController)
 local PhaseController = require(script.Parent.PhaseController)
+local UIKit = require(script.Parent.UIKit)
 
-local COLOR_PANEL = Color3.fromRGB(28, 32, 42)
-local COLOR_CARD = Color3.fromRGB(44, 50, 64)
-local COLOR_ACCENT = Color3.fromRGB(70, 130, 220)
-local COLOR_DANGER = Color3.fromRGB(200, 70, 70)
-local COLOR_TEXT = Color3.fromRGB(235, 238, 245)
-local COLOR_MUTED = Color3.fromRGB(150, 158, 175)
+-- Theme tokens (kept under their local names so the layout code below reads the same).
+local COLOR_PANEL = UIKit.COLOR_PANEL
+local COLOR_CARD = UIKit.COLOR_CARD
+local COLOR_ACCENT = UIKit.COLOR_ACCENT
+local COLOR_DANGER = UIKit.COLOR_DANGER_SOFT -- destructive fills (Leave, Kick, Close)
+local COLOR_TEXT = UIKit.COLOR_TEXT
+local COLOR_MUTED = UIKit.COLOR_MUTED
 
 local FADE_INFO = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local PRESS_INFO = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -73,18 +75,30 @@ local function setEnabled(button: any, enabled: boolean)
 	button.TextTransparency = if enabled then 0 else 0.5
 end
 
+-- Themed action button: card fill (accent for a panel's primary action, danger fill for a
+-- destructive one), theme radius, hairline border, hover feedback and the press-scale bounce.
 local function makeButton(text: string, color: Color3, parent: Instance, onActivated: () -> ()): any
+	local primary = color == COLOR_ACCENT
+	local danger = color == COLOR_DANGER
+	local textColor = COLOR_TEXT
+	if primary then
+		textColor = Color3.new(1, 1, 1)
+	elseif danger then
+		textColor = Color3.fromRGB(255, 168, 168)
+	end
 	local button = make("TextButton", {
 		Text = text,
 		TextScaled = true,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = COLOR_TEXT,
+		Font = UIKit.FONT_TITLE,
+		TextSize = 15,
+		TextColor3 = textColor,
 		BackgroundColor3 = color,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
 	}, parent)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, button)
-	make("UITextSizeConstraint", { MaxTextSize = 20 }, button)
+	UIKit.corner(button, UIKit.RADIUS_MD)
+	UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
+	make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
 	make("UIPadding", {
 		PaddingLeft = UDim.new(0, 6),
 		PaddingRight = UDim.new(0, 6),
@@ -103,6 +117,13 @@ local function makeButton(text: string, color: Color3, parent: Instance, onActiv
 	end)
 	button.MouseButton1Up:Connect(release)
 	button.MouseLeave:Connect(release)
+	if primary then
+		UIKit.hover(button, COLOR_ACCENT, Color3.fromRGB(96, 172, 240), UIKit.COLOR_ACCENT_DEEP)
+	elseif danger then
+		UIKit.hover(button, COLOR_DANGER, Color3.fromRGB(104, 44, 48), Color3.fromRGB(72, 30, 34))
+	else
+		UIKit.hover(button)
+	end
 	button.Activated:Connect(function()
 		if button:GetAttribute("Disabled") ~= true then
 			onActivated()
@@ -138,7 +159,7 @@ local function makePanel(parent: Instance, position: UDim2, size: UDim2, title: 
 		BackgroundColor3 = COLOR_PANEL,
 		BorderSizePixel = 0,
 	}, parent)
-	make("UICorner", { CornerRadius = UDim.new(0, 10) }, panel)
+	UIKit.panelChrome(panel)
 	makeLabel(title, panel, {
 		Size = UDim2.fromScale(0.94, 0.11),
 		Position = UDim2.fromScale(0.03, 0.02),
@@ -298,7 +319,7 @@ local function renderMyTeam()
 		local lockText = if mine.locked
 			then Locale.get("lobby.unlock")
 			else Locale.get("lobby.lock")
-		local lock = makeButton(lockText, COLOR_ACCENT, buttons, function()
+		local lock = makeButton(lockText, COLOR_CARD, buttons, function()
 			GroupController.SetLock(not mine.locked)
 		end)
 		lock.Size = UDim2.fromScale(0.45, 1)
@@ -350,7 +371,7 @@ local function renderTeams()
 		elseif full then
 			joinText = Locale.get("lobby.full")
 		end
-		local join = makeButton(joinText, COLOR_ACCENT, card, function()
+		local join = makeButton(joinText, COLOR_CARD, card, function()
 			GroupController.Join(team.id)
 		end)
 		join.Position = UDim2.fromScale(0.68, 0.15)
@@ -408,11 +429,7 @@ local function renderHint()
 				text = Locale.format("status.countdownWait", lobby.playersInZone, remaining)
 			end
 		elseif lobby.playersInZone > 0 and not inZone then
-			text = Locale.format(
-				"lobby.joinStartBox",
-				lobby.playersInZone,
-				lobby.waitForPlayers
-			)
+			text = Locale.format("lobby.joinStartBox", lobby.playersInZone, lobby.waitForPlayers)
 		elseif GroupController.GetState().mine == nil then
 			text = Locale.get("lobby.hintEnter")
 		else
@@ -511,6 +528,7 @@ local function build()
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 10,
 	}, nil)
+	UIKit.applyScale(gui)
 
 	main = make("CanvasGroup", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -564,7 +582,8 @@ local function build()
 		BackgroundColor3 = COLOR_CARD,
 		BorderSizePixel = 0,
 	}, modeContent)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, nameBox)
+	UIKit.corner(nameBox, UIKit.RADIUS_MD)
+	UIKit.stroke(nameBox, nil, UIKit.STROKE, 0.45)
 	make("UITextSizeConstraint", { MaxTextSize = 20 }, nameBox)
 	make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, nameBox)
 

@@ -25,6 +25,7 @@ local CONTROLLER_ORDER: { string } = {
 	"BuildController",
 	"BuildUI",
 	"SurvivalHUD",
+	"MoveController", -- sprint (Shift / touch button); needs UIKit only
 	"CombatHUD",
 	"CombatAnim",
 	"RaidUI",

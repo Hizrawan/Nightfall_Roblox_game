@@ -19,6 +19,7 @@ local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
+local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 
 local CONFIG = GameConfig.Survival
 
@@ -76,7 +77,8 @@ local function step(player: Player, entry: Stats, dt: number)
 
 	local scale = if RunService:IsStudio() then GameConfig.Dev.SurvivalTimeScale else 1
 	local hungerRate = 1 - ClassModifiers.Get(player, "HungerSlow") -- L12 Hunter
-	entry.hunger = SurvivalMath.Decay(entry.hunger, dt * scale * hungerRate, CONFIG.HungerSecondsPerPoint)
+	entry.hunger =
+		SurvivalMath.Decay(entry.hunger, dt * scale * hungerRate, CONFIG.HungerSecondsPerPoint)
 	entry.thirst = SurvivalMath.Decay(entry.thirst, dt * scale, CONFIG.ThirstSecondsPerPoint)
 
 	local damage = 0
@@ -127,8 +129,10 @@ local function bandage(player: Player, target: Player): (boolean, string?)
 		end
 		local group = GroupService.GetGroupOf(player)
 		local other = GroupService.GetGroupOf(target)
-		local from = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local to = target.Character and target.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local from = player.Character
+			and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local to = target.Character
+			and target.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not group or not other or group.id ~= other.id then
 			return false, "NoTarget"
 		end
@@ -144,6 +148,12 @@ local function bandage(player: Player, target: Player): (boolean, string?)
 	end
 	local heal = CONFIG.BandageHeal * (1 + ClassModifiers.Get(player, "BandageHeal"))
 	humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + heal)
+	if target ~= player then
+		ActionAnim.Player(player, "Bandage", { targetUserId = target.UserId })
+		ActionAnim.Player(target, "Bandaged")
+	else
+		ActionAnim.Player(player, "Bandage")
+	end
 	return true, nil
 end
 
@@ -173,6 +183,7 @@ local function consume(player: Player, itemId: string): (boolean, string?)
 		entry.thirst = math.min(maximum, value + CONFIG.WaterRestore)
 	end
 	publish(player, entry)
+	ActionAnim.Player(player, if isFood then "Eat" else "Drink")
 	return true, nil
 end
 

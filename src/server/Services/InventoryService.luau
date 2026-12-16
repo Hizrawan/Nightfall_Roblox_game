@@ -27,7 +27,9 @@ local inventories: { [number]: Types.InventoryData } = {}
 local flushPending: { [number]: boolean } = {}
 local changedRemote: RemoteEvent
 local requestRemote: RemoteEvent
+local selectRemote: RemoteEvent
 local snapshotLimiter = RateLimiter.new(5, 10)
+local selectLimiter = RateLimiter.new(10, 5)
 
 local InventoryService = {}
 
@@ -74,7 +76,32 @@ local function listsOf(inv: Types.InventoryData, hotbarFirst: boolean): { SlotLi
 	return if hotbarFirst then { hotbar, bag } else { bag, hotbar }
 end
 
-local function toPayload(inv: Types.InventoryData): Types.InventoryPayload
+-- Equipped hotbar slot per UserId (0 = nothing held). Kept separate from the inventory so a
+-- selection never mutates item data; it is dropped when the slot empties or the player leaves.
+local selected: { [number]: number } = {}
+
+-- The selection as it really is right now: an index pointing at an empty slot reads as 0, so a
+-- tool that broke can never stay "held".
+local function equippedIndex(userId: number, inv: Types.InventoryData): number
+	local index = selected[userId]
+	if index and inv.hotbar[index] then
+		return index
+	end
+	return 0
+end
+
+local function selectedRef(player: Player): Types.InventoryItemRef?
+	local inv = inventoryOf(player)
+	local index = equippedIndex(player.UserId, inv)
+	local stack = if index > 0 then inv.hotbar[index] else nil
+	if not stack then
+		return nil
+	end
+	return { id = stack.id, kind = "hotbar", index = index }
+end
+
+local function toPayload(player: Player): Types.InventoryPayload
+	local inv = inventoryOf(player)
 	local slots: { Types.ItemStack | false } = {}
 	for index = 1, inv.capacity do
 		local stack = inv.slots[index]
@@ -89,7 +116,12 @@ local function toPayload(inv: Types.InventoryData): Types.InventoryPayload
 			then { id = stack.id, qty = stack.qty, durability = stack.durability }
 			else false
 	end
-	return { capacity = inv.capacity, slots = slots, hotbar = hotbar }
+	return {
+		capacity = inv.capacity,
+		slots = slots,
+		hotbar = hotbar,
+		selected = equippedIndex(player.UserId, inv),
+	}
 end
 
 -- Coalesces several mutations in one frame into a single remote.
@@ -103,7 +135,7 @@ local function markDirty(player: Player)
 	task.defer(function()
 		flushPending[userId] = nil
 		if player.Parent == Players then
-			changedRemote:FireClient(player, toPayload(inventoryOf(player)))
+			changedRemote:FireClient(player, toPayload(player))
 		end
 	end)
 end
@@ -140,6 +172,7 @@ end
 function InventoryService.Init()
 	changedRemote = Remotes.get("InventoryChanged")
 	requestRemote = Remotes.get("RequestInventory")
+	selectRemote = Remotes.get("HotbarSelect")
 end
 
 function InventoryService.Start()
@@ -148,20 +181,47 @@ function InventoryService.Start()
 		if not snapshotLimiter:check(player) then
 			return
 		end
-		changedRemote:FireClient(player, toPayload(inventoryOf(player)))
+		changedRemote:FireClient(player, toPayload(player))
+	end)
+
+	-- Equip a hotbar slot (GDD 16 hotbar): the slot is held in hand until another is picked or
+	-- this one is picked again (index 0). The server validates the index and the slot contents.
+	selectRemote.OnServerEvent:Connect(function(player: Player, index: unknown)
+		if typeof(index) ~= "number" or index ~= (index :: number) then
+			return
+		end
+		if not selectLimiter:check(player) then
+			return
+		end
+		local wanted = math.floor(index :: number)
+		if wanted ~= 0 and (wanted < 1 or wanted > HOTBAR_SLOTS) then
+			return
+		end
+		local inv = inventoryOf(player)
+		if wanted ~= 0 and not inv.hotbar[wanted] then
+			-- An empty slot is not a tool: ignore it instead of equipping nothing.
+			return
+		end
+		if equippedIndex(player.UserId, inv) == wanted then
+			return
+		end
+		selected[player.UserId] = wanted
+		markDirty(player)
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		snapshotLimiter:clear(player)
+		selectLimiter:clear(player)
+		selected[player.UserId] = nil
 	end)
 end
 
 function InventoryService.Snapshot(player: Player): Types.InventoryPayload
-	return toPayload(inventoryOf(player))
+	return toPayload(player)
 end
 
 function InventoryService.SendSnapshot(player: Player)
-	changedRemote:FireClient(player, toPayload(inventoryOf(player)))
+	changedRemote:FireClient(player, toPayload(player))
 end
 
 -- True if the whole quantity fits right now.
@@ -366,22 +426,42 @@ function InventoryService.Exchange(
 	return true, nil
 end
 
--- Highest tier of a `toolClass` tool in the hotbar, or nil if none. Until equipping exists
--- (combat/HUD milestones) the hotbar stands in for "tools in hand".
+-- Highest tier of a `toolClass` tool the player carries, or nil if none. The equipped hotbar slot
+-- wins when it holds a tool of that class (the held tool is what you gather with); otherwise the
+-- best tier in the hotbar first, then the bag, so a crafted tool still works when all five hotbar
+-- slots are full (moving items between bag and hotbar has no remote yet).
 function InventoryService.GetBestToolTier(player: Player, toolClass: string): number?
+	local held = selectedRef(player)
+	if held then
+		local heldDef = ItemConfig.Get(held.id)
+		if heldDef and heldDef.ToolClass == toolClass then
+			return heldDef.Tier or 1
+		end
+	end
 	local inv = inventoryOf(player)
 	local best: number? = nil
-	for index = 1, HOTBAR_SLOTS do
-		local stack = inv.hotbar[index]
-		local def = if stack then ItemConfig.Get(stack.id) else nil
-		if def and def.ToolClass == toolClass then
-			local tier = def.Tier or 1
-			if best == nil or tier > best then
-				best = tier
+	for _, entry in listsOf(inv, true) do
+		for index = 1, entry.size do
+			local stack = entry.list[index]
+			local def = if stack then ItemConfig.Get(stack.id) else nil
+			if def and def.ToolClass == toolClass then
+				local tier = def.Tier or 1
+				if best == nil or tier > best then
+					best = tier
+				end
 			end
 		end
 	end
 	return best
+end
+
+-- The equipped hotbar slot (0 = nothing held) and the item in it.
+function InventoryService.GetSelectedIndex(player: Player): number
+	return equippedIndex(player.UserId, inventoryOf(player))
+end
+
+function InventoryService.GetSelectedRef(player: Player): Types.InventoryItemRef?
+	return selectedRef(player)
 end
 
 -- Swaps two slots, or merges them when both hold the same stackable item. Indices are
@@ -498,30 +578,58 @@ function InventoryService.GetHotbarIds(player: Player): { [number]: string }
 	return ids
 end
 
--- Wears a hotbar item down; it breaks (disappears) at zero durability.
-function InventoryService.WearHotbar(player: Player, index: number, amount: number)
+-- Every occupied slot as a small reference, hotbar first then bag (read-only view used to pick
+-- the best weapon even when the hotbar is full and the tool sits in the bag).
+function InventoryService.GetItemRefs(player: Player): { Types.InventoryItemRef }
 	local inv = inventoryOf(player)
-	local stack = inv.hotbar[index]
+	local refs: { Types.InventoryItemRef } = {}
+	for index = 1, HOTBAR_SLOTS do
+		local stack = inv.hotbar[index]
+		if stack then
+			table.insert(refs, { id = stack.id, kind = "hotbar", index = index })
+		end
+	end
+	for index = 1, inv.capacity do
+		local stack = inv.slots[index]
+		if stack then
+			table.insert(refs, { id = stack.id, kind = "slots", index = index })
+		end
+	end
+	return refs
+end
+
+-- Wears one item stack down; it breaks (disappears) at zero durability. Works for hotbar and bag.
+function InventoryService.WearItem(player: Player, kind: Kind, index: number, amount: number)
+	local inv = inventoryOf(player)
+	local list = listFor(inv, kind)
+	local stack = list[index]
 	if not stack or stack.durability == nil or amount <= 0 then
 		return
 	end
 	local left = stack.durability - amount
 	if left <= 0 then
-		inv.hotbar[index] = nil
+		list[index] = nil
 	else
 		stack.durability = left
 	end
 	markDirty(player)
 end
 
+-- Wears a hotbar item down; it breaks (disappears) at zero durability.
+function InventoryService.WearHotbar(player: Player, index: number, amount: number)
+	InventoryService.WearItem(player, "hotbar", index, amount)
+end
+
 function InventoryService.Clear(player: Player)
 	inventories[player.UserId] = newInventory()
+	selected[player.UserId] = nil
 	markDirty(player)
 end
 
 -- Drops every inventory (session wipe).
 function InventoryService.Reset()
 	table.clear(inventories)
+	table.clear(selected)
 	for _, player in Players:GetPlayers() do
 		markDirty(player)
 	end

@@ -28,6 +28,8 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
+local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
+local MoveSpeed = require(ServerScriptService.Systems.MoveSpeed)
 local Services = ServerScriptService.Services
 local BaseService = require(Services.BaseService)
 local CombatService = require(Services.CombatService)
@@ -266,12 +268,8 @@ local function createDropped(flag: Flag, onTriggered: (Player) -> ())
 end
 
 local function setCarrierSpeed(player: Player, carrier: boolean)
-	local humanoid = living(player)
-	if humanoid then
-		humanoid.WalkSpeed = if carrier
-			then CONFIG.BaseWalkSpeed * CONFIG.CarrierSpeedMultiplier
-			else CONFIG.BaseWalkSpeed
-	end
+	-- MoveSpeed owns WalkSpeed (MovementService sprint and this penalty multiply together).
+	MoveSpeed.SetModifier(player, "flag", if carrier then CONFIG.CarrierSpeedMultiplier else nil)
 end
 
 -- A banner on the carrier's back and a marker over their head (visible to everyone, GDD 13.2).
@@ -412,6 +410,7 @@ local function pickup(flag: Flag, player: Player): string?
 	setHomeState(flag, false)
 	setCarrierSpeed(player, true)
 	attachCarrierVisuals(flag, player)
+	ActionAnim.Player(player, "Interact")
 	broadcast({ kind = "Taken", actor = player.DisplayName, owner = flag.ownerName })
 	return nil
 end
@@ -486,8 +485,13 @@ local function capture(flag: Flag, carrier: Player)
 		else {}
 	local baseId = flag.baseId
 
+	ActionAnim.Player(carrier, "Capture")
 	removeFlag(flag) -- also frees the carrier
-	VictoryService.Record("CTF", attackerIds, { winnerName = attackerName, targetName = targetName })
+	VictoryService.Record(
+		"CTF",
+		attackerIds,
+		{ winnerName = attackerName, targetName = targetName }
+	)
 	-- Release first: it still needs the owner group to notify its members.
 	BaseService.ReleaseBase(baseId, "Captured")
 	if targetGroup then

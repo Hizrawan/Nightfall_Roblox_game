@@ -12,6 +12,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 
 local CONFIG = GameConfig.Loot
@@ -98,6 +99,9 @@ local function pickup(player: Player, bag: Bag)
 	local payload: Types.LootFeedbackPayload =
 		{ ok = taken > 0, taken = taken, remaining = countItems(bag) }
 	feedbackRemote:FireClient(player, payload)
+	if taken > 0 then
+		ActionAnim.Player(player, "Loot")
+	end
 	if #bag.items == 0 then
 		remove(bag)
 	end

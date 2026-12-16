@@ -47,7 +47,7 @@ function CaptureFlagUI.Start()
 
 	local gui = UIKit.make(
 		"ScreenGui",
-		{ Name = "CaptureFlagUI", ResetOnSpawn = false },
+		{ Name = "CaptureFlagUI", ResetOnSpawn = false, DisplayOrder = 8 },
 		Players.LocalPlayer:WaitForChild("PlayerGui")
 	)
 	UIKit.applyScale(gui)
@@ -57,31 +57,44 @@ function CaptureFlagUI.Start()
 		Position = UDim2.fromScale(0.5, 0.34),
 		Size = UDim2.new(0.8, 0, 0, 40),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Visible = false,
 	})
+	UIKit.corner(banner, UIKit.RADIUS_SM)
+	UIKit.stroke(banner)
 	local alert = UIKit.makeLabel("", gui, {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0.4),
 		Size = UDim2.new(0.8, 0, 0, 34),
-		BackgroundColor3 = UIKit.COLOR_DANGER,
-		BackgroundTransparency = 0.2,
+		BackgroundColor3 = UIKit.COLOR_PANEL,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Visible = false,
 	})
+	UIKit.corner(alert, UIKit.RADIUS_SM)
+	UIKit.stroke(alert, UIKit.COLOR_DANGER)
 	local panel = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0.62),
 		Size = UDim2.fromOffset(380, 64),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = 0.08,
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
+	UIKit.corner(panel, UIKit.RADIUS_LG)
+	UIKit.stroke(panel)
 	local panelLabel = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(8, 4),
 		Size = UDim2.new(1, -16, 0, 30),
+		Font = UIKit.FONT_TITLE,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	local barBack = UIKit.make("Frame", {
@@ -90,11 +103,14 @@ function CaptureFlagUI.Start()
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
 	}, panel)
+	UIKit.corner(barBack, UIKit.RADIUS_SM)
+	UIKit.stroke(barBack, nil, UIKit.STROKE, 0.6)
 	local barFill = UIKit.make("Frame", {
 		Size = UDim2.fromScale(0, 1),
 		BackgroundColor3 = UIKit.COLOR_DAY,
 		BorderSizePixel = 0,
 	}, barBack)
+	UIKit.corner(barFill, UIKit.RADIUS_SM)
 
 	local function clearMarkers()
 		for _, marker in markers do

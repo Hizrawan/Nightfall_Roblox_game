@@ -35,6 +35,7 @@ local BuildingService = require(ServerScriptService.Services.BuildingService)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local LootService = require(ServerScriptService.Services.LootService)
 local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
+local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local PhaseService = require(ServerScriptService.Services.PhaseService)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local Sight = require(ServerScriptService.Systems.Sight)
@@ -280,7 +281,9 @@ local function buildGraybox(def: MonsterDef): Model
 
 	local humanoid = Instance.new("Humanoid")
 	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = 0 -- R15: RootPart centre sits 0.5 * its height above the ground
+	-- Root-only rig: HipHeight 0 gives the floor-detection ray zero length, so the humanoid
+	-- never leaves Freefall (no grip on slopes, jittery chasing). 0.5 keeps floor contact.
+	humanoid.HipHeight = 0.5
 	humanoid.WalkSpeed = def.Speed
 	humanoid.UseJumpPower = true
 	humanoid.JumpPower = 45
@@ -346,7 +349,7 @@ end
 -- Lifecycle: spawn, remove, kill
 --------------------------------------------------------------------------------------------------
 
-local function removeMonster(m: Monster, destroy: boolean?)
+local function removeMonster(m: Monster, destroy: boolean?, destroyDelay: number?)
 	if not m.alive then
 		return
 	end
@@ -360,7 +363,15 @@ local function removeMonster(m: Monster, destroy: boolean?)
 	counts[m.def.Kind] -= 1
 	CollectionService:RemoveTag(m.model, TAG)
 	if destroy then
-		m.model:Destroy()
+		if destroyDelay and destroyDelay > 0 then
+			-- Presentation only: let clients play the death animation on the model before it goes.
+			m.model:SetAttribute("State", "Dead")
+			task.delay(destroyDelay, function()
+				m.model:Destroy()
+			end)
+		else
+			m.model:Destroy()
+		end
 	else
 		releaseModel(m)
 	end
@@ -377,6 +388,14 @@ local function spawnMonster(def: MonsterDef, position: Vector3, pinned: boolean?
 	local ground = GroundProbe.Cast(position.X, position.Z)
 	local y = if ground then ground.Position.Y else position.Y
 	model:PivotTo(CFrame.new(position.X, y + def.Size.Y / 2 + 0.5, position.Z))
+	-- A designer rig must be physics-driven: MoveTo cannot move an anchored root, and the
+	-- monster would stand frozen forever. Force it (template authors: leave Anchored false).
+	if root.Anchored then
+		root.Anchored = false
+		warn(
+			`[MonsterService] {def.Id} template root was Anchored; unanchored so it can move (fix the template in ServerStorage.MonsterModels.{def.Id})`
+		)
+	end
 	root.AssemblyLinearVelocity = Vector3.zero
 	humanoid.WalkSpeed = def.Speed
 	model:SetAttribute("MonsterId", nextId)
@@ -455,7 +474,8 @@ local function killMonster(m: Monster)
 	local killer = if killerId then Players:GetPlayerByUserId(killerId) else nil
 	local position = m.root.Position
 	dropLoot(m, killer)
-	removeMonster(m, true) -- a killed monster is never reused: its model is gone, not pooled
+	ActionAnim.Monster(m.id, "MonsterDeath")
+	removeMonster(m, true, 0.75) -- a killed monster is never reused: its model is gone, not pooled
 	MonsterService.MonsterKilled:Fire(m.def.Id, killer, position)
 end
 
@@ -624,7 +644,9 @@ local function detectionOf(def: any, userId: number): number
 	return def.Detection * (1 - ClassModifiers.Get(player, "StalkerDetectReduction"))
 end
 
--- Best candidate by distance and threat; only distance gates (no line of sight yet: Detect checks).
+-- Best candidate by distance and threat. Hostile senses by radius (sight is verified in
+-- Detect); Territorial (the boar) additionally needs line of sight inside ProvokeRadius,
+-- which is also where EnrageRadius short-circuits the Detect reaction.
 local function acquireTarget(m: Monster, position: Vector3): PlayerInfo?
 	local def = m.def
 	local best: PlayerInfo? = nil
@@ -636,6 +658,12 @@ local function acquireTarget(m: Monster, position: Vector3): PlayerInfo?
 			local inRange: boolean
 			if def.Aggression == "Hostile" then
 				inRange = distance <= detectionOf(def, info.userId)
+			elseif def.Aggression == "Territorial" then
+				-- Saw you up close, you hit it, or you stumbled into its face: charge.
+				inRange = (
+					distance <= def.ProvokeRadius
+					and Sight.Clear(position + EYE_HEIGHT, info.position + EYE_HEIGHT)
+				) or (threat > 0 and distance <= def.Detection)
 			else
 				-- Neutral: only provoked (it was hit) or approached too closely.
 				inRange = distance <= def.ProvokeRadius
@@ -686,6 +714,18 @@ end
 
 local function startDetect(m: Monster, info: PlayerInfo, t: number)
 	m.targetId = info.userId
+	-- Territorial enrage: inside EnrageRadius the boar charges instantly, no reaction pause.
+	local enrage = m.def.EnrageRadius
+	if
+		m.def.Aggression == "Territorial"
+		and enrage
+		and (info.position - m.root.Position).Magnitude <= enrage
+	then
+		m.lastSeen = info.position
+		m.lastSeenAt = t
+		setState(m, "Chase", t)
+		return
+	end
 	setState(m, "Detect", t, m.def.ReactionTime)
 end
 
@@ -776,6 +816,7 @@ local function tryBreach(m: Monster, t: number, goal: Vector3): boolean
 	m.stuckPos = position
 	if t >= m.nextAttack then
 		m.nextAttack = t + GameConfig.Raid.BreachCooldown
+		ActionAnim.Monster(m.id, "MonsterAttack")
 		BuildingService.DamagePiece(instance:GetAttribute("PieceId") :: string, damage, nil)
 	end
 	return true
@@ -845,6 +886,7 @@ HANDLERS.Attack = function(m, t, position)
 		end
 	elseif t >= m.nextAttack then
 		m.hitAt = t + def.AttackWindup
+		ActionAnim.Monster(m.id, "MonsterAttack")
 	end
 end
 
@@ -934,15 +976,24 @@ local function nearbyHostile(position: Vector3): number
 	return total
 end
 
+-- Zone spawn weight for a kind; points outside every zone use the island-wide fallback so
+-- monsters roam the whole map, not only zone discs.
+local function zoneWeightFor(def: MonsterDef, kind: string?): number
+	if kind then
+		return def.Zones[kind] or 0
+	end
+	return CONFIG.Spawn.WildernessWeight
+end
+
 -- GDD 11.4: away from players (>= 60 studs) and out of their sight, outside safe zones and the
--- area around claimed bases, on dry land inside a zone this archetype may use.
+-- area around claimed bases, on dry land. Zone weight is an acceptance roll per point.
 local function validSpawn(def: MonsterDef, point: Vector3): Vector3?
 	local rules = CONFIG.Spawn
 	local zone = WorldConfig.ZoneAt(point.X, point.Z)
-	if not zone or zone.Safe then
+	if zone and zone.Safe then
 		return nil
 	end
-	local weight = def.Zones[zone.Kind] or 0
+	local weight = zoneWeightFor(def, zone and zone.Kind or nil)
 	if weight <= 0 or rng:NextNumber() > weight then
 		return nil
 	end
@@ -955,11 +1006,19 @@ local function validSpawn(def: MonsterDef, point: Vector3): Vector3?
 		return nil
 	end
 	local position = ground.Position
+	-- Safe-zone margin, but the Gathering Point's campfire landmark is not a blocker part:
+	-- only its central disc keeps monsters out, everything else is the normal zone rule.
 	for _, other in WorldConfig.Zones do
 		if other.Safe then
 			local distance =
 				MonsterMath.FlatDistance(position.X, position.Z, other.Center.X, other.Center.Y)
-			if distance < other.Radius + rules.NoSpawnMargin then
+			local margin = if other.Id == "GatheringPoint"
+				then 12
+				else other.Radius + rules.NoSpawnMargin
+			if other.Id ~= "GatheringPoint" and distance < margin then
+				return nil
+			end
+			if other.Id == "GatheringPoint" and distance < margin then
 				return nil
 			end
 		end
@@ -1012,6 +1071,22 @@ local function trySpawnHostile(def: MonsterDef)
 	end
 end
 
+-- Island-wide wild spawn: a random dry point anywhere on the island (density-weighted by
+-- zone kind via validSpawn), so stalkers also haunt areas far from any player.
+local function trySpawnWild(def: MonsterDef)
+	local rules = CONFIG.Spawn
+	for _ = 1, rules.Attempts do
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local radius = WorldConfig.IslandRadius * 0.94 * math.sqrt(rng:NextNumber())
+		local point = Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+		local position = validSpawn(def, point)
+		if position then
+			spawnMonster(def, position)
+			return
+		end
+	end
+end
+
 local function trySpawnAnimal(def: MonsterDef)
 	local zones: { WorldConfig.Zone } = {}
 	local weights: { number } = {}
@@ -1041,6 +1116,8 @@ local function trySpawnAnimal(def: MonsterDef)
 			return
 		end
 	end
+	-- Fallback: anywhere on the island, so boars are not confined to zone discs.
+	trySpawnWild(def)
 end
 
 -- Gradual despawn of the monster that is least in the way: not fighting, farthest from players.
@@ -1122,7 +1199,12 @@ local function populate(t: number)
 	if activeHostile < hostileTarget and counts.Monster < CONFIG.Budget.Hostile then
 		if t >= nextHostileSpawn then
 			nextHostileSpawn = t + rules.HostileInterval
-			trySpawnHostile(stalker)
+			-- Half the pressure spawns at the island edge/wilds, half near players.
+			if rng:NextNumber() < 0.5 then
+				trySpawnWild(stalker)
+			else
+				trySpawnHostile(stalker)
+			end
 		end
 	end
 	if activeAnimal < animalTarget and counts.Animal < CONFIG.Budget.Animals then
@@ -1301,6 +1383,7 @@ function MonsterService.Damage(id: number, amount: number, attacker: Player?): (
 		killMonster(m)
 		return true, true
 	end
+	ActionAnim.Monster(m.id, "MonsterHurt")
 	local info = if attacker then playerById[attacker.UserId] else nil
 	if
 		info

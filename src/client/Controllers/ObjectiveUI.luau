@@ -46,16 +46,19 @@ function ObjectiveUI.Start()
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -12, 0, 12),
 		Size = UDim2.fromOffset(120, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_CARD,
+		BackgroundColor3 = UIKit.COLOR_ACCENT,
 		BorderSizePixel = 0,
+		AutoButtonColor = false,
 		Text = Locale.get("obj.button") .. " [O]",
 		TextColor3 = UIKit.COLOR_TEXT,
-		Font = Enum.Font.GothamMedium,
+		Font = UIKit.FONT_TITLE,
 		TextScaled = true,
 		Visible = false,
 	}, gui)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 6) }, toggle)
+	UIKit.corner(toggle, UIKit.RADIUS_MD)
+	UIKit.stroke(toggle, nil, UIKit.STROKE, 0.45)
 	UIKit.make("UITextSizeConstraint", { MaxTextSize = 16 }, toggle)
+	UIKit.hover(toggle, UIKit.COLOR_ACCENT, Color3.fromRGB(96, 172, 240), UIKit.COLOR_ACCENT_DEEP)
 
 	local panel = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
@@ -66,7 +69,7 @@ function ObjectiveUI.Start()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 8) }, panel)
+	UIKit.panelChrome(panel)
 	UIKit.makeLabel(Locale.get("obj.title"), panel, {
 		Position = UDim2.fromOffset(14, 8),
 		Size = UDim2.new(1, -28, 0, 30),

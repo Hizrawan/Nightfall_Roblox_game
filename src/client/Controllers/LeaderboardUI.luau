@@ -38,15 +38,7 @@ function LeaderboardUI.Start()
 	)
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.make("TextButton", {
-		Position = UDim2.fromOffset(268, 100),
-		Size = UDim2.fromOffset(120, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextSize = 16,
-		Font = Enum.Font.GothamMedium,
-		Text = "Papan",
-	}, gui)
+	local toggle = UIKit.menuButton(gui, "Papan", "left", 2, 0)
 
 	local panel = UIKit.make("Frame", {
 		Position = UDim2.fromOffset(12, 160),
@@ -54,6 +46,7 @@ function LeaderboardUI.Start()
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		Visible = false,
 	}, gui)
+	UIKit.panelChrome(panel)
 
 	-- Tabs: one button per board, scrolling sideways.
 	local tabs = UIKit.make("ScrollingFrame", {

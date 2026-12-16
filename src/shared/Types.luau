@@ -79,6 +79,12 @@ export type NodeType = "Tree" | "Rock" | "Bush" | "BerryBush" | "ScrapPile" | "W
 
 export type ItemStack = { id: string, qty: number, durability: number? }
 
+export type InventoryItemRef = {
+	id: string,
+	kind: "hotbar" | "slots",
+	index: number,
+}
+
 export type InventoryData = {
 	slots: { [number]: ItemStack? }, -- 1..capacity
 	hotbar: { [number]: ItemStack? }, -- 1..5
@@ -91,6 +97,7 @@ export type InventoryPayload = {
 	capacity: number,
 	slots: { ItemStack | false },
 	hotbar: { ItemStack | false },
+	selected: number, -- equipped hotbar slot (1..5); 0 = nothing held in hand
 }
 
 -- Reply to ConsumeItem. `reason` is a stable code: NotAlive, NotConsumable, AlreadyFull, NoItem.
@@ -114,6 +121,20 @@ export type LootFeedbackPayload = {
 	ok: boolean,
 	taken: number, -- items moved into the inventory
 	remaining: number, -- items still in the bag
+}
+
+-- Payload of the ActionAnimation remote (S->C, presentation only; the server has already decided
+-- the action). Actions: Gather, Craft, CancelCraft, CraftDone, Build, Demolish, Interact, Claim,
+-- Eat, Drink, Bandage, Bandaged, Loot, Extract, Capture, Hurt, Death, MonsterAttack, MonsterHurt,
+-- MonsterDeath.
+export type ActionAnimationPayload = {
+	action: string,
+	userId: number?, -- player actor
+	monsterId: number?, -- MonsterService id when the actor is a monster
+	weaponId: string?, -- weapon or tool shown for attacks / gathering (nil = bare hands)
+	nodeType: string?, -- resource node type for Gather
+	duration: number?, -- seconds for timed actions (Craft / Build)
+	targetUserId: number?, -- second player involved (e.g. bandage target)
 }
 
 -- Reply to a gather attempt. `reason` is a stable code the client maps to text, e.g.

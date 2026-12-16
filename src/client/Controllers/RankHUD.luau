@@ -12,11 +12,14 @@ local UIKit = require(script.Parent.UIKit)
 local RankHUD = {}
 
 function RankHUD.Start()
-	local gui = UIKit.make("ScreenGui", { Name = "RankHUD", ResetOnSpawn = false },
-		Players.LocalPlayer:WaitForChild("PlayerGui"))
+	local gui = UIKit.make(
+		"ScreenGui",
+		{ Name = "RankHUD", ResetOnSpawn = false },
+		Players.LocalPlayer:WaitForChild("PlayerGui")
+	)
 	UIKit.applyScale(gui)
 	local label = UIKit.makeLabel("", gui, {
-		Position = UDim2.fromOffset(12, 64),
+		Position = UDim2.fromOffset(12, 6),
 		Size = UDim2.fromOffset(280, 28),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BackgroundTransparency = 0.25,
@@ -32,7 +35,8 @@ function RankHUD.Start()
 		end
 		local level, into, need = RankMath.FromXp(data.xp, CONFIG)
 		local progress = if need > 0 then `{into}/{need} XP` else "MAX"
-		local text = `Lv {level} {RankMath.Tier(level, CONFIG.Tiers)} | {progress} | {data.coins} Coins`
+		local text =
+			`Lv {level} {RankMath.Tier(level, CONFIG.Tiers)} | {progress} | {data.coins} Coins`
 		token += 1
 		local mine = token
 		if lastLevel and level > lastLevel then
