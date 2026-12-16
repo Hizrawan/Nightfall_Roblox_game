@@ -37,6 +37,7 @@ export type PlayerProgression = {
 	coins: number,
 	seasonId: number, -- GDD Bab 14: only the field exists in this phase
 	tutorialDone: boolean,
+	firstSeenAt: number, -- L11: os.time() of the first load of this account's data, 0 = not stamped yet (retention metrics only)
 	achievements: { [string]: number }, -- id -> time earned
 	missions: MissionState,
 	appliedRewardIds: { [string]: number }, -- idempotency keys (L2), pruned on save
@@ -171,6 +172,7 @@ function ProgressionData.Default(): PlayerProgression
 		coins = 0,
 		seasonId = 0,
 		tutorialDone = false,
+		firstSeenAt = 0,
 		achievements = {},
 		missions = cleanMissions(nil),
 		appliedRewardIds = {},
@@ -190,6 +192,7 @@ function ProgressionData.Migrate(raw: any): PlayerProgression
 		coins = cleanInt(source.coins, 0, MAX_NUMBER, 0),
 		seasonId = cleanInt(source.seasonId, 0, MAX_NUMBER, 0),
 		tutorialDone = source.tutorialDone == true,
+		firstSeenAt = cleanInt(source.firstSeenAt, 0, MAX_NUMBER, 0),
 		achievements = cleanTimestampMap(source.achievements),
 		missions = cleanMissions(source.missions),
 		appliedRewardIds = cleanTimestampMap(source.appliedRewardIds),

@@ -62,6 +62,8 @@ local ShopService = {}
 
 -- Fires (player, itemId, currency, price) after an item was bought (Coins) or a Robux purchase was granted.
 ShopService.Purchased = Signal.new()
+-- L11: fires (player) when a player opens / refreshes the shop (RequestShop passed the rate limit). Metrics only.
+ShopService.Viewed = Signal.new()
 
 local updatedRemote: RemoteEvent
 local requestRemote: RemoteEvent
@@ -443,6 +445,7 @@ end
 function ShopService.Start()
 	requestRemote.OnServerEvent:Connect(function(player: Player)
 		if requestLimiter:check(player) then
+			ShopService.Viewed:Fire(player)
 			updatedRemote:FireClient(player, buildPayload())
 		end
 	end)

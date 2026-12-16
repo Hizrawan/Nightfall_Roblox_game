@@ -232,3 +232,22 @@ print(P.Get(player).coins, #R.GetLog(player.UserId))
 
 Stop and Play again: the coins are still there and `test1` is still a Duplicate (the id is saved with the balance).
 
+## Live-ops and analytics (L11)
+
+```
+lune run tests/liveops_math
+lune run tests/liveops_service
+lune run tests/analytics_service
+```
+
+Double XP runs every Saturday and Sunday (WIB) by itself (`LiveOpsConfig.Events`). To change numbers or add an event without a new publish, run in the server command bar
+(Studio needs API access):
+
+```lua
+local L = require(game.ServerScriptService.Services.LiveOpsService)
+print(L.Publish({ ["Rewards.SessionEndCoins"] = 80 }, nil))
+```
+
+Only the numbers in `LiveOpsConfig.Tunables` can be overridden, each inside its range; an invalid record is refused. Metrics are `[Telemetry]` lines (`visit`, `metrics`, `tutorial_end`).
+Checklist: `docs/L11_STUDIO_TEST.md`.
+

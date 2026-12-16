@@ -60,6 +60,24 @@ do
 	check("progression default is valid", ProgressionData.IsValid(default))
 	check("progression default starts at level 1", default.level == 1 and default.coins == 0)
 	check("progression nil migrates to default", ProgressionData.Migrate(nil).level == 1)
+	check("progression default has no first-visit stamp", default.firstSeenAt == 0)
+	check(
+		"firstSeenAt survives Migrate",
+		ProgressionData.Migrate({ firstSeenAt = 1797613200 }).firstSeenAt == 1797613200
+	)
+	check(
+		"old records (no firstSeenAt) migrate to 0",
+		ProgressionData.Migrate({ level = 3 }).firstSeenAt == 0
+	)
+	check(
+		"garbled firstSeenAt migrates to 0",
+		ProgressionData.Migrate({ firstSeenAt = "x" }).firstSeenAt == 0
+			and ProgressionData.Migrate({ firstSeenAt = -5 }).firstSeenAt == 0
+	)
+	check(
+		"firstSeenAt is not sent to the client",
+		ProgressionData.ClientView(default).firstSeenAt == nil
+	)
 	check("progression string migrates to default", ProgressionData.Migrate("junk").coins == 0)
 
 	local dirty = ProgressionData.Migrate({

@@ -312,6 +312,27 @@ local GameConfig = {
 		SampleSeconds = 30,
 	},
 
+	-- L11 live-ops (GDD Phase 2 Bab 13). Events and tunables are data in LiveOpsConfig; the record in this DataStore
+	-- (key ConfigKey) may add events and override the whitelisted numbers without a new publish.
+	LiveOps = {
+		Enabled = true,
+		DataStoreName = "LiveOps_v1",
+		ConfigKey = "Config",
+		MessagingTopic = "NightfallLiveOps",
+		RefreshSeconds = 300, -- how often the record is re-read (a publish on another server refreshes at once)
+		Retries = 3,
+		BackoffSeconds = 1,
+		MaxMultiplier = 3, -- hard ceiling for any event, built-in or remote [PROPOSED]
+		MaxEvents = 10, -- remote events accepted from the record
+	},
+
+	-- L11 metrics (GDD Phase 2 Bab 13): log lines only, derived offline from the "[Telemetry]" stream.
+	Analytics = {
+		Enabled = true,
+		FlushSeconds = 600, -- one "metrics" line per interval: coin / xp sources, missions, shop funnel, level distribution
+		LevelEdges = { 5, 10, 20, 35, 50 }, -- bucket edges for the level distribution
+	},
+
 	Stats = {
 		Enabled = true,
 		DataStoreName = "PlayerLifetimeStats_v1",

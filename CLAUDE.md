@@ -406,3 +406,22 @@ Harness: `options.systemModules` replaces a `ServerScriptService.Systems.<name>`
 Not in L10: reports about players who already left, a report note field, auto-punishment, per-admin roles (one list, every admin can do everything), XP revoke, grant/revoke for offline players, a persisted Rewards/Purchases log,
 Locale (English) strings, mobile audit of the two panels. Known toolchain gaps: luau-lsp and selene not run. Pre-existing before L10 (not touched): tests/shop_service has 4 failing "rotation push" checks.
 Verify in Creator Hub: `Players:BanAsync` / `UnbanAsync` config fields (UserIds, ApplyToUniverse, Duration -1 = permanent, DisplayReason, PrivateReason, ExcludeAltAccounts) and that Studio allows them in your place.
+
+L11 written (scenario-tested under Lune, mutation-tested, NOT run in Studio, NOT type-checked with luau-lsp, stylua/selene see the note below): live-ops events, remote config and log metrics (GDD Phase 2 Bab 13).
+`LiveOpsConfig` (shared data: event kinds, `MultiplierSources` = capped gameplay income only, built-in `WeekendDoubleXp` x2 on Sat+Sun WIB, `Tunables` whitelist with ranges) + pure `LiveOpsMath`
+(WIB dates / weekday, event validation, windows, "largest wins, never stacks", `Sanitize` of an untrusted record, retention / level-bucket helpers) + `LiveOpsService` (server; loads before RewardService) +
+`AnalyticsService` (server, listens only; after TutorialService). Tunables: `GameConfig.LiveOps`, `GameConfig.Analytics`.
+LiveOpsService: DataStore `LiveOps_v1`, key `Config` = `{schemaVersion, overrides = {["Rewards.SessionEndCoins"] = 80}, events = {...}}`; READ-only for the game, written only by `Publish(overrides, events)` (command bar / trusted tool: validates,
+UpdateAsync, pings the MessagingService topic `NightfallLiveOps`, never overwrites a newer schema). Refresh every `RefreshSeconds` and on a ping (the ping carries no data). Do not weaken: a failed / garbled / newer-schema read keeps the CURRENT state;
+invalid entries are dropped and warned while valid ones apply; overrides only for `LiveOpsConfig.Tunables` inside their range and only values read AT CALL TIME (a number cached in a local at Init ignores the override); removing an override restores the
+shipped value; events are capped by `MaxMultiplier` (3) and never touch Mission / RankUp / Achievement / Tutorial / Admin. A record is a WHOLE (a Publish replaces the previous overrides and events).
+RewardService hook: `Grant` multiplies `coins` / `xp` of an eligible source by `LiveOpsService.GetMultiplier("Coins"|"Xp", source)` and scales the session cap by the same factor (so a double-XP event is not cut off at the normal cap); the audit log keeps
+`requestedCoins/requestedXp` = what the caller asked, `coins/xp` = what was paid. Idempotency ids are untouched.
+AnalyticsService (GDD 13 "log server sederhana"): `visit` line per player per stay (retention label new / d1 / d7 / other by WIB calendar day since `firstSeenAt`), `metrics` line every `Analytics.FlushSeconds` and at session end (coins / xp per source,
+missions claimed + distinct players, shop viewers / buyers / purchases / spend per currency, level distribution of players online; counters reset after each line), `tutorial_end`. It changes nothing except stamping `firstSeenAt` once.
+Data change: `PlayerProgression.firstSeenAt` (0 = not stamped; old records migrate to 0; not sent to the client; schemaVersion stays 1). New signal `ShopService.Viewed(player)`.
+Tests: `lune run tests/liveops_math` (117), `tests/liveops_service` (66), `tests/analytics_service` (37); `tests/run` gained the firstSeenAt checks. Harness: ONE GameConfig table per simulated server (`server.config`), so runtime tunable changes are visible to every module.
+Studio list: `docs/L11_STUDIO_TEST.md` (still to be run).
+Not in L11: event missions and limited-time shop items (GDD 13 lists them; `LiveOpsService.GetActiveEvents()` is the hook, MissionService / ShopConfig do not read it yet), a client banner for running events, retention joins (the lines are
+meant to be aggregated offline), Roblox AnalyticsService, per-event Studio clock override, Locale (English) strings.
+

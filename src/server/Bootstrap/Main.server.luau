@@ -47,6 +47,7 @@ local SERVICE_ORDER: { string } = {
 	"NightRecordService", -- uses Base, Building, Combat, Group, Monster, Phase, PlayerStats, Recruitment, Resource and Victory
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 	"TelemetryService", -- observer only (M18): perf samples + phase/death log; reads Phase, Combat, Session
+	"LiveOpsService", -- L11: events + remote config; own DataStore (LiveOps_v1); RewardService asks it for multipliers, so it loads before
 	"RewardService", -- uses Group, Progression, Session, Telemetry (L2); the only service that pays Coins and XP
 	"RankService", -- L3: XP sources and level rewards; listens only
 	"AchievementService", -- L4: listens only
@@ -55,6 +56,7 @@ local SERVICE_ORDER: { string } = {
 	"LeaderboardService", -- L6: listens only; reads PlayerStats and Progression, writes OrderedDataStores; uses Combat, Crafting, Group, Phase, Resource, Reward, Session, Victory, Building
 	"ShopService", -- L8: lobby shop; no DataStore of its own; uses Cosmetic, Progression, Session and Telemetry; owns the game's only ProcessReceipt
 	"TutorialService", -- L9: listens only; uses Progression, Reward, Cosmetic, Session, Resource, Crafting, Base, Building, Monster, NightRecord and Telemetry
+	"AnalyticsService", -- L11: listens only; log metrics (retention, sources, shop funnel, level distribution); reads Progression, Reward, Shop, Tutorial, Telemetry
 	"ModerationService", -- L10: reports + admin tools; own DataStore (Moderation_v1); commands Leaderboard and Reward, reads Shop; nothing calls it
 }
 

@@ -22,10 +22,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local LiveOpsMath = require(ReplicatedStorage.Shared.LiveOpsMath)
 local RewardMath = require(ReplicatedStorage.Shared.RewardMath)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Services = ServerScriptService.Services
 local GroupService = require(Services.GroupService)
+local LiveOpsService = require(Services.LiveOpsService)
 local ProgressionService = require(Services.ProgressionService)
 local SessionService = require(Services.SessionService)
 local TelemetryService = require(Services.TelemetryService)
@@ -120,8 +122,13 @@ function RewardService.Grant(player: Player, request: GrantRequest): GrantResult
 		return result("Unavailable")
 	end
 
-	local wantCoins = request.coins or 0
-	local wantXp = request.xp or 0
+	-- L11: a running event multiplies gameplay income (never missions, rank-ups, achievements, tutorial or admin grants:
+	-- LiveOpsConfig.MultiplierSources). The session cap grows with the multiplier, otherwise a double-XP event would
+	-- hit the cap twice as fast and change nothing for an active player.
+	local coinMultiplier = LiveOpsService.GetMultiplier("Coins", request.source)
+	local xpMultiplier = LiveOpsService.GetMultiplier("Xp", request.source)
+	local wantCoins = LiveOpsMath.Scale(request.coins or 0, coinMultiplier)
+	local wantXp = LiveOpsMath.Scale(request.xp or 0, xpMultiplier)
 	local payCoins, payXp, clipped = wantCoins, wantXp, false
 	local usage: { coins: number, xp: number }? = nil
 	if CONFIG.Sources[request.source].Capped then
@@ -136,8 +143,8 @@ function RewardService.Grant(player: Player, request: GrantRequest): GrantResult
 			wantXp,
 			current.coins,
 			current.xp,
-			CONFIG.SessionCapCoins,
-			CONFIG.SessionCapXp
+			CONFIG.SessionCapCoins * coinMultiplier,
+			CONFIG.SessionCapXp * xpMultiplier
 		)
 		if payCoins == 0 and payXp == 0 then
 			return result("CapReached", 0, 0, true)

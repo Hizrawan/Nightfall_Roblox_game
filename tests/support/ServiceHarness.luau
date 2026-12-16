@@ -289,13 +289,18 @@ function Harness.newServer(jobId: string, backend, options)
 		elseif path == "ReplicatedStorage.Shared.Types" then
 			return {} -- types only; nothing exists at runtime
 		elseif path == "ReplicatedStorage.Shared.GameConfig" then
-			local config = deepClone(loadFile("src/shared/GameConfig.luau"))
-			for section, values in options.config or {} do
-				for key, value in values do
-					config[section][key] = value
+			-- L11: ONE config table per simulated server, shared by every module (like the real game), so a service that
+			-- changes a tunable at runtime (LiveOpsService) is seen by the others. Tests read it as `server.config`.
+			if not server.config then
+				local config = deepClone(loadFile("src/shared/GameConfig.luau"))
+				for section, values in options.config or {} do
+					for key, value in values do
+						config[section][key] = value
+					end
 				end
+				server.config = config
 			end
-			return config
+			return server.config
 		end
 		local serviceName = string.match(path, "^ServerScriptService%.Services%.(%w+)$")
 		if serviceName and options.mocks and options.mocks[serviceName] then
