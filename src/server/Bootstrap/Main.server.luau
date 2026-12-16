@@ -55,6 +55,7 @@ local SERVICE_ORDER: { string } = {
 	"CosmeticService", -- L7: listens only; own DataStore (PlayerCosmetics_v1); uses Progression, Reward, Session; applies loadouts to characters
 	"LeaderboardService", -- L6: listens only; reads PlayerStats and Progression, writes OrderedDataStores; uses Combat, Crafting, Group, Phase, Resource, Reward, Session, Victory, Building
 	"ShopService", -- L8: lobby shop; no DataStore of its own; uses Cosmetic, Progression, Session and Telemetry; owns the game's only ProcessReceipt
+	"ClassService", -- L12: classes; uses Inventory, Progression, Session, Shop and Telemetry; core services read it through Systems/ClassModifiers
 	"TutorialService", -- L9: listens only; uses Progression, Reward, Cosmetic, Session, Resource, Crafting, Base, Building, Monster, NightRecord and Telemetry
 	"AnalyticsService", -- L11: listens only; log metrics (retention, sources, shop funnel, level distribution); reads Progression, Reward, Shop, Tutorial, Telemetry
 	"ModerationService", -- L10: reports + admin tools; own DataStore (Moderation_v1); commands Leaderboard and Reward, reads Shop; nothing calls it

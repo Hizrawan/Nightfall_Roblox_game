@@ -15,8 +15,10 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local SurvivalMath = require(ReplicatedStorage.Shared.SurvivalMath)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
+local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
 
 local CONFIG = GameConfig.Survival
 
@@ -73,7 +75,8 @@ local function step(player: Player, entry: Stats, dt: number)
 	end
 
 	local scale = if RunService:IsStudio() then GameConfig.Dev.SurvivalTimeScale else 1
-	entry.hunger = SurvivalMath.Decay(entry.hunger, dt * scale, CONFIG.HungerSecondsPerPoint)
+	local hungerRate = 1 - ClassModifiers.Get(player, "HungerSlow") -- L12 Hunter
+	entry.hunger = SurvivalMath.Decay(entry.hunger, dt * scale * hungerRate, CONFIG.HungerSecondsPerPoint)
 	entry.thirst = SurvivalMath.Decay(entry.thirst, dt * scale, CONFIG.ThirstSecondsPerPoint)
 
 	local damage = 0
@@ -102,15 +105,55 @@ local function step(player: Player, entry: Stats, dt: number)
 			CONFIG.RegenThreshold
 		)
 	then
-		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + CONFIG.RegenPerSecond * dt)
+		local regen = CONFIG.RegenPerSecond * (1 + ClassModifiers.Get(player, "HealthRegen")) -- L12 Medic
+		humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + regen * dt)
 	end
 	publish(player, entry)
+end
+
+-- L12: a bandage heals its user, or (Medic level 2) a teammate next to them.
+local function bandage(player: Player, target: Player): (boolean, string?)
+	local entry = stats[player.UserId]
+	if not open or not entry or entry.died or not livingHumanoid(player) then
+		return false, "NotAlive"
+	end
+	local humanoid = livingHumanoid(target)
+	if not humanoid then
+		return false, "NoTarget"
+	end
+	if target ~= player then
+		if ClassModifiers.Get(player, "BandageAlly") < 1 then
+			return false, "NeedMedic"
+		end
+		local group = GroupService.GetGroupOf(player)
+		local other = GroupService.GetGroupOf(target)
+		local from = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local to = target.Character and target.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not group or not other or group.id ~= other.id then
+			return false, "NoTarget"
+		end
+		if not from or not to or (from.Position - to.Position).Magnitude > CONFIG.BandageRange then
+			return false, "TooFar"
+		end
+	end
+	if humanoid.Health >= humanoid.MaxHealth then
+		return false, "AlreadyFull"
+	end
+	if not InventoryService.RemoveItem(player, "Bandage", 1) then
+		return false, "NoItem"
+	end
+	local heal = CONFIG.BandageHeal * (1 + ClassModifiers.Get(player, "BandageHeal"))
+	humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + heal)
+	return true, nil
 end
 
 local function consume(player: Player, itemId: string): (boolean, string?)
 	local entry = stats[player.UserId]
 	if not open or not entry or entry.died or not livingHumanoid(player) then
 		return false, "NotAlive"
+	end
+	if itemId == "Bandage" then
+		return bandage(player, player)
 	end
 	local isFood = itemId == "Food"
 	if not isFood and itemId ~= "Water" then
@@ -139,6 +182,18 @@ function SurvivalService.Init()
 end
 
 function SurvivalService.Start()
+	Remotes.get("BandageAlly").OnServerEvent:Connect(function(player: Player, userId: unknown)
+		if not consumeLimiter:check(player) or type(userId) ~= "number" then
+			return
+		end
+		local target = Players:GetPlayerByUserId(userId)
+		if not target or target == player then
+			return
+		end
+		local ok, reason = bandage(player, target)
+		local payload: Types.ConsumeResultPayload = { ok = ok, itemId = "Bandage", reason = reason }
+		resultRemote:FireClient(player, payload)
+	end)
 	consumeRemote.OnServerEvent:Connect(function(player: Player, itemId: unknown)
 		if not consumeLimiter:check(player) then
 			return

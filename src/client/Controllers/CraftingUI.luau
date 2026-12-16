@@ -16,6 +16,7 @@ local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local RecipeConfig = require(ReplicatedStorage.Shared.RecipeConfig)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ClassController = require(script.Parent.ClassController)
 local CraftingController = require(script.Parent.CraftingController)
 local InventoryController = require(script.Parent.InventoryController)
 local PhaseController = require(script.Parent.PhaseController)
@@ -102,16 +103,25 @@ local function showToast(text: string, isError: boolean)
 	toastUntil = os.clock() + TOAST_DURATION
 end
 
+-- L12: what this player's class actually pays.
+local function ingredientsOf(recipe: RecipeConfig.Recipe): { [string]: number }
+	if recipe.Id == "ClaimFlag" then
+		return ClassController.Cost(recipe.Ingredients, "FlagCostReduction")
+	end
+	return recipe.Ingredients
+end
+
 -- Ingredient line with have/need; missing ones are red (RichText).
 local function ingredientsText(recipe: RecipeConfig.Recipe, state: Types.InventoryPayload): string
 	local ids: { string } = {}
-	for itemId in recipe.Ingredients do
+	local ingredients = ingredientsOf(recipe)
+	for itemId in ingredients do
 		table.insert(ids, itemId)
 	end
 	table.sort(ids)
 	local parts: { string } = {}
 	for _, itemId in ids do
-		local need = recipe.Ingredients[itemId] or 0
+		local need = ingredients[itemId] or 0
 		local have = countItem(state, itemId)
 		local text = `{itemName(itemId)} {have}/{need}`
 		if have < need then
@@ -157,7 +167,8 @@ local function renderRecipe(
 		TextYAlignment = Enum.TextYAlignment.Top,
 	})
 
-	local seconds = math.ceil(recipe.Time * GameConfig.Crafting.TimeScale)
+	local speed = if recipe.Id == "Bandage" then ClassController.Modifier("BandageCraftSpeed") else 0
+	local seconds = math.ceil(recipe.Time * GameConfig.Crafting.TimeScale * (1 - speed))
 	local info =
 		Locale.format("craft.stationInfo", Locale.get("craft.station." .. recipe.Station), seconds)
 	local needsStation = recipe.Station ~= "Hand"
@@ -172,7 +183,7 @@ local function renderRecipe(
 	})
 
 	local affordable = true
-	for itemId, need in recipe.Ingredients do
+	for itemId, need in ingredientsOf(recipe) do
 		if countItem(state, itemId) < need then
 			affordable = false
 		end
@@ -420,6 +431,7 @@ end
 function CraftingUI.Start()
 	build()
 
+	ClassController.Changed:Connect(render)
 	-- Inventory changes can arrive in bursts (gather, pickup, craft result): rebuild at most once per
 	-- 0.1 s so the cards are not destroyed and recreated for every single event.
 	local renderPending = false

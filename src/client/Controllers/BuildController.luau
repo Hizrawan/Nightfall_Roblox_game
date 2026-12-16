@@ -18,6 +18,7 @@ local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ClassController = require(script.Parent.ClassController)
 local BaseController = require(script.Parent.BaseController)
 local InventoryController = require(script.Parent.InventoryController)
 
@@ -89,7 +90,7 @@ function BuildController.CanAfford(pieceType: string): boolean
 	if not def then
 		return false
 	end
-	for itemId, qty in def.Cost do
+	for itemId, qty in ClassController.Cost(def.Cost, "BuildCostReduction") do
 		if BuildController.CountItem(itemId) < qty then
 			return false
 		end

@@ -38,6 +38,13 @@ export type RemoteName =
 	| "BuildResult"
 	| "PieceStateChanged"
 	| "ConsumeItem"
+	| "BandageAlly"
+	| "RequestClass"
+	| "ClassSelect"
+	| "ClassUnlock"
+	| "ClassUpgrade"
+	| "ClassUpdated"
+	| "ClassResult"
 	| "ConsumeResult"
 	| "AttackRequest"
 	| "CombatFeedback"
@@ -169,6 +176,13 @@ local REMOTE_NAMES: { RemoteName } = {
 	"DemolishPiece", -- C->S: (pieceId: string) Builder+ removes a piece of their base
 	"BuildResult", -- S->C: BuildResultPayload
 	"PieceStateChanged", -- S->C: PieceStatePayload to the owning group (destroyed / decayed / under attack)
+	"BandageAlly", -- C->S: (userId) Medic L2 bandages a teammate
+	"RequestClass", -- C->S
+	"ClassSelect", -- C->S: (classId) lobby only
+	"ClassUnlock", -- C->S: (classId, "Coins" | "Robux")
+	"ClassUpgrade", -- C->S: (classId, level, "Coins" | "Robux")
+	"ClassUpdated", -- S->C: owned classes, active / locked class, modifiers
+	"ClassResult", -- S->C: { ok, reason, classId }
 	"ConsumeItem", -- C->S: (itemId: string) eat or drink one item from the inventory
 	"ConsumeResult", -- S->C: ConsumeResultPayload
 	"AttackRequest", -- C->S: swing once; no arguments, the server picks weapon and target

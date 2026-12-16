@@ -124,6 +124,7 @@ end
 -- (L5) has a ProximityPrompt so far: the client opens the matching panel when it is triggered.
 local LIVE_STATIONS: { [string]: string } = {
 	MissionBoard = "Buka misi",
+	ClassStation = "Pilih class",
 	LeaderboardWall = "Lihat papan",
 	Locker = "Buka locker",
 	ShopKiosk = "Buka shop",

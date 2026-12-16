@@ -16,6 +16,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
 
 type Kind = "slots" | "hotbar"
 
@@ -37,36 +38,45 @@ local function newInventory(): Types.InventoryData
 	return { slots = {}, hotbar = {}, capacity = BAG_SLOTS }
 end
 
-local function inventoryOf(player: Player): Types.InventoryData
-	local existing = inventories[player.UserId]
-	if existing then
-		return existing
+-- L12: the Forager class adds bag slots. A filled slot is never cut off.
+local function fitCapacity(player: Player, inv: Types.InventoryData)
+	local capacity = BAG_SLOTS + math.floor(ClassModifiers.Get(player, "BagSlots"))
+	for index in inv.slots do
+		capacity = math.max(capacity, index)
 	end
-	local created = newInventory()
-	inventories[player.UserId] = created
-	return created
+	inv.capacity = capacity
+end
+
+local function inventoryOf(player: Player): Types.InventoryData
+	local inv = inventories[player.UserId]
+	if not inv then
+		inv = newInventory()
+		inventories[player.UserId] = inv
+	end
+	fitCapacity(player, inv)
+	return inv
 end
 
 local function listFor(inv: Types.InventoryData, kind: Kind): { [number]: Types.ItemStack? }
 	return if kind == "slots" then inv.slots else inv.hotbar
 end
 
-local function sizeFor(kind: Kind): number
-	return if kind == "slots" then BAG_SLOTS else HOTBAR_SLOTS
+local function sizeFor(inv: Types.InventoryData, kind: Kind): number
+	return if kind == "slots" then inv.capacity else HOTBAR_SLOTS
 end
 
 type SlotList = { list: { [number]: Types.ItemStack? }, size: number }
 
 -- The two slot lists in search order (hotbar first for tools, bag first otherwise).
 local function listsOf(inv: Types.InventoryData, hotbarFirst: boolean): { SlotList }
-	local bag: SlotList = { list = inv.slots, size = BAG_SLOTS }
+	local bag: SlotList = { list = inv.slots, size = inv.capacity }
 	local hotbar: SlotList = { list = inv.hotbar, size = HOTBAR_SLOTS }
 	return if hotbarFirst then { hotbar, bag } else { bag, hotbar }
 end
 
 local function toPayload(inv: Types.InventoryData): Types.InventoryPayload
 	local slots: { Types.ItemStack | false } = {}
-	for index = 1, BAG_SLOTS do
+	for index = 1, inv.capacity do
 		local stack = inv.slots[index]
 		slots[index] = if stack
 			then { id = stack.id, qty = stack.qty, durability = stack.durability }
@@ -79,7 +89,7 @@ local function toPayload(inv: Types.InventoryData): Types.InventoryPayload
 			then { id = stack.id, qty = stack.qty, durability = stack.durability }
 			else false
 	end
-	return { capacity = BAG_SLOTS, slots = slots, hotbar = hotbar }
+	return { capacity = inv.capacity, slots = slots, hotbar = hotbar }
 end
 
 -- Coalesces several mutations in one frame into a single remote.
@@ -102,7 +112,7 @@ end
 local function roomFor(inv: Types.InventoryData, def: ItemConfig.ItemDef): number
 	if def.StackSize > 1 then
 		local room = 0
-		for index = 1, BAG_SLOTS do
+		for index = 1, inv.capacity do
 			local stack = inv.slots[index]
 			if stack == nil then
 				room += def.StackSize
@@ -119,7 +129,7 @@ local function roomFor(inv: Types.InventoryData, def: ItemConfig.ItemDef): numbe
 			room += 1
 		end
 	end
-	for index = 1, BAG_SLOTS do
+	for index = 1, inv.capacity do
 		if inv.slots[index] == nil then
 			room += 1
 		end
@@ -170,7 +180,7 @@ local function addTo(inv: Types.InventoryData, def: ItemConfig.ItemDef, qty: num
 
 	if def.StackSize > 1 then
 		-- Top up existing stacks first, then open empty bag slots.
-		for index = 1, BAG_SLOTS do
+		for index = 1, inv.capacity do
 			local stack = inv.slots[index]
 			if
 				remaining > 0
@@ -183,7 +193,7 @@ local function addTo(inv: Types.InventoryData, def: ItemConfig.ItemDef, qty: num
 				remaining -= take
 			end
 		end
-		for index = 1, BAG_SLOTS do
+		for index = 1, inv.capacity do
 			if remaining > 0 and inv.slots[index] == nil then
 				local take = math.min(remaining, def.StackSize)
 				inv.slots[index] = { id = def.Id, qty = take }
@@ -237,7 +247,8 @@ end
 
 local function cloneInventory(inv: Types.InventoryData): Types.InventoryData
 	local copy = newInventory()
-	for index = 1, BAG_SLOTS do
+	copy.capacity = inv.capacity
+	for index = 1, inv.capacity do
 		local stack = inv.slots[index]
 		if stack then
 			copy.slots[index] = { id = stack.id, qty = stack.qty, durability = stack.durability }
@@ -392,14 +403,15 @@ function InventoryService.MoveItem(
 		or toIndex ~= math.floor(toIndex)
 		or fromIndex < 1
 		or toIndex < 1
-		or fromIndex > sizeFor(fromKind)
-		or toIndex > sizeFor(toKind)
 		or (fromKind == toKind and fromIndex == toIndex)
 	then
 		return false
 	end
 
 	local inv = inventoryOf(player)
+	if fromIndex > sizeFor(inv, fromKind) or toIndex > sizeFor(inv, toKind) then
+		return false
+	end
 	local fromList = listFor(inv, fromKind)
 	local toList = listFor(inv, toKind)
 	local source = fromList[fromIndex]

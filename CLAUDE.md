@@ -425,3 +425,13 @@ Studio list: `docs/L11_STUDIO_TEST.md` (still to be run).
 Not in L11: event missions and limited-time shop items (GDD 13 lists them; `LiveOpsService.GetActiveEvents()` is the hook, MissionService / ShopConfig do not read it yet), a client banner for running events, retention joins (the lines are
 meant to be aggregated offline), Roblox AnalyticsService, per-event Studio clock override, Locale (English) strings.
 
+
+L12 written (class system, GDD Phase 2 Bab 4.5-4.9; type-checked with luau-lsp, scenario-tested under Lune, mutation-tested, NOT run in Studio):
+`ClassService` + `ClassConfig` / pure `ClassMath` + client `ClassController`, `ClassUI`, `ScoutMarkers`. Data in PlayerProgression_v1
+(`classes`, `activeClass`, `classReceipts`; schemaVersion stays 1). Core services read bonuses ONLY through `Systems/ClassModifiers.Get(player, stat)`
+(never require ClassService: it requires SessionService, which would cycle). Class is snapshotted at session `Starting`, cleared at `Lobby`.
+Robux goes through `ShopService.RegisterProductHandler` (ProcessReceipt stays single). Added for Medic: item/recipe `Bandage`, remote `BandageAlly`,
+keys J / K. Decisions taken (revisit): BandageCraftSpeed cap 30% (GDD default 25%, table says 30%); first class free = while none owned; lobby class
+is replicated as Player attribute `LobbyClass` (nothing displays it yet). Not in L12: showing other players' class in the lobby UI, per-class
+win / Flee analytics (only `class_lock` and `class_purchase` telemetry lines), Locale (English) for the panel, GDD v1 Bab 17 revision (Q-14).
+Tests: `lune run tests/class_service`. Studio list: `docs/L12_STUDIO_TEST.md`.

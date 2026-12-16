@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local ClassMath = require(ReplicatedStorage.Shared.ClassMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local ResourceConfig = require(ReplicatedStorage.Shared.ResourceConfig)
@@ -19,6 +20,7 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 
@@ -249,6 +251,11 @@ local function yieldFor(player: Player, spec: ResourceConfig.NodeSpec, multiplie
 	if entry.count >= config.SoftCap.PerMinute then
 		qty = math.max(1, math.floor(qty * config.SoftCap.OverCapMultiplier))
 	end
+	-- L12: Forager yield, on Wood / Stone / Fiber only.
+	local bonus = ClassModifiers.Get(player, "GatherYield")
+	if bonus > 0 and (spec.ItemId == "Wood" or spec.ItemId == "Stone" or spec.ItemId == "Fiber") then
+		qty = ClassMath.RoundChance(qty * (1 + bonus), rng:NextNumber())
+	end
 	return qty
 end
 
@@ -281,7 +288,7 @@ local function onTriggered(player: Player, model: Model)
 
 	local now = os.clock()
 	local last = lastGather[player]
-	if last and now - last < config.GatherCooldown then
+	if last and now - last < config.GatherCooldown * (1 - ClassModifiers.Get(player, "GatherSpeed")) then
 		return
 	end
 

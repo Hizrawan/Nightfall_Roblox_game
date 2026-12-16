@@ -41,6 +41,9 @@ export type PlayerProgression = {
 	achievements: { [string]: number }, -- id -> time earned
 	missions: MissionState,
 	appliedRewardIds: { [string]: number }, -- idempotency keys (L2), pruned on save
+	classes: { [string]: number }, -- L12: classId -> level 1..3 (absent = locked)
+	activeClass: string?,
+	classReceipts: { [string]: number }, -- L12: Robux class receipts, never pruned with the reward ids
 }
 
 -- What the owning client may see: everything except the idempotency bookkeeping.
@@ -163,6 +166,20 @@ local function cleanMissions(raw: any): MissionState
 	}
 end
 
+-- L12: unknown class ids are kept (a newer server may have added them).
+local function cleanClasses(raw: any): { [string]: number }
+	local out: { [string]: number } = {}
+	if type(raw) ~= "table" then
+		return out
+	end
+	for key, value in raw :: any do
+		if isId(key) and isFinite(value) and value >= 1 then
+			out[key :: string] = cleanInt(value, 1, 3, 1)
+		end
+	end
+	return out
+end
+
 -- A brand-new player (also the shape every field falls back to).
 function ProgressionData.Default(): PlayerProgression
 	return {
@@ -176,6 +193,8 @@ function ProgressionData.Default(): PlayerProgression
 		achievements = {},
 		missions = cleanMissions(nil),
 		appliedRewardIds = {},
+		classes = {},
+		classReceipts = {},
 	}
 end
 
@@ -196,6 +215,9 @@ function ProgressionData.Migrate(raw: any): PlayerProgression
 		achievements = cleanTimestampMap(source.achievements),
 		missions = cleanMissions(source.missions),
 		appliedRewardIds = cleanTimestampMap(source.appliedRewardIds),
+		classes = cleanClasses(source.classes),
+		activeClass = if isId(source.activeClass) then source.activeClass else nil,
+		classReceipts = cleanTimestampMap(source.classReceipts),
 	}
 end
 
@@ -225,6 +247,8 @@ function ProgressionData.IsValid(data: any): boolean
 	return type(source.achievements) == "table"
 		and type(source.missions) == "table"
 		and type(source.appliedRewardIds) == "table"
+		and type(source.classes) == "table"
+		and type(source.classReceipts) == "table"
 end
 
 function ProgressionData.Clone(data: PlayerProgression): PlayerProgression

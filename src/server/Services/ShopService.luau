@@ -79,6 +79,9 @@ local busy: { [number]: boolean } = {} -- one Coins purchase per player at a tim
 local unsavedReceipts: { [string]: boolean } = {}
 local logEntries: { LogEntry } = {}
 
+-- L12: Developer Products sold by other services. ProcessReceipt stays the only callback (here).
+local productHandlers: { [number]: (Player, string) -> boolean } = {}
+
 -- Featured slot of the current period, recomputed when the period changes.
 local featuredKey: number? = nil
 local featuredSet: { [string]: boolean } = {}
@@ -356,6 +359,21 @@ local function processReceipt(receiptInfo: { [string]: any }): Enum.ProductPurch
 	local receiptId = ShopMath.ReceiptId(receiptInfo.PurchaseId)
 	local productId = receiptInfo.ProductId
 	local offer = if type(productId) == "number" then ShopConfig.ByProductId[productId] else nil
+	local handler = if type(productId) == "number" then productHandlers[productId] else nil
+	if handler and receiptId then
+		local buyer = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+		local deadline = os.clock() + CONFIG.ReceiptWaitSeconds
+		while buyer and not ProgressionService.IsAvailable(buyer) do
+			if buyer.Parent == nil or os.clock() >= deadline then
+				return notYet
+			end
+			task.wait(CONFIG.ReceiptPollSeconds)
+		end
+		if buyer and handler(buyer, receiptId) then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
+		return notYet
+	end
 	if not receiptId or not offer then
 		warn(
 			`[ShopService] receipt {tostring(receiptInfo.PurchaseId)} is for an unknown product {tostring(
@@ -417,6 +435,12 @@ local function safeProcessReceipt(receiptInfo: { [string]: any }): Enum.ProductP
 	end
 	warn("[ShopService] ProcessReceipt error: " .. tostring(decision))
 	return Enum.ProductPurchaseDecision.NotProcessedYet
+end
+
+-- L12: `handler(player, receiptId)` returns true only once the purchase is granted AND saved.
+function ShopService.RegisterProductHandler(productId: number, handler: (Player, string) -> boolean)
+	assert(not productHandlers[productId] and not ShopConfig.ByProductId[productId], "product id used twice")
+	productHandlers[productId] = handler
 end
 
 -- The current shop snapshot (what RequestShop answers). For tests and other server code.

@@ -1,0 +1,212 @@
+--!nocheck
+-- L12 scenario tests: the REAL ClassService on the REAL ProgressionService and ShopService. Mocks: Session,
+-- Inventory, Cosmetic, Telemetry, MarketplaceService. Run: lune run tests/class_service
+local process = require("@lune/process")
+local task = require("@lune/task")
+local Harness = require("./support/ServiceHarness")
+local ClassMath = require("../src/shared/ClassMath")
+local RealConfig = require("../src/shared/ClassConfig")
+
+local passed, failed = 0, 0
+local function check(name, condition)
+	if condition then
+		passed += 1
+	else
+		failed += 1
+		print("FAIL: " .. name)
+	end
+end
+
+-- pure rules and the config itself
+for classId, def in RealConfig.Classes do
+	for level = 1, 3 do
+		for stat, value in ClassMath.Modifiers(def.Levels, level, RealConfig.Caps) do
+			check(`{classId} {level} {stat} within cap`, value <= RealConfig.Caps[stat])
+		end
+		for stat in def.Levels[level].Modifiers do
+			check(`{classId} {stat} has a cap`, RealConfig.Caps[stat] ~= nil)
+		end
+	end
+end
+local forager = RealConfig.Classes.Forager.Levels
+check(
+	"later level replaces, never adds",
+	ClassMath.Modifiers(forager, 3, RealConfig.Caps).GatherYield == 0.15
+)
+check(
+	"over-cap value is clamped",
+	ClassMath.Modifiers({ { Modifiers = { GatherYield = 9 } } }, 1, RealConfig.Caps).GatherYield
+		== 0.25
+)
+check(
+	"no skipping",
+	ClassMath.CheckStep(0, 2, 3) == "BadLevel" and ClassMath.CheckStep(1, 3, 3) == "BadLevel"
+)
+check("no rebuy", ClassMath.CheckStep(2, 2, 3) == "Owned")
+check("next level ok", ClassMath.CheckStep(2, 3, 3) == nil)
+check(
+	"discount",
+	ClassMath.Discount({ Wood = 10 }, 0.2).Wood == 8
+		and ClassMath.Discount({ Wood = 1 }, 0.25).Wood == 1
+)
+check("round chance", ClassMath.RoundChance(2.2, 0.1) == 3 and ClassMath.RoundChance(2.2, 0.5) == 2)
+
+local config = Harness.deepClone(RealConfig)
+config.Classes.Forager.Levels[1].ProductId = 501
+config.Classes.Forager.Levels[2].ProductId = 502
+
+local function newServer(jobId, backend)
+	local session = { state = "Lobby", StateChanged = Harness.signalMock() }
+	session.GetState = function()
+		return session.state
+	end
+	session.IsSpectator = function()
+		return false
+	end
+	session.GetSessionId = function()
+		return "S1"
+	end
+	local marketplace = { prompts = 0 }
+	function marketplace:PromptProductPurchase()
+		marketplace.prompts += 1
+	end
+	local server = Harness.newServer(jobId, backend, {
+		config = {
+			Progression = {
+				AutosaveSeconds = 999,
+				BackoffSeconds = 0.02,
+				LockWaitSeconds = 0.3,
+				LockRetrySeconds = 0.05,
+				PushDebounceSeconds = 0.02,
+			},
+		},
+		services = { "ProgressionService", "ShopService", "ClassService" },
+		sharedModules = { ClassConfig = config },
+		gameServices = { MarketplaceService = marketplace },
+		mocks = {
+			SessionService = session,
+			InventoryService = { SendSnapshot = function() end },
+			CosmeticService = {},
+			TelemetryService = { Log = function() end },
+		},
+	})
+	server.session = session
+	server.marketplace = marketplace
+	server.progression = server.services.ProgressionService
+	server.class = server.services.ClassService
+	function server.setState(state)
+		session.state = state
+		session.StateChanged:Fire(state)
+		task.wait(0.05)
+	end
+	function server.enter(userId)
+		local attributes = {}
+		local player = server.join(userId, {
+			SetAttribute = function(_, key, value)
+				attributes[key] = value
+			end,
+		})
+		player.attributes = attributes
+		assert(
+			Harness.waitFor(function()
+				return server.progression.IsAvailable(player)
+			end),
+			"load"
+		)
+		return player
+	end
+	function server.send(name, player, ...)
+		server.remotes[name].OnServerEvent:Fire(player, ...)
+		task.wait(0.05)
+	end
+	function server.give(player, coins, level)
+		server.progression.Mutate(player, function(data)
+			data.coins = coins
+			data.level = level
+			return true
+		end)
+	end
+	function server.receipt(player, purchaseId, productId)
+		return marketplace.ProcessReceipt({
+			PurchaseId = purchaseId,
+			ProductId = productId,
+			PlayerId = player.UserId,
+		})
+	end
+	function server.data(player)
+		return server.progression.Get(player)
+	end
+	return server
+end
+
+local backend = Harness.newBackend()
+local server = newServer("A", backend)
+local p = server.enter(1)
+
+server.send("ClassSelect", p, "Forager")
+check("locked class cannot be selected", server.data(p).activeClass == nil)
+server.send("ClassUnlock", p, "Forager", "Coins")
+check("first class is free", server.data(p).classes.Forager == 1 and server.data(p).coins == 0)
+check("first class becomes active", server.data(p).activeClass == "Forager")
+server.send("ClassUnlock", p, "Builder", "Coins")
+check("second class costs Coins", server.data(p).classes.Builder == nil)
+server.give(p, 5000, 1)
+server.send("ClassUpgrade", p, "Forager", 2, "Coins")
+check("rank gate on Coins", server.data(p).classes.Forager == 1 and server.data(p).coins == 5000)
+check("rank gate: receipt waits", server.receipt(p, "r-low", 502) == "NotProcessedYet")
+server.give(p, 5000, 30)
+server.send("ClassUpgrade", p, "Forager", 3, "Coins")
+check(
+	"level cannot be skipped",
+	server.data(p).classes.Forager == 1 and server.data(p).coins == 5000
+)
+
+check("no modifier in the lobby", server.class.GetModifier(p, "GatherYield") == 0)
+check("class visible in lobby", p.attributes.LobbyClass == "Forager")
+server.setState("Starting")
+check("modifier in session", server.class.GetModifier(p, "GatherYield") == 0.10)
+check("inactive class gives nothing", server.class.GetModifier(p, "BuildCostReduction") == 0)
+check("class hidden in session", p.attributes.LobbyClass == nil)
+server.setState("InSession")
+server.send("ClassUpgrade", p, "Forager", 2, "Coins")
+check("no purchase during a session", server.data(p).classes.Forager == 1)
+server.setState("Lobby")
+check("modifiers end with the session", server.class.GetModifier(p, "GatherYield") == 0)
+
+check("receipt grants the next level", server.receipt(p, "r1", 502) == "PurchaseGranted")
+check(
+	"Robux gives the same level",
+	server.data(p).classes.Forager == 2 and server.data(p).coins == 5000
+)
+check("saved before granted", backend.data.Player_1.classes.Forager == 2)
+check(
+	"replay is harmless",
+	server.receipt(p, "r1", 502) == "PurchaseGranted" and server.data(p).classes.Forager == 2
+)
+server.send("ClassUpgrade", p, "Forager", 2, "Coins")
+check("Coins cannot rebuy a Robux level", server.data(p).coins == 5000)
+server.send("ClassUpgrade", p, "Forager", 3, "Coins")
+check("Coins upgrade", server.data(p).classes.Forager == 3 and server.data(p).coins == 3000)
+
+server.leave(p)
+task.wait(0.2)
+local other = newServer("B", backend)
+local again = other.enter(1)
+check(
+	"classes persist across rejoin",
+	other.data(again).classes.Forager == 3 and other.data(again).activeClass == "Forager"
+)
+check(
+	"replay on another server",
+	other.receipt(again, "r1", 502) == "PurchaseGranted" and other.data(again).classes.Forager == 3
+)
+
+local q = other.enter(2)
+backend.failNext = 10
+check("failed save is not granted", other.receipt(q, "r2", 501) == "NotProcessedYet")
+backend.failNext = 0
+check("retry saves and grants", other.receipt(q, "r2", 501) == "PurchaseGranted")
+check("granted once", backend.data.Player_2.classes.Forager == 1)
+
+print(`class_service: {passed} passed, {failed} failed`)
+process.exit(if failed == 0 then 0 else 1)

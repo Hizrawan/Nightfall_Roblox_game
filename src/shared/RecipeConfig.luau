@@ -57,6 +57,14 @@ local RECIPES: { [string]: Recipe } = {
 		Station = "Hand",
 		Time = 8,
 	},
+	Bandage = {
+		Id = "Bandage",
+		ResultItem = "Bandage",
+		ResultQty = 1,
+		Ingredients = { Fiber = 3, Water = 1 },
+		Station = "Hand",
+		Time = 3,
+	},
 	SignalFlare = {
 		Id = "SignalFlare",
 		ResultItem = "SignalFlare",
@@ -100,6 +108,7 @@ local ORDER: { string } = {
 	"Campfire",
 	"Workbench",
 	"ClaimFlag",
+	"Bandage",
 	"SignalFlare",
 	"NavigationDevice",
 }

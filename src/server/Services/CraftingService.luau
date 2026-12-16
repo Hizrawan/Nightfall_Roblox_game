@@ -15,12 +15,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local ClassMath = require(ReplicatedStorage.Shared.ClassMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local RecipeConfig = require(ReplicatedStorage.Shared.RecipeConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 
@@ -76,6 +78,14 @@ end
 
 -- Rules shared by the request (early rejection) and the completion (final check).
 -- Returns (true, nil) or (false, reasonCode).
+-- L12: Builder level 3 needs fewer materials for the Claim Flag.
+local function ingredientsFor(player: Player, recipe: RecipeConfig.Recipe): { [string]: number }
+	if recipe.Id == "ClaimFlag" then
+		return ClassMath.Discount(recipe.Ingredients, ClassModifiers.Get(player, "FlagCostReduction"))
+	end
+	return recipe.Ingredients
+end
+
 function CraftingService.CanCraft(player: Player, recipeId: string): (boolean, string?)
 	if not open then
 		return false, "NotInSession"
@@ -97,7 +107,7 @@ function CraftingService.CanCraft(player: Player, recipeId: string): (boolean, s
 	end
 	return InventoryService.CanExchange(
 		player,
-		recipe.Ingredients,
+		ingredientsFor(player, recipe),
 		recipe.ResultItem,
 		recipe.ResultQty
 	)
@@ -122,7 +132,12 @@ local function finish(player: Player, entry: PendingCraft)
 		return
 	end
 	local swapped, swapReason =
-		InventoryService.Exchange(player, recipe.Ingredients, recipe.ResultItem, recipe.ResultQty)
+		InventoryService.Exchange(
+		player,
+		ingredientsFor(player, recipe),
+		recipe.ResultItem,
+		recipe.ResultQty
+	)
 	if not swapped then
 		fail(player, entry.recipeId, swapReason or "Unknown")
 		return
@@ -149,6 +164,9 @@ function CraftingService.StartCraft(player: Player, recipeId: string): (boolean,
 	local entry: PendingCraft = { recipeId = recipeId, token = tokenCounter }
 	pending[player] = entry
 	local duration = math.max(0, recipe.Time * config.TimeScale)
+	if recipe.Id == "Bandage" then
+		duration *= 1 - ClassModifiers.Get(player, "BandageCraftSpeed") -- L12 Medic
+	end
 	respond(player, {
 		event = "Started",
 		recipeId = recipeId,

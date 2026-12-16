@@ -13,6 +13,7 @@ local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ClassController = require(script.Parent.ClassController)
 local BaseController = require(script.Parent.BaseController)
 local BuildController = require(script.Parent.BuildController)
 local InventoryController = require(script.Parent.InventoryController)
@@ -42,7 +43,7 @@ local BuildUI = {}
 
 local function costText(def: BuildingConfig.PieceDef): string
 	local parts: { string } = {}
-	for itemId, qty in def.Cost do
+	for itemId, qty in ClassController.Cost(def.Cost, "BuildCostReduction") do
 		table.insert(parts, `{Locale.get("item." .. itemId)} {qty}`)
 	end
 	table.sort(parts)

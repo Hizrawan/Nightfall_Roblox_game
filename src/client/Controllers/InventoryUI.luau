@@ -67,6 +67,23 @@ end
 
 local function renderInventory()
 	local state = InventoryController.GetState()
+	-- L12: the bag can be larger than 20 slots (Forager). Add or remove slot labels to match.
+	local capacity = if state.capacity > 0 then state.capacity else 20
+	local existing = 0
+	for _, child in bagGrid:GetChildren() do
+		if child:IsA("TextLabel") then
+			if child.LayoutOrder > capacity then
+				child:Destroy()
+			else
+				existing += 1
+			end
+		end
+	end
+	for index = existing + 1, capacity do
+		makeSlot(bagGrid, index)
+	end
+	local rows = math.ceil(capacity / BAG_COLUMNS)
+	bagPanel.Size = UDim2.fromOffset(BAG_COLUMNS * (SLOT_SIZE + 6) + 18, rows * (SLOT_SIZE + 6) + 52)
 	local hotbarSlots = hotbarFrame:GetChildren()
 	for _, child in hotbarSlots do
 		if child:IsA("TextLabel") then

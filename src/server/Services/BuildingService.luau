@@ -30,6 +30,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
+local ClassMath = require(ReplicatedStorage.Shared.ClassMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
@@ -37,6 +38,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
 local BaseService = require(ServerScriptService.Services.BaseService)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
@@ -58,6 +60,7 @@ type Piece = {
 	groupId: string,
 	health: number,
 	maxHealth: number,
+	paid: { [string]: number },
 	surfaceY: number, -- Foundation: top of the slab. Wall / Door: where the wall starts. Roof: its underside.
 	model: Model,
 	doorOpen: boolean,
@@ -67,6 +70,7 @@ type Piece = {
 
 type Plan = {
 	def: BuildingConfig.PieceDef,
+	cost: { [string]: number },
 	slot: BuildingConfig.Slot,
 	key: string,
 	group: Types.GroupData,
@@ -323,11 +327,13 @@ function BuildingService.ValidatePlacement(
 		surfaceY = foundation.surfaceY + config.WallHeight
 	end
 
-	if not InventoryService.HasItems(player, def.Cost) then
+	local cost = ClassMath.Discount(def.Cost, ClassModifiers.Get(player, "BuildCostReduction"))
+	if not InventoryService.HasItems(player, cost) then
 		return nil, "MissingMaterials"
 	end
 	return {
 		def = def,
+		cost = cost,
 		slot = slot,
 		key = key,
 		group = group,
@@ -565,12 +571,14 @@ function BuildingService.PlacePiece(
 		return false, reason
 	end
 	-- Validated and nothing above yields: take the materials, then create the piece.
-	if not charge(player, plan.def.Cost) then
+	if not charge(player, plan.cost) then
 		return false, "MissingMaterials"
 	end
 
 	nextPieceNumber += 1
 	local model, closed, openFrame = buildModel(plan)
+	-- L12: Builder gives the pieces they place more HP.
+	local health = math.floor(plan.def.Health * (1 + ClassModifiers.Get(player, "PieceHealth")) + 0.5)
 	local piece: Piece = {
 		id = `P{nextPieceNumber}`,
 		pieceType = plan.def.Id,
@@ -579,8 +587,9 @@ function BuildingService.PlacePiece(
 		slot = plan.slot,
 		baseId = plan.base.id,
 		groupId = plan.group.id,
-		health = plan.def.Health,
-		maxHealth = plan.def.Health,
+		health = health,
+		maxHealth = health,
+		paid = plan.cost,
 		surfaceY = plan.surfaceY,
 		model = model,
 		doorOpen = false,
@@ -772,7 +781,7 @@ function BuildingService.Demolish(player: Player, pieceId: string): (boolean, st
 		return false, "NoPermission"
 	end
 
-	for itemId, qty in piece.def.Cost do
+	for itemId, qty in piece.paid do -- what was really paid, so a discount cannot be farmed
 		local refund = math.floor(qty * config.RefundFraction)
 		if refund > 0 then
 			InventoryService.AddItem(player, itemId, refund) -- a full bag loses the overflow

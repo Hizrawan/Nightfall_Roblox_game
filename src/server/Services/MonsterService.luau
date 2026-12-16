@@ -23,6 +23,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local CombatMath = require(ReplicatedStorage.Shared.CombatMath)
+local ClassMath = require(ReplicatedStorage.Shared.ClassMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local MonsterConfig = require(ReplicatedStorage.Shared.MonsterConfig)
 local MonsterMath = require(ReplicatedStorage.Shared.MonsterMath)
@@ -33,6 +34,7 @@ local BaseService = require(ServerScriptService.Services.BaseService)
 local BuildingService = require(ServerScriptService.Services.BuildingService)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local LootService = require(ServerScriptService.Services.LootService)
+local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
 local PhaseService = require(ServerScriptService.Services.PhaseService)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local Sight = require(ServerScriptService.Systems.Sight)
@@ -423,11 +425,16 @@ local function spawnMonster(def: MonsterDef, position: Vector3, pinned: boolean?
 	return m
 end
 
-local function dropLoot(m: Monster)
+local function dropLoot(m: Monster, killer: Player?)
+	-- L12: Hunter gets more Food from what they kill.
+	local foodBonus = if killer then ClassModifiers.Get(killer, "FoodDrop") else 0
 	local items: { Types.ItemStack } = {}
 	for _, drop in m.def.Drops do
 		if rng:NextNumber() <= drop.Chance then
 			local qty = rng:NextInteger(drop.Min, drop.Max)
+			if drop.ItemId == "Food" and foodBonus > 0 then
+				qty = ClassMath.RoundChance(qty * (1 + foodBonus), rng:NextNumber())
+			end
 			if qty > 0 then
 				table.insert(items, { id = drop.ItemId, qty = qty })
 			end
@@ -447,7 +454,7 @@ local function killMonster(m: Monster)
 	local killerId = m.lastAttacker
 	local killer = if killerId then Players:GetPlayerByUserId(killerId) else nil
 	local position = m.root.Position
-	dropLoot(m)
+	dropLoot(m, killer)
 	removeMonster(m, true) -- a killed monster is never reused: its model is gone, not pooled
 	MonsterService.MonsterKilled:Fire(m.def.Id, killer, position)
 end
@@ -608,6 +615,15 @@ local function canTarget(m: Monster, info: PlayerInfo): boolean
 	return true
 end
 
+-- L12: the Hunter class is noticed later by Night Stalkers. Losing a chase is unchanged.
+local function detectionOf(def: any, userId: number): number
+	local player = if def.Id == "NightStalker" then Players:GetPlayerByUserId(userId) else nil
+	if not player then
+		return def.Detection
+	end
+	return def.Detection * (1 - ClassModifiers.Get(player, "StalkerDetectReduction"))
+end
+
 -- Best candidate by distance and threat; only distance gates (no line of sight yet: Detect checks).
 local function acquireTarget(m: Monster, position: Vector3): PlayerInfo?
 	local def = m.def
@@ -619,7 +635,7 @@ local function acquireTarget(m: Monster, position: Vector3): PlayerInfo?
 			local threat = m.threat[info.userId] or 0
 			local inRange: boolean
 			if def.Aggression == "Hostile" then
-				inRange = distance <= def.Detection
+				inRange = distance <= detectionOf(def, info.userId)
 			else
 				-- Neutral: only provoked (it was hit) or approached too closely.
 				inRange = distance <= def.ProvokeRadius
@@ -718,7 +734,7 @@ HANDLERS.Detect = function(m, t, position)
 	end
 	-- Verification: distance + line of sight + not a safe zone (targetable covers the zone).
 	local distance = (info.position - position).Magnitude
-	if distance <= m.def.Detection and sees(m, info) then
+	if distance <= detectionOf(m.def, info.userId) and sees(m, info) then
 		m.lastSeen = info.position
 		m.lastSeenAt = t
 		setState(m, "Chase", t)

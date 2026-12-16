@@ -11,6 +11,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ClassController = require(script.Parent.ClassController)
 local InventoryController = require(script.Parent.InventoryController)
 local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
@@ -96,7 +97,7 @@ end
 
 local function renderButtons()
 	local inventory = InventoryController.GetState()
-	local counts: { [string]: number } = { Food = 0, Water = 0 }
+	local counts: { [string]: number } = { Food = 0, Water = 0, Bandage = 0 }
 	for _, list in { inventory.slots, inventory.hotbar } do
 		for _, stack in list do
 			if type(stack) == "table" and counts[stack.id] ~= nil then
@@ -106,6 +107,9 @@ local function renderButtons()
 	end
 	buttons.Food.Text = `{Locale.get("survival.eat")} [F] x{counts.Food}`
 	buttons.Water.Text = `{Locale.get("survival.drink")} [G] x{counts.Water}`
+	buttons.Bandage.Text = `{Locale.get("survival.bandage")} [J] x{counts.Bandage}`
+	buttons.BandageAlly.Text = `{Locale.get("survival.bandageAlly")} [K]`
+	buttons.BandageAlly.Visible = ClassController.Modifier("BandageAlly") >= 1
 end
 
 local function consume(itemId: string)
@@ -114,9 +118,36 @@ local function consume(itemId: string)
 	end
 end
 
-local function makeButton(itemId: string, xScale: number)
+-- L12: bandage the nearest injured teammate. The server checks team and distance again.
+local function bandageAlly()
+	if not root.Visible or ClassController.Modifier("BandageAlly") < 1 then
+		return
+	end
+	local own = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not own then
+		return
+	end
+	local best: Player? = nil
+	local bestDistance = GameConfig.Survival.BandageRange
+	for _, other in Players:GetPlayers() do
+		local character = other.Character
+		local part = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if other ~= player and part and humanoid and humanoid.Health > 0 and humanoid.Health < humanoid.MaxHealth then
+			local distance = (part.Position - own.Position).Magnitude
+			if distance <= bestDistance then
+				best, bestDistance = other, distance
+			end
+		end
+	end
+	if best then
+		Remotes.get("BandageAlly"):FireServer(best.UserId)
+	end
+end
+
+local function makeButton(itemId: string, xScale: number, row: number?)
 	local button = make("TextButton", {
-		Position = UDim2.new(xScale, if xScale > 0 then 3 else 0, 0, 3 * (BAR_HEIGHT + 4)),
+		Position = UDim2.new(xScale, if xScale > 0 then 3 else 0, 0, 3 * (BAR_HEIGHT + 4) + (row or 0) * 48),
 		Size = UDim2.new(0.5, -3, 0, 44),
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
@@ -128,7 +159,11 @@ local function makeButton(itemId: string, xScale: number)
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, button)
 	make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
 	button.Activated:Connect(function()
-		consume(itemId)
+		if itemId == "BandageAlly" then
+			bandageAlly()
+		else
+			consume(itemId)
+		end
 	end)
 	buttons[itemId] = button
 end
@@ -143,7 +178,7 @@ local function build()
 	root = make("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 12, 0.45, 0),
-		Size = UDim2.fromOffset(200, 3 * (BAR_HEIGHT + 4) + 44 + 28),
+		Size = UDim2.fromOffset(200, 3 * (BAR_HEIGHT + 4) + 92 + 28),
 		BackgroundTransparency = 1,
 		Visible = false,
 	}, gui)
@@ -152,6 +187,8 @@ local function build()
 	makeBar("thirst", 3, Color3.fromRGB(60, 120, 200))
 	makeButton("Food", 0)
 	makeButton("Water", 0.5)
+	makeButton("Bandage", 0, 1)
+	makeButton("BandageAlly", 0.5, 1)
 	messageLabel = makeLabel("", root, {
 		Position = UDim2.new(0, 0, 1, -24),
 		Size = UDim2.new(1, 0, 0, 22),
@@ -167,6 +204,7 @@ function SurvivalHUD.Start()
 	build()
 
 	InventoryController.Changed:Connect(renderButtons)
+	ClassController.Changed:Connect(renderButtons)
 	resultRemote.OnClientEvent:Connect(function(payload: Types.ConsumeResultPayload)
 		local key = if payload.ok
 			then "survival.ok." .. payload.itemId
@@ -183,6 +221,10 @@ function SurvivalHUD.Start()
 			consume("Food")
 		elseif input.KeyCode == Enum.KeyCode.G then
 			consume("Water")
+		elseif input.KeyCode == Enum.KeyCode.J then
+			consume("Bandage")
+		elseif input.KeyCode == Enum.KeyCode.K then
+			bandageAlly()
 		end
 	end)
 	RunService.Heartbeat:Connect(render)

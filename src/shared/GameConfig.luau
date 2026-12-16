@@ -171,6 +171,8 @@ local GameConfig = {
 		RespawnValue = 50, -- hunger and thirst after a death (M9 may revisit)
 		FoodRestore = 20,
 		WaterRestore = 25,
+		BandageHeal = 25, -- health per bandage [PROPOSED]
+		BandageRange = 10, -- studs, to bandage a teammate (L12 Medic)
 		RateLimit = { Max = 4, Window = 2 }, -- consume requests per player per window
 	},
 
