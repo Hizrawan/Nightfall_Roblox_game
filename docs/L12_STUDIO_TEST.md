@@ -1,5 +1,7 @@
 # L12 Class System: tes di Studio (belum dijalankan)
 
+Panduan pelaksanaan terperinci: [`L12_STUDIO_STEP_BY_STEP.md`](./L12_STUDIO_STEP_BY_STEP.md).
+
 Persiapan: aktifkan "Enable Studio Access to API Services". Untuk Coins dan rank, pakai panel Admin (`GameConfig.Dev.StudioAdmin`).
 
 1. Lobby: buka panel lewat tombol "Class" dan prompt Class station. Class pertama gratis, class kedua 800 Coins.
