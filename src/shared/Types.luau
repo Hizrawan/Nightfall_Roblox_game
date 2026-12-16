@@ -27,10 +27,16 @@ export type SessionStatePayload = {
 }
 
 -- Payload of the LobbyStatusChanged remote.
+export type LobbyStartMode = "Immediate" | "WaitForPlayers"
+
 export type LobbyStatusPayload = {
 	playerCount: number,
 	minPlayers: number,
+	playersInZone: number,
+	waitForPlayers: number,
+	waitingForPlayers: boolean,
 	countdownEndsAt: number?, -- workspace:GetServerTimeNow() timestamp
+	countdownMode: LobbyStartMode?,
 }
 
 -- Group / lobby payloads (GDD Bab 5.1). The roster is only sent for the player's own group.

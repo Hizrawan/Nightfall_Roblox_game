@@ -388,15 +388,26 @@ ini; jangan menyalin logika relasi ke sistem lain.
 
 # 5. Lobby dan Player Formation
 
-Semua pemain masuk ke **Gathering Point** terlebih dahulu. Di sini
-mereka memilih Solo, membuat Permanent Team, atau bergabung dengan tim
-yang tersedia. Server menentukan kelompok dan titik spawn.
+### Konsep lobby baru [DECIDED]
+
+Konsep ini **menggantikan lobby lama** yang menempatkan ruang tunggu dan
+formasi pemain di Gathering Point dalam pulau. Pre-game sekarang berlangsung
+di platform lobby aman yang terpisah dari pulau (`WorldConfig.Lobby`).
+Gathering Point di pulau tetap menjadi lokasi permainan/spawn, bukan ruang
+tunggu sebelum sesi.
+
+Di platform lobby, pemain masuk ke kotak Gathering Point untuk membuka panel
+formasi. Mereka memilih Solo, membuat Permanent Team, atau bergabung dengan
+tim yang tersedia. Setelah memilih grup, pemain di kotak dapat memilih mulai
+langsung atau menunggu pemain lain. Server menentukan kelompok dan titik
+spawn; ketika sesi mulai, seluruh pemain server dipindahkan ke dunia permainan.
 
 ![Alur Player Formation dan validasi
 server](media/a5d74cae18a32dde9055fa20334e4b948b9ce2c0.png "Alur Player Formation dan validasi server"){width="3.9583333333333335in"
 height="6.520833333333333in"}
 
-*Gambar 2. Alur Player Formation dan validasi server*
+*Gambar 2. Alur Player Formation dan validasi server; penempatan pre-game
+mengikuti konsep lobby baru di atas.*
 
 ## 5.1 Desain UI Gathering Point
 
@@ -405,11 +416,22 @@ height="6.520833333333333in"}
 -   **Daftar Tim:** kartu per tim (nama, leader, slot terisi x/4, tombol
     Gabung). Tim penuh atau terkunci tampil redup.
 
--   **Panel Tim Saya:** roster, tombol Ready, tombol Keluar, dan (khusus
-    leader) Kick serta Kunci Tim.
+-   **Panel Tim Saya:** roster, tombol Keluar, dan (khusus leader) Kick
+    serta Kunci Tim.
 
 -   **Status Sesi:** hitung mundur mulai sesi, jumlah pemain, pesan
     error validasi.
+
+-   **Notifikasi mulai:** ketika pemain pertama masuk ke kotak Gathering
+    Point, semua pemain di lobby menerima ajakan untuk masuk ke kotak.
+    Jumlah pemain dihitung server dari posisi karakter, bukan dari data
+    yang dikirim client.
+
+-   **Pilihan mulai:** "Mulai langsung" memakai countdown singkat 10 detik
+    dan dapat dimulai oleh satu pemain. "Tunggu 4 pemain" mulai menghitung
+    countdown standar 30 detik setelah empat pemain berada di kotak. Jika
+    jumlah turun di bawah empat selama countdown ini, countdown dibatalkan
+    dan lobby kembali menunggu.
 
 ## 5.2 Validasi Server
 
@@ -429,14 +451,17 @@ height="6.520833333333333in"}
               bergabung ke tim lain.             berurutan di server; yang
                                                  kedua ditolak.
 
-  **Ready /   Hanya leader yang mengunci;        Tim 1 orang boleh ada;
-  Lock**      minimal 1 anggota.                 berfungsi seperti Solo
+  **Lock**    Hanya leader yang mengunci;        Tim 1 orang boleh ada;
+              minimal 1 anggota.                 berfungsi seperti Solo
                                                  dengan nama tim.
 
-  **Mulai     Minimal pemain tercapai            Pemain yang belum memilih
-  sesi**      \[PROPOSED: 4 pemain\] atau timer  menjadi Solo otomatis.
-              habis; semua grup terkunci         
-              otomatis.                          
+  **Mulai     Peminta Start harus berada di    Penghuni lain tanpa grup
+  sesi**      kotak dan sudah memilih Solo/     menjadi Solo otomatis;
+              tim. Immediate: minimum 1,        peminta tanpa grup ditolak.
+              countdown 10 detik. Wait: 4       Pemain di luar kotak mendapat
+              pemain di kotak, countdown 30     notifikasi; wait batal jika
+              detik; selesai, grup dikunci.      jumlah turun di bawah 4.
+              Minimal start 1 \[DECIDED\].
   ------------------------------------------------------------------------
 
 ## 5.3 Spawn Allocation
@@ -478,8 +503,7 @@ height="6.520833333333333in"}
   **Thirst**    100       Turun lebih cepat dari Hunger (1 poin    MVP
                           per 15 detik). Di 0: damage berkala.     
 
-  **Stamina**   100       Dipakai untuk sprint dan serangan berat; Phase 2
-                          fitur lanjutan.                          
+  **Stamina**   TBD       Sprint/dash; drain/regen **[PROPOSED]**       Phase 3
   --------------------------------------------------------------------------------
 
 Semua angka di atas adalah **nilai awal** dan masuk GameConfig.Survival.
@@ -3302,9 +3326,9 @@ memerlukan perubahan aturan, catat di dokumen ini.
              anggota disconnect \> 3 mnt                griefing.
              tidak menghalangi Surrender                
 
-  **P-18**   Minimal 4 pemain memulai sesi Bab 5        Menjaga PvP tetap
-                                                        bermakna; server sepi
-                                                        perlu aturan.
+  **P-18**   Minimal 1 pemain memulai sesi Bab 5        Solo dapat mulai tanpa
+             \[DECIDED\]                                menunggu pemain lain;
+                                                        PvP bisa lebih jarang.
 
   **P-19**   Monetisasi Class: Robux       Bab 17       Keputusan 16 Des 2026:
              atau grinding; produk lain                 Class memberi modifier

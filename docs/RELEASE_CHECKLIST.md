@@ -11,6 +11,7 @@ Status: draf pertama, belum dijalankan. Ikuti urutan ini setiap kali publish. Ce
 
 ## B. Uji di Studio (Definition of Done MVP, GDD 23.4)
 - [ ] Test > Clients and Servers, 2-4 client: 12 langkah core loop selesai tanpa error di Output.
+- [ ] Uji Start lobby: immediate solo 10 detik; wait-mode mulai countdown setelah 4 pemain di kotak; notifikasi terlihat di client lain; countdown wait batal jika hitungan turun.
 - [ ] Dua sesi berturut-turut: sesi kedua bersih (tidak ada Instance sisa di `Workspace/Runtime`, cahaya, monster, bendera).
 - [ ] Rejoin pemain dalam tim di tengah sesi: hanya dia yang dipindah, tim tidak ikut.
 - [ ] Putuskan koneksi lalu masuk lagi saat malam: statistik tetap tersimpan.
@@ -18,7 +19,7 @@ Status: draf pertama, belum dijalankan. Ikuti urutan ini setiap kali publish. Ce
 - [ ] Baca log `[Telemetry]`: Heartbeat rata-rata stabil, Instance tidak naik terus antar sesi.
 
 ## C. Pengaturan Creator Hub / Game Settings
-- [ ] Max Players per server (GDD P-01: 16-24), Min untuk start 4 (`GameConfig.Lobby.MinPlayers`).
+- [ ] Max Players per server (GDD P-01: 16-24), Min untuk start 1 (`GameConfig.Lobby.MinPlayers`).
 - [ ] Security > "Enable Studio Access to API Services" hanya untuk uji Studio; di live DataStore otomatis aktif.
 - [ ] StreamingEnabled aktif (GDD Bab 22).
 - [ ] Privasi/akses: awal **Private** atau hanya teman/grup; buka bertahap.

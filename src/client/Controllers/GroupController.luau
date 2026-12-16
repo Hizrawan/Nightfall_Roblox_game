@@ -5,13 +5,22 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local groupList: Types.GroupListPayload = { teams = {}, mine = nil, formationOpen = true }
 local lobbyStatus: Types.LobbyStatusPayload =
-	{ playerCount = 0, minPlayers = 1, countdownEndsAt = nil }
+	{
+		playerCount = 0,
+		minPlayers = GameConfig.Lobby.MinPlayers,
+		playersInZone = 0,
+		waitForPlayers = GameConfig.Lobby.WaitForPlayers,
+		waitingForPlayers = false,
+		countdownEndsAt = nil,
+		countdownMode = nil,
+	}
 
 local playSoloRemote: RemoteEvent? = nil
 local createRemote: RemoteEvent? = nil
@@ -28,7 +37,7 @@ local GroupController = {}
 GroupController.Updated = Signal.new()
 -- Fires (payload: GroupResultPayload) with the server's answer to an action.
 GroupController.Result = Signal.new()
--- Fires (payload: LobbyStatusPayload) when player count or countdown changes.
+-- Fires (payload: LobbyStatusPayload) when lobby occupancy or start status changes.
 GroupController.LobbyChanged = Signal.new()
 
 function GroupController.GetState(): Types.GroupListPayload
@@ -104,10 +113,10 @@ function GroupController.SetLock(locked: boolean)
 	end
 end
 
--- Start button: asks the server to begin the lobby countdown (it validates and may refuse).
-function GroupController.StartSession()
+-- Start choice is an intent; the server checks the player's zone and group.
+function GroupController.StartSession(mode: Types.LobbyStartMode)
 	if startRemote then
-		startRemote:FireServer()
+		startRemote:FireServer(mode)
 	end
 end
 

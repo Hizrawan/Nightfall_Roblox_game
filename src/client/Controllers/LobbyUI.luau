@@ -6,8 +6,8 @@
 -- Gathering Point box on the lobby platform (part tagged `LobbyZone`) and goes away when the
 -- player walks out, presses Close, or leaves their group (Close and Leave also ask the server to
 -- walk the character out of the box). While outside, a small hint banner shows what to do or the
--- running countdown. Start is only enabled once the player has picked Solo or a Team (the server
--- checks this too).
+-- running countdown or a prompt to join the box. Start options require a chosen group and a
+-- server-confirmed position inside the box.
 -- Layout uses Scale + constraints so it holds on phones; rows use a fixed pixel height.
 
 local CollectionService = game:GetService("CollectionService")
@@ -15,6 +15,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Types = require(ReplicatedStorage.Shared.Types)
 local GroupController = require(script.Parent.GroupController)
@@ -39,7 +40,8 @@ local statusLabel: any
 local teamList: any
 local myTeamContent: any
 local modeButtons: { solo: any, create: any, nameBox: any }
-local startButton: any
+local startImmediateButton: any
+local waitForPlayersButton: any
 local hint: any
 local zonePart: BasePart? = nil
 local inZone = false
@@ -183,26 +185,33 @@ local function renderStatus()
 		local endsAt = lobby.countdownEndsAt
 		if endsAt then
 			local remaining = math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
-			text = Locale.format("status.countdown", remaining)
+			if lobby.countdownMode == "Immediate" then
+				text = Locale.format("status.countdownImmediate", remaining)
+			else
+				text = Locale.format("status.countdownWait", lobby.playersInZone, remaining)
+			end
 		elseif hasGroup == false then
 			text = Locale.get("status.chooseMode")
-		elseif lobby.playerCount >= lobby.minPlayers then
-			text = Locale.format("status.ready", lobby.playerCount)
+		elseif lobby.waitingForPlayers then
+			text = Locale.format("status.waitingInBox", lobby.playersInZone, lobby.waitForPlayers)
 		else
-			text = Locale.format("status.waiting", lobby.playerCount, lobby.minPlayers)
+			text = Locale.format("status.playersInBox", lobby.playersInZone, lobby.waitForPlayers)
 		end
 	elseif sessionState == "Starting" then
 		text = Locale.get("status.starting")
 	end
 	statusLabel.Text = text
 	statusLabel.TextColor3 = color
+	waitForPlayersButton.Text = Locale.format("lobby.waitForPlayers", lobby.waitForPlayers)
 
 	-- The server validates the request; this only greys the button when it would be refused.
 	local canStart = sessionState == "Lobby"
 		and hasGroup
+		and inZone
 		and lobby.countdownEndsAt == nil
-		and lobby.playerCount >= lobby.minPlayers
-	setEnabled(startButton, canStart)
+		and lobby.playersInZone >= lobby.minPlayers
+	setEnabled(startImmediateButton, canStart)
+	setEnabled(waitForPlayersButton, canStart)
 end
 
 local function renderMyTeam()
@@ -389,10 +398,21 @@ end
 local function renderHint()
 	local text: string? = nil
 	if PhaseController.GetSessionState() == "Lobby" and not isPanelOpen() then
-		local endsAt = GroupController.GetLobbyStatus().countdownEndsAt
+		local lobby = GroupController.GetLobbyStatus()
+		local endsAt = lobby.countdownEndsAt
 		if endsAt then
 			local remaining = math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
-			text = Locale.format("status.countdown", remaining)
+			if lobby.countdownMode == "Immediate" then
+				text = Locale.format("status.countdownImmediate", remaining)
+			else
+				text = Locale.format("status.countdownWait", lobby.playersInZone, remaining)
+			end
+		elseif lobby.playersInZone > 0 and not inZone then
+			text = Locale.format(
+				"lobby.joinStartBox",
+				lobby.playersInZone,
+				lobby.waitForPlayers
+			)
 		elseif GroupController.GetState().mine == nil then
 			text = Locale.get("lobby.hintEnter")
 		else
@@ -558,7 +578,7 @@ local function build()
 	local _, myContent = makePanel(
 		main,
 		UDim2.fromScale(0.02, 0.43),
-		UDim2.fromScale(0.38, 0.45),
+		UDim2.fromScale(0.38, 0.36),
 		Locale.get("lobby.myTeam")
 	)
 	myTeamContent = myContent
@@ -567,7 +587,7 @@ local function build()
 	local _, teamsContent = makePanel(
 		main,
 		UDim2.fromScale(0.42, 0.11),
-		UDim2.fromScale(0.56, 0.77),
+		UDim2.fromScale(0.56, 0.68),
 		Locale.get("lobby.teams")
 	)
 	teamList = make("ScrollingFrame", {
@@ -585,18 +605,34 @@ local function build()
 	)
 
 	statusLabel = makeLabel("", main, {
-		Position = UDim2.fromScale(0.03, 0.9),
-		Size = UDim2.fromScale(0.6, 0.07),
+		Position = UDim2.fromScale(0.03, 0.805),
+		Size = UDim2.fromScale(0.94, 0.065),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextWrapped = true,
 		Font = Enum.Font.GothamMedium,
 	})
 
-	startButton = makeButton(Locale.get("lobby.start"), COLOR_ACCENT, main, function()
-		GroupController.StartSession()
-	end)
-	startButton.Position = UDim2.fromScale(0.66, 0.895)
-	startButton.Size = UDim2.fromScale(0.32, 0.085)
+	startImmediateButton = makeButton(
+		Locale.format("lobby.startImmediate", GameConfig.Lobby.ImmediateCountdownDuration),
+		COLOR_ACCENT,
+		main,
+		function()
+			GroupController.StartSession("Immediate")
+		end
+	)
+	startImmediateButton.Position = UDim2.fromScale(0.03, 0.885)
+	startImmediateButton.Size = UDim2.fromScale(0.455, 0.085)
+
+	waitForPlayersButton = makeButton(
+		Locale.format("lobby.waitForPlayers", GroupController.GetLobbyStatus().waitForPlayers),
+		COLOR_ACCENT,
+		main,
+		function()
+			GroupController.StartSession("WaitForPlayers")
+		end
+	)
+	waitForPlayersButton.Position = UDim2.fromScale(0.515, 0.885)
+	waitForPlayersButton.Size = UDim2.fromScale(0.455, 0.085)
 
 	-- Shown over the game when the player waits for the next session.
 	banner = make("TextLabel", {
@@ -615,13 +651,14 @@ local function build()
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, banner)
 	make("UITextSizeConstraint", { MaxTextSize = 22 }, banner)
 
-	-- Shown while the panel is closed (outside the box): countdown or what to do next.
+	-- Shown while the panel is closed (outside the box): gathering notice or countdown.
 	hint = make("TextLabel", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0.04),
-		Size = UDim2.fromScale(0.6, 0.06),
+		Size = UDim2.fromScale(0.9, 0.12),
 		Text = "",
 		TextScaled = true,
+		TextWrapped = true,
 		Font = Enum.Font.GothamMedium,
 		TextColor3 = COLOR_TEXT,
 		BackgroundColor3 = COLOR_PANEL,

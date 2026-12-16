@@ -49,8 +49,11 @@ local state: Types.SessionState = "Lobby"
 local session: Types.SessionData? = nil
 local sessionToken = 0
 local countdownEndsAt: number? = nil
+local countdownMode: Types.LobbyStartMode? = nil
+local waitingForPlayers = false
 local countdownToken = 0
 local spectators: { [number]: boolean } = {}
+local lastZonePlayerCount = -1
 
 local stateRemote: RemoteEvent
 local requestRemote: RemoteEvent
@@ -101,40 +104,81 @@ local function sessionDuration(): number
 	return GameConfig.Session.MaxDuration
 end
 
-local function buildLobbyStatus(playerCount: number): Types.LobbyStatusPayload
+local function isPlayerInStartZone(player: Player): boolean
+	local character = player.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
+		return false
+	end
+	local lobby = WorldConfig.Lobby
+	local center = lobby.Center + lobby.ZoneOffset + Vector3.new(0, lobby.ZoneSize.Y / 2, 0)
+	local offset = root.Position - center
+	local half = lobby.ZoneSize / 2
+	return math.abs(offset.X) <= half.X
+		and math.abs(offset.Y) <= half.Y
+		and math.abs(offset.Z) <= half.Z
+end
+
+local function countPlayersInStartZone(excluding: Player?): number
+	local count = 0
+	for _, player in Players:GetPlayers() do
+		if player ~= excluding and isPlayerInStartZone(player) then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function buildLobbyStatus(playerCount: number, playersInZone: number): Types.LobbyStatusPayload
 	return {
 		playerCount = playerCount,
 		minPlayers = minPlayers(),
+		playersInZone = playersInZone,
+		waitForPlayers = GameConfig.Lobby.WaitForPlayers,
+		waitingForPlayers = waitingForPlayers,
 		countdownEndsAt = countdownEndsAt,
+		countdownMode = countdownMode,
 	}
 end
 
-local function broadcastLobby(playerCount: number)
-	lobbyRemote:FireAllClients(buildLobbyStatus(playerCount))
+local function broadcastLobby(playerCount: number, playersInZone: number)
+	lastZonePlayerCount = playersInZone
+	lobbyRemote:FireAllClients(buildLobbyStatus(playerCount, playersInZone))
 end
 
 local function cancelCountdown()
+	local previousMode = countdownMode
 	countdownToken += 1
 	countdownEndsAt = nil
+	countdownMode = nil
+	if previousMode == "WaitForPlayers" and state == "Lobby" then
+		waitingForPlayers = true
+	end
 end
 
 -- Starts the lobby countdown; when it ends the session begins and everyone is teleported
 -- from the lobby platform into the world.
-local function startCountdown()
+local function startCountdown(duration: number, mode: Types.LobbyStartMode)
 	countdownToken += 1
 	local token = countdownToken
-	local duration = countdownDuration()
+	countdownMode = mode
+	waitingForPlayers = false
 	countdownEndsAt = workspace:GetServerTimeNow() + duration
 	task.delay(duration, function()
 		if token == countdownToken and SessionService.GetState() == "Lobby" then
+			countdownEndsAt = nil
+			countdownMode = nil
+			waitingForPlayers = false
 			SessionService.BeginSession()
 		end
 	end)
-	broadcastLobby(#Players:GetPlayers())
+	broadcastLobby(#Players:GetPlayers(), countPlayersInStartZone(nil))
 end
 
 -- Keeps the lobby status fresh when players come and go. A running countdown is cancelled
--- if too many players leave; nothing ever starts on its own (only the Start button does).
+-- if its player threshold is no longer met. Wait mode starts automatically when enough players
+-- enter the box; immediate start still requires a player to choose it.
 -- `excluding` is a player who is leaving (still listed in Players during PlayerRemoving).
 local function evaluateLobby(excluding: Player?)
 	if state ~= "Lobby" then
@@ -144,10 +188,20 @@ local function evaluateLobby(excluding: Player?)
 	if excluding then
 		count -= 1
 	end
-	if countdownEndsAt ~= nil and count < minPlayers() then
-		cancelCountdown()
+	local playersInZone = countPlayersInStartZone(excluding)
+	if countdownEndsAt ~= nil then
+		local required = if countdownMode == "WaitForPlayers"
+			then GameConfig.Lobby.WaitForPlayers
+			else minPlayers()
+		if playersInZone < required then
+			cancelCountdown()
+		end
 	end
-	broadcastLobby(count)
+	if waitingForPlayers and playersInZone >= GameConfig.Lobby.WaitForPlayers then
+		startCountdown(countdownDuration(), "WaitForPlayers")
+		return
+	end
+	broadcastLobby(count, playersInZone)
 end
 
 local function setState(newState: Types.SessionState)
@@ -156,8 +210,9 @@ local function setState(newState: Types.SessionState)
 	-- Group formation is only possible in the lobby.
 	GroupService.SetFormationOpen(newState == "Lobby")
 	if newState ~= "Lobby" then
+		waitingForPlayers = false
 		cancelCountdown()
-		broadcastLobby(#Players:GetPlayers())
+		broadcastLobby(#Players:GetPlayers(), countPlayersInStartZone(nil))
 	end
 	stateRemote:FireAllClients(buildPayload())
 	SessionService.StateChanged:Fire(newState, old)
@@ -262,19 +317,30 @@ function SessionService.Start()
 			return
 		end
 		stateRemote:FireClient(player, buildPayload())
-		lobbyRemote:FireClient(player, buildLobbyStatus(#Players:GetPlayers()))
+		lobbyRemote:FireClient(
+			player,
+			buildLobbyStatus(#Players:GetPlayers(), countPlayersInStartZone(nil))
+		)
 		PhaseService.SendSnapshot(player)
 		GroupService.SendSnapshot(player)
 		BaseService.SendSnapshot(player)
 		CaptureFlagService.SendSnapshot(player)
 	end)
 
-	startRemote.OnServerEvent:Connect(function(player: Player)
-		-- Takes no arguments, so only rate limiting is needed; the rest is state validation.
+	startRemote.OnServerEvent:Connect(function(player: Player, mode: unknown)
+		if typeof(mode) ~= "string" then
+			return
+		end
 		if not startLimiter:check(player) then
 			return
 		end
-		local ok, reason = SessionService.RequestStart(player)
+		if mode ~= "Immediate" and mode ~= "WaitForPlayers" then
+			local payload: Types.GroupResultPayload =
+				{ action = "LobbyStart", ok = false, reason = "InvalidStartMode" }
+			resultRemote:FireClient(player, payload)
+			return
+		end
+		local ok, reason = SessionService.RequestStart(player, mode)
 		if not ok then
 			local payload: Types.GroupResultPayload =
 				{ action = "LobbyStart", ok = false, reason = reason }
@@ -309,25 +375,49 @@ function SessionService.Start()
 	end)
 
 	evaluateLobby(nil)
+
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			if state == "Lobby" and countPlayersInStartZone(nil) ~= lastZonePlayerCount then
+				evaluateLobby(nil)
+			end
+		end
+	end)
 end
 
--- Start button: begins the lobby countdown. The player who presses it must already have chosen
--- Solo or a Team. Returns (false, reason) with a stable error code (NotInLobby, AlreadyCounting,
--- NeedGroup, NotEnoughPlayers) when it cannot start.
-function SessionService.RequestStart(player: Player): (boolean, string?)
+-- Schedules the selected start mode or begins waiting for the configured number of players.
+-- Returns a stable error code when the player's request cannot be accepted.
+function SessionService.RequestStart(
+	player: Player,
+	mode: Types.LobbyStartMode
+): (boolean, string?)
 	if SessionService.GetState() ~= "Lobby" then
 		return false, "NotInLobby"
+	end
+	if mode ~= "Immediate" and mode ~= "WaitForPlayers" then
+		return false, "InvalidStartMode"
 	end
 	if countdownEndsAt ~= nil then
 		return false, "AlreadyCounting"
 	end
+	if not isPlayerInStartZone(player) then
+		return false, "NotInStartZone"
+	end
 	if GroupService.GetGroupOf(player) == nil then
 		return false, "NeedGroup"
 	end
-	if #Players:GetPlayers() < minPlayers() then
-		return false, "NotEnoughPlayers"
+	local playersInZone = countPlayersInStartZone(nil)
+	if mode == "Immediate" then
+		if playersInZone < minPlayers() then
+			return false, "NotEnoughPlayers"
+		end
+		waitingForPlayers = false
+		startCountdown(GameConfig.Lobby.ImmediateCountdownDuration, "Immediate")
+	else
+		waitingForPlayers = true
+		evaluateLobby(nil)
 	end
-	startCountdown()
 	return true, nil
 end
 

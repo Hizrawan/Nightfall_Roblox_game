@@ -45,15 +45,18 @@ timestamps via `PhaseController.GetCountdowns()`. Display only.
 Type-check: `rojo sourcemap default.project.json -o sourcemap.json` then
 `luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src` (clean as of M4).
 Lobby split (after M4, unverified in Studio): players spawn on a separate platform (`WorldConfig.Lobby`,
-built by `src/server/Systems/LobbyBuilder.luau`), a Start button (`LobbyStartRequest` remote ->
-`SessionService.RequestStart`) begins a 30 s countdown, nothing auto-starts, and `SpawnService` teleports
+built by `src/server/Systems/LobbyBuilder.luau`), the lobby start flow offers Immediate (10 s, minimum 1)
+or WaitForPlayers (server counts 4 players in the box, then starts the 30 s countdown). Box occupancy
+broadcasts a prompt to other lobby players. `LobbyStartRequest` sends the selected mode to
+`SessionService.RequestStart(player, mode)`; the server validates group and position. `SpawnService` teleports
 groups to the in-world Gathering Point ring (`GameConfig.Spawn.InitialMode`; "Beach" keeps the old arc).
 Players placed in the world respawn at the Gathering Point until M9 respawn points exist. This changes GDD
 Bab 5 (lobby was the in-world Gathering Point, spawn on the beach): record it in the GDD when confirmed.
 Lobby GUI (unverified in Studio): `LobbyUI` opens only while the local character is inside the Gathering Point box
 (part tagged `LobbyZone`, built by `LobbyBuilder`, size/offset in `WorldConfig.Lobby`). Walking out, Close, or Leave hides
 it; Close/Leave fire `LobbyZoneExit` and `SessionService.ExitLobbyZone` walks the player to `LobbyBuilder.GetExitCFrame()`.
-Start needs a chosen group: `SessionService.RequestStart(player)` returns `NeedGroup` otherwise (button disabled too).
+The player requesting Start must have a chosen group and be inside the box; ungrouped players are assigned Solo
+when the session begins.
 M5 written (type-checked, unverified in Studio): `RecipeConfig` (6 MVP recipes, data only), `CraftingService` (timed craft,
 one at a time, rules re-checked at completion, ingredients->result is one atomic `InventoryService.Exchange`, remotes
 CraftRequest/CraftCancel/CraftResult), `StationService` (STAND-IN for M7: places Campfire/Workbench from the bag, tagged

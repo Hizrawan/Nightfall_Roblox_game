@@ -290,7 +290,7 @@ Papan Players Defeated sengaja tidak ada pada rilis awal, supaya tidak mendorong
 
 - **Versi papan:** key papan menyertakan configVersion. Naikkan nilainya saat durasi fase atau syarat Flee diubah, supaya rekor lama dari pengaturan lain tidak membuat papan tidak adil.
 
-- **Syarat rekor:** hanya dari sesi yang memenuhi jumlah pemain minimal (GDD v1: 4 pemain), untuk mengurangi rekor dari sesi kosong atau akun alt.
+- **Syarat rekor leaderboard sesi:** hanya dari sesi yang memenuhi `Leaderboard.MinSessionPlayers` (nilai awal 4), terpisah dari syarat memulai sesi (`Lobby.MinPlayers = 1`), untuk mengurangi rekor dari sesi kosong atau akun alt.
 
 - **Papan lain yang diusulkan:** Boss Kills (kontribusi damage valid) setelah Night Boss ada, dan Fastest CTF Victory setelah CTF terbukti seimbang.
 

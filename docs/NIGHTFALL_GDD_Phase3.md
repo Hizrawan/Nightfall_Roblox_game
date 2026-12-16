@@ -16,7 +16,7 @@ Nightfall:
 1. dapat dimainkan dari lobby sampai wipe tanpa blocker atau kehilangan state;
 2. mudah dipahami dan terasa adil bagi pemain baru maupun pemain lama;
 3. menyenangkan untuk dimainkan berulang, baik solo maupun bersama teman;
-4. nyaman di ponsel, bukan hanya berfungsi di PC;
+4. nyaman dimainkan di ponsel dan dengan controller, bukan hanya di PC;
 5. punya identitas visual dan audio yang layak dipromosikan; dan
 6. dapat dirilis dan dikelola tanpa menjanjikan fitur yang belum terverifikasi.
 
@@ -38,7 +38,7 @@ Studio atau terasa baik saat dimainkan.
 | Prioritas | Temuan dan status | Dampak terhadap pemain/produk | Arah perbaikan Phase 3 |
 |---|---|---|---|
 | P0 | **Awal permainan berpotensi buntu.** Desain menyebut bare hands hanya efektif untuk Fiber/Water, sementara Stone Axe membutuhkan Wood dan Stone. Starter tools yang diberikan di Studio menutupi masalah ini. Belum ada jalur awal yang sudah dipastikan untuk pemain nyata. | Pemain baru mungkin tidak dapat membuat alat pertama tanpa bantuan/dev grant; sesi pertama berhenti sebelum loop survival dimulai. | Tetapkan satu jalur tier-0 yang dapat diselesaikan tanpa bantuan: alat awal terbatas, gathering tangan yang cukup untuk resep awal, atau pickup terarah. Pilih setelah uji sesi pemain baru; jangan biarkan grant Studio menjadi syarat tersembunyi. |
-| P0 | **Tombol Start dapat memulai sesi untuk seluruh server melalui satu pemain.** Ini tercatat sebagai keputusan yang belum dibereskan di release checklist. | Pemain lain dapat dipindahkan dari lobby sebelum siap, menimbulkan kebingungan dan rasa kehilangan kendali. | Tambahkan status siap dan aturan siapa yang boleh memulai. Countdown harus terlihat, dapat dibatalkan sesuai aturan yang diputuskan, dan tidak mengabaikan pemain yang belum setuju. |
+| P0 | **Start berlaku untuk seluruh server, bukan hanya pemain yang berada di kotak.** Keputusan alur: pemain di kotak dapat memilih mulai langsung (10 detik), atau menunggu sampai 4 pemain benar-benar berada di kotak (lalu countdown 30 detik). | Pemain lain tetap ikut sesi, sehingga perlu tahu lebih awal dan jelas kapan sesi akan dimulai. | Broadcast ajakan masuk kotak saat ada pemain berkumpul; tampilkan hitungan dan countdown. Hitung posisi di server. Uji pembatalan countdown jika pemain keluar dari kotak sebelum ambang mode itu terpenuhi. |
 | P0 | **Extraction berpotensi memasukkan/mengevakuasi sekutu tanpa persetujuan mereka.** Ini tercatat sebagai keputusan terbuka di release checklist. | Pemain yang hanya sedang beraliansi bisa kehilangan pilihan untuk melanjutkan sesi atau mengejar objective lain. | Manifest harus menunjukkan siapa yang ikut; tiap pemain memberi opt-in yang jelas sebelum dihitung sebagai peserta/di-Flee-kan. Uji perubahan aliansi, disconnect, dan peserta yang keluar dari zona. |
 | P0 | **Offline raid protection belum ada.** Implementasi M11 tertahan karena base dilepas saat tidak ada anggota original yang online; GDD v1 mengusulkan grace dan perlindungan offline. | Grup yang disconnect dapat kehilangan base dengan cara yang terasa tidak adil, atau aturan Release membuat perlindungan yang dijanjikan tidak mungkin berlaku. | Tentukan dan implementasikan aturan tunggal untuk disconnect, grace period, base ownership, damage, flag, dan reconnect. Jangan mengklaim offline protection sebelum skenario multi-server/rejoin benar-benar diuji. |
 | P0 | **Class berbayar memberi modifier gameplay.** Ini sebelumnya berbenturan dengan prinsip monetisasi GDD v1; developer kini secara eksplisit menerima model pay-to-win untuk class. | Keputusan desain sudah dibuat, tetapi tetap ada risiko pemain menganggap kelas berbayar wajib untuk bersaing atau progresi gratis terlalu lambat. | Class dan upgrade boleh dibeli dengan Robux atau diperoleh dengan grinding. Tidak ada class/level eksklusif Robux; syarat rank dan urutan upgrade tetap berlaku. Tampilkan dengan jelas bahwa class mengubah gameplay, lalu ukur waktu grind, pemakaian, win rate, dan dampaknya terhadap pemain tanpa pembelian. |
@@ -47,7 +47,7 @@ Studio atau terasa baik saat dimainkan.
 | P1 | **Tutorial L9 berbeda dari tutorial yang dibayangkan di GDD.** GDD mengusulkan latihan 5–7 menit tanpa PvP; implementasi adalah checklist di sesi nyata dan progres checklist hilang saat rejoin. L9 Studio test juga menandai desain ini untuk dikonfirmasi. | Tutorial dapat mengajari gather/build ketika pemain sedang diserang; pemain yang terputus kehilangan langkah, dan pemain bisa salah mengira checklist sebagai sesi aman. | Uji first-session flow dengan pemain yang belum mengenal game. Tegaskan bahwa sesi aktif berbahaya; pertimbangkan pengantar aman/latihan terpisah setelah prototipe layak. Jangan membangun server tutorial privat sebelum kebutuhan dan biaya session-lock handoff dibuktikan. |
 | P1 | **Campfire/Workbench dapat diletakkan di dalam base lawan dan menghalangi fondasi.** Dicatat sebagai open item di release checklist; StationService belum mengikuti batas BaseService/BuildingService. | Placement terasa seperti griefing dan bisa merusak rencana bangunan pemain lain tanpa counterplay yang jelas. | Tetapkan aturan izin dan zona placement untuk station; cegah overlap yang memblokir fondasi; sediakan aturan penghancuran/cleanup yang konsisten. |
 | P1 | **Offline raid, storage raid loot, repair, dan beberapa bagian M11 belum lengkap.** Catatan M11 menyebut storage piece/raid loot dan repair remote belum dikerjakan. | Pemain dapat merusak base tanpa sasaran loot yang jelas, sementara pemilik tidak memiliki cara pemulihan yang cukup. | Lengkapi hanya jika playtest menunjukkan raid sebagai loop utama yang dipahami dan menyenangkan. Prioritaskan aturan damage, perlindungan, repair, dan pemulihan sebelum menambah jenis senjata raid. |
-| P1 | **Panel-panel lama belum diaudit untuk ponsel.** GDD v1 mensyaratkan UI mobile, tetapi catatan M17 hanya menerapkan scaling pada sebagian panel M14–M17. | Sebagian pemain Roblox tidak dapat membaca atau mengoperasikan inventory, crafting, building, lobby, dan HUD dengan nyaman. | Audit layar dan kontrol inti pada emulator perangkat; perbaiki layout, ukuran sentuh, safe area, scroll, dan konflik input. Target minimal area sentuh 44 px sesuai prinsip Phase 2. |
+| P1 | **Panel lama belum diaudit penuh untuk ponsel, dan dukungan controller belum dibangun.** Catatan M17 hanya menerapkan scaling pada sebagian panel M14–M17; keyboard masih menjadi asumsi di banyak alur. | Pemain mobile atau gamepad dapat kesulitan membaca UI, menavigasi menu, atau menjalankan aksi penting. | Jadikan P3.3 milestone lintas perangkat: audit touch, safe area, fokus/navigasi gamepad, pemetaan input bersama, dan performa pada perangkat mobile. Target area sentuh minimal 44 px. |
 | P1 | **Implementasi belum diverifikasi menyeluruh di Studio.** Banyak milestone M dan L sudah ditulis serta beberapa diuji dengan Lune/luau-lsp, tetapi belum diuji end-to-end di Studio. Beberapa lint/type-check juga belum dijalankan untuk bagian tertentu. | Perilaku replikasi, fisika, prompt, DataStore, respawn, streaming, dan UI nyata masih bisa berbeda dari test simulasi. | Bekukan fitur baru sementara; lakukan checklist end-to-end multi-client, dua sesi berturut-turut, rejoin, DataStore, mobile, dan Output bersih. Catat bukti tiap tes, jangan menyebut fitur “terverifikasi” hanya dari unit test. |
 | P1 | **Empat pemeriksaan rotasi Featured Shop tercatat gagal** pada `tests/shop_service` (catatan status proyek; perlu direproduksi pada revisi terkini). | Rotasi pilihan shop mungkin tidak konsisten atau test tidak sesuai aturan yang dimaksud; kepercayaan pada toko dan regresi ikut terdampak. | Reproduksi kegagalan, putuskan perilaku rotasi yang diharapkan, perbaiki implementasi atau ekspektasi test dengan bukti, lalu jalankan ulang test terkait sebelum menyalakan shop publik. |
 | P2 | **Aset dan isi produk masih berupa placeholder.** Catatan L7/L8 menyebut AnimationId emote perlu diverifikasi; badge dan Developer Product menunggu konfigurasi Creator Hub; branding/icon/thumbnail masih manual. | Fitur terlihat belum selesai dan sebagian tombol/animasi/produk belum memberi hasil nyata. | Buat daftar aset rilis, verifikasi setiap ID di place uji, hapus/sembunyikan konten placeholder yang tidak siap, dan siapkan identitas visual serta capture gameplay asli. |
@@ -84,15 +84,16 @@ melaporkan masalah:
 2. **Kekalahan harus menyakitkan tetapi memberi jalan kembali.** Pemain harus
    paham apa yang hilang, mengapa ia kalah, dan apa yang bisa dilakukan
    setelah respawn.
-3. **Pilihan pemain eksplisit.** Start, join extraction, pembelian, class,
-   surrender, dan perubahan sosial harus memberi informasi dan persetujuan
-   yang cukup.
+3. **Pilihan pemain jelas.** Start server-wide memiliki pilihan mode,
+   notifikasi, dan countdown yang terlihat; extraction, pembelian, class,
+   surrender, dan perubahan sosial harus memberi informasi serta persetujuan
+   yang cukup sesuai dampaknya.
 4. **Monetisasi class transparan.** Unlock/upgrade class boleh dibeli dengan
    Robux atau dicapai lewat grinding; kelas memang dapat memengaruhi gameplay.
    Tidak ada class atau level eksklusif Robux, dan pemain harus diberi tahu
    tentang keuntungan serta jalur progresi sebelum membeli.
-5. **Mobile setara fungsinya.** Tidak ada aksi penting yang hanya bisa
-   dijalankan melalui tombol keyboard.
+5. **Kontrol setara fungsinya.** Tidak ada aksi penting yang hanya bisa
+   dijalankan melalui tombol keyboard; touch dan controller harus didukung.
 6. **Keterbacaan mendahului kompleksitas.** Objective, jarak, ancaman, status
    fase, grup/sekutu/lawan, dan alasan penolakan harus dapat dibedakan tanpa
    mengandalkan warna saja.
@@ -111,8 +112,8 @@ tidak membuka scope baru sebelum gate sebelumnya lulus.
   lint, dan type-check yang tersedia; rekam kegagalan tanpa menutupinya.
 - Reproduksi empat kegagalan test rotasi shop dan klasifikasikan sebagai bug
   atau test expectation yang usang.
-- Catat keputusan Q-14 class/Robux yang sudah ditetapkan; tetapkan mode
-  tutorial, consent extraction dan Start, serta aturan offline raid/reconnect.
+- Catat keputusan Q-14 class/Robux dan alur lobby/Start yang sudah ditetapkan;
+  tetapkan mode tutorial, consent extraction, serta aturan offline raid/reconnect.
 - Verifikasi daftar API, konfigurasi, dan produk Roblox di Creator Hub sebelum
   publish; jangan mengasumsikan produk Creator Hub sudah dibuat.
 
@@ -123,8 +124,8 @@ dapat dijalankan oleh developer lain atau pemain penguji.
 
 - Uji pemain baru dari lobby hingga alat pertama, base pertama, malam pertama,
   kematian/respawn, lalu wipe.
-- Perbaiki jalur tier-0, consent Start, placement station, aturan disconnect
-  dan base, serta peserta extraction.
+- Perbaiki jalur tier-0, onboarding alur Start baru, placement station, aturan
+  disconnect dan base, serta peserta extraction.
 - Periksa biaya, hasil recipe, inventory penuh, respawn, dan recovery setelah
   kalah. Tampilkan alasan kegagalan/penolakan dengan bahasa yang jelas.
 - Prototipe peti berisi loot acak (Bandage tidak dijamin) dan pedagang keliling
@@ -136,8 +137,9 @@ dapat dijalankan oleh developer lain atau pemain penguji.
 - Jalankan dua sesi berurutan untuk mencari state/Instance yang tertinggal.
 
 **Gate:** pemain baru dapat menyelesaikan langkah awal tanpa dev grant atau
-arahan lisan; tidak ada kehilangan item/data yang tak dijelaskan; pemain tidak
-dipaksa memulai atau ikut extraction tanpa aturan persetujuan yang diumumkan.
+arahan lisan; tidak ada kehilangan item/data yang tak dijelaskan; aturan Start
+server-wide dan countdown dipahami, sementara extraction tetap mengikuti
+persetujuan peserta yang diumumkan.
 
 ### P3.2 — Fairness multiplayer dan onboarding
 
@@ -146,9 +148,9 @@ dipaksa memulai atau ikut extraction tanpa aturan persetujuan yang diumumkan.
   recruitment, dan kondisi server sepi.
 - Tentukan perlindungan pemain baru yang terbatas dan dapat berakhir; hindari
   invulnerability atau perlindungan yang bisa dieksploitasi.
-- Buat first-session onboarding singkat dengan kontrol yang juga tersedia di
-  mobile. Sampaikan kapan pemain berada dalam sesi berbahaya dan apa arti
-  kehilangan inventory.
+- Buat first-session onboarding singkat dengan kontrol yang tersedia di
+  keyboard, touch, dan controller. Sampaikan kapan pemain berada dalam sesi
+  berbahaya dan apa arti kehilangan inventory.
 - Tinjau pacing fase, jumlah resource, waktu sampai craft/claim pertama,
   kematian pertama, serta apakah pemain yang kalah masih punya tujuan.
 
@@ -156,11 +158,20 @@ dipaksa memulai atau ikut extraction tanpa aturan persetujuan yang diumumkan.
 bantuan developer; tidak ada pola dominasi/griefing yang membuat sesi tidak
 dapat dimainkan.
 
-### P3.3 — Mobile, keterbacaan, dan presentasi
+### P3.3 — Optimasi mobile, controller, dan presentasi
 
-- Audit HUD dan setiap panel yang dipakai dalam core loop di beberapa rasio
-  layar ponsel; uji touch, virtual keyboard, safe area, landscape/portrait yang
-  didukung, dan UI saat banyak notifikasi.
+- Audit HUD dan setiap panel yang dipakai dalam core loop pada beberapa rasio
+  layar ponsel; uji touch, virtual keyboard, safe area, orientasi yang
+  didukung, dan UI saat banyak notifikasi. Target area sentuh minimal 44 px.
+- Tambahkan dukungan controller/gamepad untuk seluruh aksi penting: navigasi
+  fokus UI, konfirmasi/kembali, combat, movement, inventory, dan objective.
+  Jangan menyisakan alur yang hanya dapat diselesaikan dengan keyboard.
+- Rapikan pemetaan input agar aksi yang sama tersedia lewat keyboard, touch,
+  dan controller tanpa input ganda atau konflik saat UI terbuka.
+- Profilkan build pada perangkat mobile kelas rendah/menengah; optimasi
+  alokasi UI, update per-frame, jumlah Instance, dan efek visual berdasarkan
+  baseline sebelum dan sesudah. Tetapkan target performa dari hasil baseline,
+  bukan angka tebakan.
 - Tambahkan feedback audio/visual untuk aksi penting: gather, craft selesai,
   damage, ancaman malam, placement gagal/berhasil, objective dimulai/selesai,
   dan hasil kematian. Feedback tidak boleh menutupi informasi gameplay.
@@ -169,8 +180,10 @@ dapat dimainkan.
   jumlah aset.
 - Periksa kontras, ikon, animasi, suara, lisensi aset, dan opsi aksesibilitas.
 
-**Gate:** core loop bisa dijalankan di perangkat uji tanpa keyboard; aksi dan
-ancaman dapat dikenali tanpa membaca log atau menebak warna.
+**Gate:** core loop dapat diselesaikan dengan touch, keyboard, maupun
+controller; UI tidak terpotong safe area, fokus gamepad tidak hilang, dan
+aksi penting tidak bergantung pada keyboard. Perangkat mobile uji memenuhi
+target performa yang ditetapkan dari baseline.
 
 ### P3.4 — Retensi, ekonomi, dan trust
 
@@ -229,9 +242,43 @@ tidak menembak tanpa ammo; biaya, izin, HP, dan batas piece konsisten antara UI
 dan server. Uji base padat di sesi multi-client dan ukur dampak Instance serta
 Heartbeat sebelum menaikkan batas piece.
 
-### P3.6 — Ekspansi terbatas setelah bukti
+### P3.6 — Movement: sprint, dash, dan traversal
 
-Baru dipertimbangkan setelah P3.1–P3.5 lulus:
+Movement tambahan harus membuat eksplorasi dan pertarungan lebih aktif tanpa
+menghapus risiko survival, membuat senjata jarak dekat/PvP tidak relevan, atau
+menjadi keuntungan tak terbatas dari pembelian class. Semua nilai balancing
+masuk `GameConfig`; stamina adalah state sesi dan tidak disimpan ke DataStore.
+
+| Mekanik | Rancangan awal **[PROPOSED]** | Batas/validasi |
+|---|---|---|
+| Sprint/lari cepat | Input tahan atau toggle yang konsisten antar-device; kecepatan meningkat selama stamina tersedia. | Drain dan regenerasi stamina, jeda regenerasi, serta interaksi dengan Hunger/Thirst ditentukan lewat playtest. Tidak boleh memberi kecepatan tanpa batas. |
+| Dash/dodge | Burst gerak pendek ke arah yang dipilih pemain, memakai stamina dan cooldown. Tersedia untuk menghindari ancaman atau mengubah posisi saat combat. | Server memvalidasi cooldown, stamina, jarak, dan keadaan karakter. Dash tidak memberi invulnerability, tidak menembus collision/base, dan tidak menghapus penalti gerak flag carrier tanpa aturan eksplisit. |
+| Slide/vault | Prototipe traversal situasional—misalnya slide setelah sprint atau vault melewati penghalang rendah—hanya jika sprint/dash sudah stabil. | Bukan syarat rilis awal; uji collision, kamera, animasi, aksesibilitas input, dan exploit sebelum diputuskan masuk scope. |
+
+#### Urutan dan kriteria selesai
+
+1. Uji movement dasar tanpa ability; ukur kecepatan jalan, jarak antar-objective,
+   waktu kehabisan stamina, serta perilaku monster dan PvP.
+2. Implementasikan sprint dan stamina terlebih dahulu, termasuk UI yang tetap
+   ringkas dan kontrol keyboard/touch/controller.
+3. Tambahkan dash/dodge setelah drain, cooldown, dan combat interaction diuji;
+   gunakan intent client dengan validasi server, bukan posisi/jarak tepercaya
+   dari client.
+4. Uji interaksi dengan death/respawn, safe zone, serangan, carry flag,
+   building, dan class modifiers. Ability tidak aktif untuk pemain mati,
+   fled, atau spectator.
+5. Pertimbangkan slide/vault hanya dari hasil playtest dan setelah lolos
+   profil performa mobile/controller.
+
+**Gate:** sprint/dash tidak menghasilkan speed, stamina, cooldown, atau
+invulnerability yang dapat dieksploitasi; movement tetap terbaca dan dapat
+dikendalikan di semua platform; stamina pulih sesuai aturan; monster, combat,
+flag penalty, dan objective tetap punya counterplay. Semua angka masih
+**[PROPOSED]** sampai diuji.
+
+### P3.7 — Ekspansi terbatas setelah bukti
+
+Baru dipertimbangkan setelah P3.1–P3.6 lulus:
 
 - Storage/repair dan pendalaman raid jika pemain memahami tujuan raid dan
   perlindungan offline sudah benar.
@@ -260,7 +307,8 @@ playtest baseline, bukan direkayasa sebagai fakta.
 | Apakah permainan cukup ramai? | Jumlah pemain saat mulai, waktu menunggu, jumlah interaksi PvP/objective, proporsi sesi tanpa kontestasi. | Tuning aturan start, distribusi server, atau desain tujuan untuk server kecil. |
 | Apakah ekonomi sehat? | Coins/XP per source, cap yang terkena, reward yang diklaim, spend per kategori, waktu unlock class via grind vs Robux, class dipakai vs dimiliki. | Pastikan grinding tetap masuk akal dan ukur dampak modifier class berbayar pada hasil permainan. |
 | Apakah advanced building berfungsi sebagai strategi? | Jumlah base bertingkat, penggunaan tangga/watchtower/turret, struktur yang runtuh, ammo terpakai, kemenangan/defense dengan turret. | Tuning batas lantai, biaya, dukungan, target turret, dan apakah pertahanan otomatis mengurangi interaksi pemain. |
-| Apakah perangkat dan server stabil? | Heartbeat, ping, memori, Instance, errors/warnings, UI input failures, hasil emulator ponsel, beban saat base bertingkat/turret aktif. | Optimasi berdasarkan profil; blokir rilis jika ada crash, duplikasi, atau UI/core building yang tidak dapat dipakai. |
+| Apakah movement menambah keseruan tanpa merusak fairness? | Pemakaian sprint/dash, stamina kosong, penggunaan per-device, kematian setelah dash, hit rate, waktu traversal, laporan input gagal. | Tuning biaya/cooldown dan counterplay; buang ability yang menghapus risiko atau tidak berguna di mobile/controller. |
+| Apakah perangkat dan server stabil? | Heartbeat, ping, memori, Instance, errors/warnings, UI input failures, hasil emulator ponsel dan gamepad, beban saat base bertingkat/turret aktif. | Optimasi berdasarkan profil; blokir rilis jika ada crash, duplikasi, atau UI/core gameplay yang tidak dapat dipakai. |
 
 **Metode:** mulai dari 4–8 playtester yang belum menghafal sistem; lanjutkan
 ke private beta lebih besar hanya setelah blocker P0 hilang. Catat build/version,
@@ -281,7 +329,10 @@ Phase 3 siap menuju public alpha hanya jika seluruh syarat berikut terpenuhi:
 - [ ] Tidak ada error server yang belum dipahami, duplikasi item/reward/receipt,
   atau kehilangan data yang tidak tertangani.
 - [ ] Inventory, crafting, building, combat, objective, dan lobby dapat
-  digunakan di ponsel.
+  digunakan dengan touch maupun controller; tidak ada aksi penting yang
+  hanya tersedia lewat keyboard.
+- [ ] Sprint/dash lulus gate P3.6 dan tidak melewati batas movement,
+  stamina, flag carrier, atau combat.
 - [ ] Building bertingkat, tangga, Watchtower, dan turret lulus gate P3.5;
   turret mematuhi target, ammo, fase, permission, dan batas performa yang
   diputuskan.
@@ -297,21 +348,23 @@ Phase 3 siap menuju public alpha hanya jika seluruh syarat berikut terpenuhi:
 
 ## 7. Register keputusan Phase 3
 
-Semua baris ini adalah **[PROPOSED]** sampai disetujui dan dicatat hasilnya.
+Baris berstatus **[PROPOSED]** masih menunggu persetujuan; keputusan yang sudah disetujui ditandai **[DECIDED]**.
 
 | ID | Keputusan yang perlu dibuat | Rekomendasi awal | Bukti yang dibutuhkan |
 |---|---|---|---|
 | P3-01 | Cara pemain baru memperoleh alat pertama | Satu jalur tier-0 yang menjamin akses ke bahan Stone Axe tanpa dev grant. | Tes pemain baru tanpa item/admin grant. |
-| P3-02 | Siapa yang dapat memulai sesi | Status siap + aturan leader/quorum dan countdown yang dapat dipahami. | Sesi multi-client; pemain yang belum siap dan late join. |
+| P3-02 | Konsep lobby dan Start | **Diputuskan:** pre-game berpindah dari Gathering Point di pulau ke platform lobby terpisah; kotak Gathering Point di platform menjadi tempat formasi dan memilih Start. Opsi Start: langsung dengan countdown 10 detik (minimum 1), atau tunggu 4 pemain di kotak lalu countdown 30 detik. Pemain lain mendapat notifikasi; keputusan Start berlaku untuk seluruh server. | Uji flow masuk/formasi, Solo, dua opsi, hitungan server-side, notifikasi, pemain keluar sebelum ambang, dan countdown multi-client. |
 | P3-03 | Keikutsertaan extraction | Pemain opt-in; daftar peserta terlihat sebelum aktivasi dan hasil. | Solo/team/alliance, disconnect, keluar zona, perubahan aliansi. |
 | P3-04 | Base saat grup offline | Grace, damage, flag, storage, ownership, reconnect, dan release harus membentuk satu aturan. | Uji disconnect/rejoin dan skenario raid di server terpublikasi yang aman. |
 | P3-05 | Class dan Robux | **Diputuskan:** unlock/upgrade class boleh dibeli dengan Robux atau lewat grinding; tidak ada konten class eksklusif Robux. | Uji purchase/rejoin, rank gate, waktu grinding, transparansi shop, dan win rate/pemakaian class. |
 | P3-06 | Format tutorial | Checklist sesi nyata atau latihan aman; jangan memberi kesan aman pada sesi PvP. | Observasi pemain baru, termasuk pemain ponsel. |
-| P3-07 | Ambang start dan sesi sepi | Aturan harus menjaga pilihan Solo sekaligus menjelaskan peluang PvP yang rendah. | Private beta dengan populasi berbeda; jangan menutup Solo tanpa data. |
+| P3-07 | Minimum pemain untuk mulai | **Diputuskan:** minimum 1 pemain; Solo dapat memulai sesi melalui opsi mulai langsung. Opsi menunggu memakai ambang 4 pemain di kotak. | Uji sesi Solo dan populasi rendah; pantau apakah objective PvP tetap bisa dipahami/diikuti. |
 | P3-08 | Pacing dan durasi | Uji durasi/fase pendek dan penuh sebelum mengubah nilai desain. | Drop-off, waktu ke milestone, pengalaman pemain dengan sesi pendek/panjang. |
 | P3-09 | Monetisasi publik | Hanya produk yang berfungsi penuh, transparan, dan sesuai kebijakan Roblox. | Produk Creator Hub, receipt/rejoin, disclosure harga dan kebijakan terbaru. |
 | P3-10 | Loot dan Bandage | **Diputuskan:** peti tersebar di map dan berisi loot acak (Bandage tidak dijamin); pedagang keliling menjual Bandage untuk currency dalam game; Bandage hanya heal. Revive terpisah dan belum diputuskan. | Uji sebaran loot, ketersediaan pedagang, biaya, healing, dan kejelasan deskripsi; putuskan revive sebelum membuat sistemnya. |
 | P3-11 | Advanced Building | **Masuk scope Phase 3:** bangunan bertingkat, lantai atas, tangga, Watchtower, dan turret. Rekomendasi awal turret hanya melawan monster hostile saat Raid Active, memakai ammo, dan tidak menembak pemain. | Uji dukungan/collapse, traversal, placement, permission, konsumsi ammo, target turret, performa, dan batas ketinggian. Aturan turret selain batas awal masih **[PROPOSED]**. |
+| P3-12 | Movement dan stamina | **[PROPOSED]:** sprint, dash/dodge berbiaya stamina; slide/vault opsional setelah playtest. Bukan sistem pay-to-win atau invulnerability. | Uji input keyboard/touch/controller, stamina, cooldown, counterplay, flag carrier, combat, dan performa. |
+| P3-13 | Mobile dan controller | **Masuk scope Phase 3:** audit dan optimasi semua panel/aksi core loop untuk touch dan gamepad, termasuk navigasi fokus serta performa perangkat mobile. | Uji lintas-device dari lobby sampai wipe; catat baseline dan target performa, safe area, ukuran touch, input/fokus, dan kegagalan kontrol. |
 
 ## 8. Hal yang sengaja tidak dikerjakan dulu
 

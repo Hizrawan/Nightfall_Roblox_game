@@ -28,8 +28,10 @@ local GameConfig = {
 	},
 
 	Lobby = {
-		MinPlayers = 4, -- PROPOSED (GDD Bab 5.2): the Start button needs this many players
-		CountdownDuration = 30, -- seconds between pressing Start and the teleport
+		MinPlayers = 1, -- DECIDED: allow a solo player to start (GDD Bab 5.2)
+		WaitForPlayers = 4, -- Lobby wait option counts players standing in the start box
+		ImmediateCountdownDuration = 10, -- short countdown after choosing immediate start
+		CountdownDuration = 30, -- wait-mode countdown after the required players gather
 	},
 
 	LateJoin = {
@@ -473,7 +475,7 @@ local GameConfig = {
 		MaxTickGapSeconds = 5, -- a stalled server never credits more than this per tick
 		MinRecordSeconds = 60, -- nothing shorter is written to a session board
 		-- Anti-boosting (Bab 7.1 / 7.3): session records only count when this many players took part.
-		MinSessionPlayers = 4, -- PROPOSED, same as Lobby.MinPlayers; Studio uses Dev.MinPlayers
+		MinSessionPlayers = 4, -- PROPOSED leaderboard eligibility; independent of Lobby.MinPlayers
 		-- Lobby Leaderboard Wall (SurfaceGui on the LobbyStation part "LeaderboardWall").
 		WallRows = 8,
 		WallRotateSeconds = 12,

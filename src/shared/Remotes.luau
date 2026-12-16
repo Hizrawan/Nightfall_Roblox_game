@@ -149,7 +149,7 @@ local REMOTE_NAMES: { RemoteName } = {
 	"SessionStateChanged", -- S->C: session state + id
 	"PhaseChanged", -- S->C: PhaseState
 	"RequestSessionState", -- C->S: ask for a full snapshot (late join / controller start)
-	"LobbyStatusChanged", -- S->C: player count, min players, countdown end
+	"LobbyStatusChanged", -- S->C: lobby occupancy, start-wait status and countdown mode
 	"GroupPlaySolo", -- C->S: play as Solo
 	"GroupCreate", -- C->S: (name: string) create a Permanent Team
 	"GroupJoin", -- C->S: (groupId: string)
@@ -161,7 +161,7 @@ local REMOTE_NAMES: { RemoteName } = {
 	"InventoryChanged", -- S->C: InventoryPayload (full snapshot, small enough for MVP)
 	"RequestInventory", -- C->S: ask for the inventory snapshot (controller start)
 	"GatherFeedback", -- S->C: GatherFeedbackPayload
-	"LobbyStartRequest", -- C->S: press the Start button (starts the lobby countdown)
+	"LobbyStartRequest", -- C->S: start-mode choice (Immediate or WaitForPlayers)
 	"LobbyZoneExit", -- C->S: Close / Leave pressed; the server walks the player out of the lobby box
 	"CraftRequest", -- C->S: (recipeId: string) start a craft
 	"CraftCancel", -- C->S: cancel the running craft
