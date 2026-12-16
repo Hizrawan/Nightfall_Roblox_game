@@ -43,8 +43,9 @@ Studio atau terasa baik saat dimainkan.
 | P0 | **Extraction berpotensi memasukkan/mengevakuasi sekutu tanpa persetujuan mereka.** Ini tercatat sebagai keputusan terbuka di release checklist. | Pemain yang hanya sedang beraliansi bisa kehilangan pilihan untuk melanjutkan sesi atau mengejar objective lain. | Manifest harus menunjukkan siapa yang ikut; tiap pemain memberi opt-in yang jelas sebelum dihitung sebagai peserta/di-Flee-kan. Uji perubahan aliansi, disconnect, dan peserta yang keluar dari zona. |
 | P0 | **Offline raid protection belum ada.** Implementasi M11 tertahan karena base dilepas saat tidak ada anggota original yang online; GDD v1 mengusulkan grace dan perlindungan offline. | Grup yang disconnect dapat kehilangan base dengan cara yang terasa tidak adil, atau aturan Release membuat perlindungan yang dijanjikan tidak mungkin berlaku. | Tentukan dan implementasikan aturan tunggal untuk disconnect, grace period, base ownership, damage, flag, dan reconnect. Jangan mengklaim offline protection sebelum skenario multi-server/rejoin benar-benar diuji. |
 | P0 | **Class berbayar memberi modifier gameplay.** Ini sebelumnya berbenturan dengan prinsip monetisasi GDD v1; developer kini secara eksplisit menerima model pay-to-win untuk class. | Keputusan desain sudah dibuat, tetapi tetap ada risiko pemain menganggap kelas berbayar wajib untuk bersaing atau progresi gratis terlalu lambat. | Class dan upgrade boleh dibeli dengan Robux atau diperoleh dengan grinding. Tidak ada class/level eksklusif Robux; syarat rank dan urutan upgrade tetap berlaku. Tampilkan dengan jelas bahwa class mengubah gameplay, lalu ukur waktu grind, pemakaian, win rate, dan dampaknya terhadap pemain tanpa pembelian. |
+| P1 | **Peringatan ancaman base belum mencakup semua situasi dengan jelas.** `BuildingService` sudah mengirim event `Damaged` kepada grup saat struktur terkena damage, tetapi UI perlu memastikan pesan itu terlihat dan menjelaskan ancaman monster; belum ada alert khusus saat pemain hostile masuk radius base. | Pemilik/grup bisa terlambat menyadari monster merusak struktur atau musuh menyusup, sementara alert generik dapat sulit dibedakan dari informasi building biasa. | P3.2 perlu menguji/memperjelas alert monster menyerang base dan menambahkan alert saat Hostile melintasi radius claim base aktif. Kirim hanya kepada grup pemilik yang online, gunakan pemeriksaan server, filter Team/Alliance, dan batasi spam. |
 | P1 | **Belum ada peti loot umum atau pedagang keliling untuk suplai.** Bandage sudah menjadi item healing untuk Medic, tetapi sumber dunia yang konsisten belum ditetapkan. | Pemain mungkin bergantung pada recipe atau hasil loot yang tidak merata; peta kehilangan titik eksplorasi dan peluang bertemu pemain. | Sebarkan peti dengan isi acak—Bandage hanya salah satu kemungkinan, tidak dijamin—dan pedagang keliling yang menjual Bandage dengan mata uang dalam game. Harga, stok, frekuensi, dan lokasi pedagang perlu diuji. |
-| P1 | **Bandage tidak me-revive.** Bandage tetap untuk heal; mekanik revive belum ditentukan dan tidak boleh diasumsikan sebagai bagian Bandage. | UI atau deskripsi yang mencampur heal dan revive dapat membuat pemain salah mengandalkan item saat sekarat. | Tegaskan fungsi heal pada deskripsi/UX. Bahas revive sebagai keputusan terpisah: item/aturan, status pemain, waktu, biaya, dan kondisi gangguan harus diputuskan sebelum implementasi. |
+| P1 | **Bandage tidak me-revive; aturan revive dan gangguan revive belum ditentukan.** Bandage tetap untuk heal. Gagasan mengangkat/menyeret tubuh musuh agar timnya sulit revive membutuhkan state Downed dan jendela revive yang belum ada. | Tanpa state dan batas waktu yang jelas, pemain bisa bingung apakah masih dapat diselamatkan, atau tubuhnya dapat ditahan/dibawa tanpa counterplay. | Tentukan revive sebagai mekanik terpisah dari Bandage. Jika disetujui, body carry hanya berlaku untuk pemain dalam state Downed yang masih eligible untuk revive, dengan batas jarak/waktu, cara menjatuhkan/menyelamatkan, dan aturan anti-grief yang diuji. |
 | P1 | **Tutorial L9 berbeda dari tutorial yang dibayangkan di GDD.** GDD mengusulkan latihan 5–7 menit tanpa PvP; implementasi adalah checklist di sesi nyata dan progres checklist hilang saat rejoin. L9 Studio test juga menandai desain ini untuk dikonfirmasi. | Tutorial dapat mengajari gather/build ketika pemain sedang diserang; pemain yang terputus kehilangan langkah, dan pemain bisa salah mengira checklist sebagai sesi aman. | Uji first-session flow dengan pemain yang belum mengenal game. Tegaskan bahwa sesi aktif berbahaya; pertimbangkan pengantar aman/latihan terpisah setelah prototipe layak. Jangan membangun server tutorial privat sebelum kebutuhan dan biaya session-lock handoff dibuktikan. |
 | P1 | **Campfire/Workbench dapat diletakkan di dalam base lawan dan menghalangi fondasi.** Dicatat sebagai open item di release checklist; StationService belum mengikuti batas BaseService/BuildingService. | Placement terasa seperti griefing dan bisa merusak rencana bangunan pemain lain tanpa counterplay yang jelas. | Tetapkan aturan izin dan zona placement untuk station; cegah overlap yang memblokir fondasi; sediakan aturan penghancuran/cleanup yang konsisten. |
 | P1 | **Offline raid, storage raid loot, repair, dan beberapa bagian M11 belum lengkap.** Catatan M11 menyebut storage piece/raid loot dan repair remote belum dikerjakan. | Pemain dapat merusak base tanpa sasaran loot yang jelas, sementara pemilik tidak memiliki cara pemulihan yang cukup. | Lengkapi hanya jika playtest menunjukkan raid sebagai loop utama yang dipahami dan menyenangkan. Prioritaskan aturan damage, perlindungan, repair, dan pemulihan sebelum menambah jenis senjata raid. |
@@ -145,6 +146,9 @@ dapat dijalankan oleh developer lain atau pemain penguji.
 - Prototipe peti berisi loot acak (Bandage tidak dijamin) dan pedagang keliling
   yang menjual Bandage dengan currency dalam game; pastikan item dapat dipakai
   untuk heal dan tidak ditampilkan sebagai item revive.
+- Revive tetap keputusan terpisah dari Bandage. Jika revive masuk scope,
+  tentukan state Downed dan jendela revive sebelum body carry dibuat; jangan
+  mengubah kematian/respawn yang ada secara diam-diam.
 - Sebarkan peti pada lokasi eksplorasi yang masuk akal; server menentukan loot
   dari pool/config, sementara lokasi, isi, dan stok pedagang diumumkan dengan
   cukup jelas agar pemain bisa memilih untuk mencarinya tanpa jaminan loot.
@@ -177,6 +181,32 @@ persetujuan peserta yang diumumkan.
 - Buat first-session onboarding singkat dengan kontrol yang tersedia di
   keyboard, touch, dan controller. Sampaikan kapan pemain berada dalam sesi
   berbahaya dan apa arti kehilangan inventory.
+- Tambahkan/perjelas alert layar untuk ancaman terhadap base grup:
+  **monster menyerang base** saat monster memberi damage pada piece milik base,
+  dan **musuh masuk radius base** saat pemain dengan relation `Hostile`
+  melintasi claim radius base aktif. Pakai radius yang sudah dipakai
+  `BaseService`; jangan membuat radius balance kedua yang berbeda.
+- Gunakan event kerusakan struktur yang sudah ada sebagai dasar alert monster,
+  tetapi bedakan sebab `Monster` dan `Player` pada data alert; jangan menebak
+  penyebab hanya dari attacker/player yang tidak tersedia.
+- Validasi kedua kondisi di server. Pemilik dan anggota grup base yang online
+  menerima alert; `Self`, `Team`, dan `Alliance` tidak dianggap musuh. Alert
+  masuk hanya saat crossing dari luar ke dalam, bukan setiap frame selama
+  musuh berada di radius. Cooldown/aggregation untuk kejadian berulang
+  ditentukan lewat config. Jangan tampilkan posisi/nama musuh secara persis
+  sebelum informasi itu diputuskan sebagai bagian gameplay.
+- Jika mekanik revive disetujui, tambahkan **body carry/culik tubuh pemain
+  Downed**: pemain Hostile dapat mengangkat atau menyeret tubuh dalam jendela
+  revive agar anggota timnya perlu mengejar/menolong lebih dulu. Tim korban
+  tetap dapat menyelamatkan tubuh setelah dijatuhkan selama jendela revive
+  belum habis; jendela revive tetap berjalan saat tubuh dibawa **[PROPOSED]**.
+  Body carry tidak menghapus respawn normal setelah batas waktu dan tidak
+  mengubah aturan loot bag.
+- Body carry harus server-authoritative: server memeriksa status Downed,
+  relasi, jarak, pembawa, lokasi drop, dan durasi. Sambil membawa tubuh,
+  pembawa tidak dapat menyerang, membangun, loot, atau memakai objective;
+  kecepatan/batas jarak dibatasi dan tubuh tidak boleh dibawa ke safe zone,
+  void, atau keluar dari area permainan. Nilai/counterplay masih **[PROPOSED]**.
 - Tinjau pacing fase, jumlah resource, waktu sampai craft/claim pertama,
   kematian pertama, serta apakah pemain yang kalah masih punya tujuan.
 
@@ -185,18 +215,29 @@ persetujuan peserta yang diumumkan.
 1. **Multiplayer scenario matrix** untuk Solo, 2 pemain, 4 pemain, populasi
    lebih besar, late join, rejoin, disconnect, full loot, base release,
    recruitment, dan server sepi.
-2. **Onboarding flow** satu sesi pertama dengan teks dan tujuan yang diuji
+2. **Base threat alert matrix** untuk monster merusak struktur, hostile masuk
+   radius, pemain Team/Alliance, crossing berulang, beberapa kejadian bersamaan,
+   dan grup pemilik yang offline. Catat penerima, alasan alert, cooldown, dan
+   hasilnya.
+3. **Onboarding flow** satu sesi pertama dengan teks dan tujuan yang diuji
    pemain baru; jelaskan kontrol, risiko PvP, kehilangan inventory, dan
    langkah berikutnya setelah kalah.
-3. **Fairness decisions** untuk perlindungan pemain baru, respawn/recovery,
+4. **Fairness decisions** untuk perlindungan pemain baru, respawn/recovery,
    pacing fase, dan kondisi populasi rendah; catat nilai yang masih
    **[PROPOSED]**.
-4. **Playtest findings** berisi titik kebingungan, kasus griefing/dominasi,
+5. **Playtest findings** berisi titik kebingungan, kasus griefing/dominasi,
    tindakan perbaikan, dan hasil tes ulang.
+6. Jika revive disetujui, **Downed/revive/body-carry spec dan playable
+   prototype** dengan aturan state, jendela revive, batas carry, pelepasan,
+   counterplay, serta hasil tes tim korban menyelamatkan kembali tubuh.
 
 **Gate:** playtester dapat menjelaskan objective dan konsekuensi utama tanpa
-bantuan developer; tidak ada pola dominasi/griefing yang membuat sesi tidak
-dapat dimainkan.
+bantuan developer; alert base yang dipicu monster atau musuh sampai ke grup
+yang benar, tidak muncul untuk Team/Alliance, tidak spam saat target menetap
+di radius, dan tidak menampilkan ancaman palsu; tidak ada pola
+dominasi/griefing yang membuat sesi tidak dapat dimainkan. Jika body carry
+disetujui, ia hanya menunda/mempersulit revive secara terbatas: tidak dapat
+mengunci korban tanpa batas, dan tim lawan tetap punya counterplay yang teruji.
 
 ### P3.3 — Optimasi mobile, controller, dan UI lintas perangkat
 
@@ -214,8 +255,9 @@ dapat dimainkan.
   bukan angka tebakan.
 - Pastikan semua aksi dan state penting memiliki feedback UI yang terbaca:
   gather, craft selesai, damage, ancaman malam, placement gagal/berhasil,
-  objective dimulai/selesai, dan hasil kematian. Gaya visual final, ikon, VFX,
-  dan animasi diproduksi pada P3.8.
+  objective dimulai/selesai, hasil kematian, dan dua alert ancaman base
+  (monster merusak base serta Hostile masuk radius). Gaya visual final, ikon,
+  VFX, dan animasi diproduksi pada P3.8.
 - P3.3 mengatur perilaku, ukuran, layout, navigasi, dan input UI. Arah visual,
   komponen UI final, aset seni, serta animasi menjadi deliverable P3.8 agar
   kompatibilitas lintas perangkat tidak tercampur dengan produksi aset.
@@ -229,8 +271,9 @@ dapat dimainkan.
 3. **Performance baseline/report** pada perangkat uji yang dipilih, target
    yang ditetapkan dari baseline, serta hasil profiling sebelum/sesudah
    optimasi.
-4. **Feedback coverage matrix** yang menunjukkan setiap aksi/state penting
-   memiliki feedback yang terbaca pada semua kontrol yang didukung.
+4. **Feedback coverage matrix** yang menunjukkan setiap aksi/state penting,
+   termasuk kedua alert ancaman base, memiliki feedback yang terbaca pada
+   semua kontrol yang didukung.
 
 **Gate:** core loop dapat diselesaikan dengan touch, keyboard, maupun
 controller; UI tidak terpotong safe area, fokus gamepad tidak hilang, dan
@@ -381,16 +424,17 @@ masuk `GameConfig`; stamina adalah state sesi dan tidak disimpan ke DataStore.
    gunakan intent client dengan validasi server, bukan posisi/jarak tepercaya
    dari client.
 4. Uji interaksi dengan death/respawn, safe zone, serangan, carry flag,
-   building, dan class modifiers. Ability tidak aktif untuk pemain mati,
-   fled, atau spectator.
+   body carry bila P3-17 disetujui, building, dan class modifiers. Ability
+   tidak aktif untuk pemain mati, fled, atau spectator; sprint/dash saat
+   membawa tubuh mengikuti aturan carry yang diputuskan.
 5. Pertimbangkan slide/vault hanya dari hasil playtest dan setelah lolos
    profil performa mobile/controller.
 
 **Gate:** sprint/dash tidak menghasilkan speed, stamina, cooldown, atau
 invulnerability yang dapat dieksploitasi; movement tetap terbaca dan dapat
 dikendalikan di semua platform; stamina pulih sesuai aturan; monster, combat,
-flag penalty, dan objective tetap punya counterplay. Semua angka masih
-**[PROPOSED]** sampai diuji.
+flag/body-carry penalty, dan objective tetap punya counterplay. Semua angka
+masih **[PROPOSED]** sampai diuji.
 
 ### P3.7 — Ekspansi terbatas setelah bukti
 
@@ -445,18 +489,19 @@ Kerjakan satu vertical slice lebih dahulu sebelum memproduksi seluruh aset.
 2. **UI visual kit:** token warna dan tipografi, ikon, tombol, panel, tab,
    progress bar, notifikasi, serta state normal/fokus/disabled/loading/error.
    Terapkan pada HUD dan panel core loop, termasuk lobby, inventory, crafting,
-   building, objective, combat/death, dan Daily Reward. Layout responsif dan
-   dukungan input tetap mengikuti gate P3.3.
+   building, objective, combat/death, state Downed/revive bila disetujui,
+   Daily Reward, dan alert ancaman base. Layout responsif dan dukungan input
+   tetap mengikuti gate P3.3.
 3. **Prioritized art asset pack:** daftar aset dengan prioritas dan status;
    model final untuk area yang paling terlihat dalam sesi pertama—lobby,
    karakter/monster utama, resource, loot, station, objective, dan struktur
    dasar. Aset graybox yang belum diganti dicatat sebagai pengecualian, bukan
    dianggap final.
 4. **Animation pack:** animasi karakter yang dibutuhkan core loop (idle,
-   locomotion, gather, combat, hit/death, dan carry flag bila relevan) serta
-   animasi monster utama (locomotion, attack, hit, dan death). Sprint/dash
-   hanya dibuat jika mekaniknya lolos P3.6. Daftar akhir mengikuti rig dan
-   aksi yang benar-benar dipakai game.
+   locomotion, gather, combat, hit/death, carry flag, dan carry/drag tubuh
+   Downed bila P3-17 disetujui) serta animasi monster utama (locomotion,
+   attack, hit, dan death). Sprint/dash hanya dibuat jika mekaniknya lolos
+   P3.6. Daftar akhir mengikuti rig dan aksi yang benar-benar dipakai game.
 5. **Asset manifest:** nama aset, lokasi/source, ID Roblox bila dipakai,
    pemilik/hak penggunaan, status verifikasi, dan fallback jika aset gagal
    dimuat. Hapus atau sembunyikan placeholder yang tidak siap untuk rilis.
@@ -497,12 +542,14 @@ playtest baseline, bukan direkayasa sebagai fakta.
 |---|---|---|
 | Apakah pemain paham apa yang harus dilakukan? | Persentase pemain baru yang mencapai gather pertama, craft pertama, claim/build pertama, dan malam pertama; waktu sampai tiap langkah; permintaan bantuan. | Perbaiki onboarding dan titik kebingungan sebelum menambah tutorial/panel. |
 | Apakah sesi terasa adil dan membuat ingin lanjut? | Penyebab kematian, kehilangan inventory, respawn, pemain yang keluar setelah kalah, rejoin, base raid, Join/Reject, extraction opt-in. | Tuning full loot, perlindungan, recovery, dan consent. |
+| Apakah revive/body carry adil? | Frekuensi Downed, waktu rescue, revive sukses/gagal, tubuh dibawa/dijatuhkan, respons tim, respawn setelah batas waktu, dan keluhan pemain. | Pastikan body carry menciptakan rescue gameplay tanpa mengunci pemain, memberi griefing tanpa counterplay, atau membuat revive mustahil. |
 | Apakah pemain kembali? | Retensi D1/D7 per cohort, sesi per pemain, durasi, pemain kembali setelah wipe, dan alasan berhenti dari survei singkat. | Identifikasi satu friksi terbesar; jangan menambah reward sebagai solusi otomatis. |
 | Apakah permainan cukup ramai? | Jumlah pemain saat mulai, waktu menunggu, jumlah interaksi PvP/objective, proporsi sesi tanpa kontestasi. | Tuning aturan start, distribusi server, atau desain tujuan untuk server kecil. |
 | Apakah ekonomi sehat? | Coins/XP per source, cap yang terkena, reward yang diklaim (termasuk Daily Login), spend per kategori, waktu unlock class via grind vs Robux, class dipakai vs dimiliki. | Pastikan grinding tetap masuk akal dan ukur dampak modifier class berbayar pada hasil permainan. |
 | Apakah Daily Login membantu pemain kembali? | UI ditampilkan, klaim berhasil, reward per source, pemain kembali pada hari berikutnya, dan pemain yang menutup UI tanpa klaim. | Evaluasi apakah reward meningkatkan kunjungan tanpa membuat ekonomi terlalu inflatif atau menghukum pemain yang melewatkan hari. |
 | Apakah advanced building berfungsi sebagai strategi? | Jumlah base bertingkat, penggunaan tangga/watchtower/turret, struktur yang runtuh, ammo terpakai, kemenangan/defense dengan turret. | Tuning batas lantai, biaya, dukungan, target turret, dan apakah pertahanan otomatis mengurangi interaksi pemain. |
 | Apakah movement menambah keseruan tanpa merusak fairness? | Pemakaian sprint/dash, stamina kosong, penggunaan per-device, kematian setelah dash, hit rate, waktu traversal, laporan input gagal. | Tuning biaya/cooldown dan counterplay; buang ability yang menghapus risiko atau tidak berguna di mobile/controller. |
+| Apakah alert base berguna dan akurat? | Waktu dari monster damage/hostile crossing ke alert, grup penerima, alert palsu/terlewat, respons pemain, dan jumlah alert per periode. | Tuning cooldown/aggregation dan keterbacaan; jangan memberi pelacakan musuh persis tanpa keputusan gameplay. |
 | Apakah art, UI, dan animasi terbaca? | Pemain uji mengenali ancaman/objective/state UI, feedback yang salah dipahami, animasi/aset gagal dimuat, serta performa pada perangkat target. | Perbaiki siluet, hierarchy UI, kontras, atau aset yang menyebabkan salah tafsir; jangan menambah detail visual yang menurunkan keterbacaan/performa. |
 | Apakah perangkat dan server stabil? | Heartbeat, ping, memori, Instance, errors/warnings, UI input failures, hasil emulator ponsel dan gamepad, beban saat base bertingkat/turret aktif. | Optimasi berdasarkan profil; blokir rilis jika ada crash, duplikasi, atau UI/core gameplay yang tidak dapat dipakai. |
 
@@ -523,6 +570,11 @@ Phase 3 siap menuju public alpha hanya jika seluruh syarat berikut terpenuhi:
   didokumentasikan.
 - [ ] Checklist Studio core loop lulus di server-client multi-pemain; dua sesi
   berturut-turut bersih; rejoin, disconnect, wipe, dan DataStore sudah diuji.
+- [ ] Alert ancaman base lulus gate P3.2: damage monster dan hostile crossing
+  memberi alert pada grup yang tepat tanpa false positive atau spam.
+- [ ] Jika revive/body carry masuk rilis, state Downed, rescue, carry/drop,
+  batas waktu, counterplay, dan respawn lulus gate P3.2 tanpa softlock atau
+  griefing yang tidak dapat dilawan.
 - [ ] Semua isu P0 di Bab 2 ditutup atau punya keputusan yang diterapkan dan
   diuji; tidak ada fitur yang diklaim selesai hanya berdasarkan Lune.
 - [ ] Tidak ada error server yang belum dipahami, duplikasi item/reward/receipt,
@@ -568,6 +620,8 @@ Baris berstatus **[PROPOSED]** masih menunggu persetujuan; keputusan yang sudah 
 | P3-13 | Mobile dan controller | **Masuk scope Phase 3:** audit dan optimasi semua panel/aksi core loop untuk touch dan gamepad, termasuk navigasi fokus serta performa perangkat mobile. | Uji lintas-device dari lobby sampai wipe; catat baseline dan target performa, safe area, ukuran touch, input/fokus, dan kegagalan kontrol. |
 | P3-14 | Daily Login Reward | **[PROPOSED]:** UI tampil otomatis saat login pertama pada hari WIB jika reward belum diklaim; klaim eksplisit, hadiah tidak hangus saat UI ditutup, klaim diproses server dan idempotent. Jadwal/streak/nilai reward belum diputuskan. | Uji reset 00.00 WIB, login ulang, tutup UI tanpa klaim, klik ganda/retry, data progression unavailable, dan dampak reward pada ekonomi/retensi. |
 | P3-15 | Art Direction, UI visual, dan animasi | **Masuk scope Phase 3:** visual direction guide, UI visual kit, prioritized art asset pack, animation pack, asset manifest, dan validasi Studio. P3.3 menangani layout/input lintas perangkat; P3.8 menangani visual final dan aset. | Uji keterbacaan dengan pemain baru, konsistensi visual, pemuatan aset/animasi pada rig target, hak penggunaan aset, serta performa lintas perangkat. |
+| P3-16 | Alert ancaman base | **Masuk scope Phase 3:** alert layar kepada grup pemilik saat monster merusak piece base dan saat Hostile melintasi claim radius base aktif. Pakai pemeriksaan server dan radius BaseService; Team/Alliance tidak memicu alarm. Cooldown/aggregation serta apakah alert menampilkan arah/nama musuh masih **[PROPOSED]**. | Uji sumber monster, crossing masuk/keluar radius, Team/Alliance, grup offline, spam, ketepatan penerima, dan keterbacaan di touch/controller. |
+| P3-17 | Culik/angkat tubuh musuh | **Masuk scope Phase 3; bergantung pada keputusan sistem Downed/revive:** pemain Hostile dapat membawa tubuh target dalam state Downed untuk mempersulit revive tim korban. Downed/revive adalah prasyarat terpisah; Bandage tetap hanya untuk heal. Batas carry, cara counter, dan waktu masih **[PROPOSED]**. | Uji carry/drop/recovery, batas lokasi dan durasi, kondisi pembawa/korban, counterplay tim, respawn normal, serta anti-grief dan softlock di Studio. |
 
 ## 8. Hal yang sengaja tidak dikerjakan dulu
 
