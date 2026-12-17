@@ -1833,6 +1833,11 @@ local function buildDecor(folder: Folder)
 end
 
 local function ensureDecor(folder: Folder)
+	-- The make-map lobby (maps/guild-plaza, Workspace/Map_guild-plaza) replaces the graybox decor:
+	-- while the map exists, do not rebuild it (the graybox is stashed in ServerStorage.MapStash).
+	if workspace:FindFirstChild("Map_guild-plaza") then
+		return
+	end
 	if RunService:IsRunning() and decorBuiltAtRuntime then
 		return
 	end
