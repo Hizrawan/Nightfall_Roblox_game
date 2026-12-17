@@ -38,13 +38,12 @@ function RecruitmentUI.Start()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.corner(panel, UIKit.RADIUS_LG)
-	UIKit.stroke(panel)
+	UIKit.gilded(panel, UIKit.RADIUS_LG)
 	local title = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(16, 12),
 		Size = UDim2.new(1, -32, 0, 30),
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_DANGER,
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	local body = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(16, 50),
@@ -137,6 +136,7 @@ function RecruitmentUI.Start()
 			joinButton.Active = canJoin
 			joinButton.AutoButtonColor = canJoin
 			joinButton.BackgroundColor3 = if canJoin then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
+			joinButton.TextColor3 = if canJoin then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_TEXT
 			expiresAt = payload.expiresAt or workspace:GetServerTimeNow()
 			panel.Visible = true
 		elseif payload.kind == "Error" then

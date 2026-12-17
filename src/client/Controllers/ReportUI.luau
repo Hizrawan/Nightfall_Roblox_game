@@ -13,8 +13,8 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
-local COLOR_OFF = Color3.fromRGB(90, 96, 110)
-local COLOR_OK = Color3.fromRGB(70, 170, 110)
+local COLOR_OFF = UIKit.COLOR_OFF
+local COLOR_OK = UIKit.COLOR_SUCCESS
 
 local MESSAGES: { [string]: string } = {
 	RateLimited = "Terlalu cepat, coba lagi sebentar.",
@@ -70,7 +70,9 @@ function ReportUI.Start()
 		local b = UIKit.make("TextButton", {
 			Size = UDim2.new(1, 0, 0, UIKit.touchHeight(38, gui)),
 			BackgroundColor3 = color,
-			TextColor3 = UIKit.COLOR_TEXT,
+			TextColor3 = if color == UIKit.COLOR_ACCENT
+				then UIKit.COLOR_TEXT_DARK
+				else UIKit.COLOR_TEXT,
 			TextSize = 15,
 			Font = Enum.Font.GothamMedium,
 			Text = text,
@@ -97,9 +99,10 @@ function ReportUI.Start()
 			order += 1
 			return order
 		end
-		UIKit.makeLabel("Laporkan pemain", panel, {
+		UIKit.makeLabel("LAPORKAN PEMAIN", panel, {
 			Size = UDim2.new(1, 0, 0, 26),
-			Font = Enum.Font.GothamBold,
+			Font = UIKit.FONT_DISPLAY,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 			LayoutOrder = nextOrder(),
 		})
 		local note = UIKit.makeLabel(
@@ -117,7 +120,8 @@ function ReportUI.Start()
 
 		UIKit.makeLabel("1. Pilih pemain", panel, {
 			Size = UDim2.new(1, 0, 0, 22),
-			Font = Enum.Font.GothamBold,
+			Font = UIKit.FONT_TITLE,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 			LayoutOrder = nextOrder(),
 		})
 		local others = 0
@@ -154,7 +158,8 @@ function ReportUI.Start()
 
 		UIKit.makeLabel("2. Pilih kategori", panel, {
 			Size = UDim2.new(1, 0, 0, 22),
-			Font = Enum.Font.GothamBold,
+			Font = UIKit.FONT_TITLE,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 			LayoutOrder = nextOrder(),
 		})
 		for _, category in ModerationConfig.ReportCategories do

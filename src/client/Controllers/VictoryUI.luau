@@ -76,13 +76,12 @@ function VictoryUI.Start()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.corner(panel, UIKit.RADIUS_LG)
-	UIKit.stroke(panel)
-	local title = UIKit.makeLabel(Locale.get("summary.title"), panel, {
+	UIKit.gilded(panel, UIKit.RADIUS_LG)
+	UIKit.makeLabel(Locale.get("summary.title"), panel, {
 		Position = UDim2.fromOffset(16, 10),
 		Size = UDim2.new(1, -32, 0, 34),
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_DAY,
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	local stats = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(16, 48),

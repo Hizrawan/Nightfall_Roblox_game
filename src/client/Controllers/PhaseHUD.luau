@@ -99,8 +99,8 @@ local function build()
 	titleLabel = makeLabel("", frame, {
 		Position = UDim2.fromScale(0.06, 0.08),
 		Size = UDim2.fromScale(0.9, 0.34),
-		TextColor3 = UIKit.COLOR_MUTED,
-		Font = Enum.Font.GothamMedium,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		Font = UIKit.FONT_TITLE,
 	})
 	countdownLabel = makeLabel("", frame, {
 		Position = UDim2.fromScale(0.06, 0.44),

@@ -18,8 +18,8 @@ local TutorialMath = require(ReplicatedStorage.Shared.TutorialMath)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
-local COLOR_DONE = Color3.fromRGB(70, 170, 110)
-local COLOR_OFF = Color3.fromRGB(90, 96, 110)
+local COLOR_DONE = UIKit.COLOR_SUCCESS
+local COLOR_OFF = UIKit.COLOR_OFF
 local CARD_HEIGHT = 74
 local CONFIRM_SECONDS = 4
 
@@ -130,9 +130,14 @@ function TutorialUI.Start()
 			return
 		end
 		UIKit.makeLabel(
-			`Panduan Pemula  ({current.doneCount}/{#current.steps})`,
+			string.upper(`Panduan Pemula  ({current.doneCount}/{#current.steps})`),
 			panel,
-			{ Size = UDim2.new(1, 0, 0, 26), Font = Enum.Font.GothamBold, LayoutOrder = order() }
+			{
+				Size = UDim2.new(1, 0, 0, 26),
+				Font = UIKit.FONT_DISPLAY,
+				TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+				LayoutOrder = order(),
+			}
 		)
 		local closing = CLOSING[current.state]
 		if closing then
@@ -155,8 +160,8 @@ function TutorialUI.Start()
 			UIKit.makeLabel(`{mark} {step.title}`, card, {
 				Position = UDim2.fromOffset(8, 4),
 				Size = UDim2.new(1, -16, 0, 20),
-				Font = Enum.Font.GothamBold,
-				TextColor3 = if step.done then COLOR_DONE else UIKit.COLOR_TEXT,
+				Font = UIKit.FONT_TITLE,
+				TextColor3 = if step.done then COLOR_DONE else UIKit.COLOR_GOLD_BRIGHT,
 			})
 			local text = UIKit.makeLabel(step.text, card, {
 				Position = UDim2.fromOffset(8, 24),
@@ -191,7 +196,7 @@ function TutorialUI.Start()
 		local close = UIKit.make("TextButton", {
 			Size = UDim2.new(1, 0, 0, UIKit.touchHeight(40, gui)),
 			BackgroundColor3 = UIKit.COLOR_ACCENT,
-			TextColor3 = UIKit.COLOR_TEXT,
+			TextColor3 = UIKit.COLOR_TEXT_DARK,
 			TextSize = 15,
 			Font = Enum.Font.GothamMedium,
 			Text = "Tutup",

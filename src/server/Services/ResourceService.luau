@@ -9,11 +9,13 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local ClassMath = require(ReplicatedStorage.Shared.ClassMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local ResourceConfig = require(ReplicatedStorage.Shared.ResourceConfig)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
@@ -80,10 +82,43 @@ local function addPart(
 end
 
 -- Builds the node model standing on `ground`. Returns the model and its prompt anchor part.
-local function buildModel(nodeType: string, ground: Vector3, yaw: number): (Model, Part)
+-- A template in ServerStorage.ResourceModels (PropModelInstaller, pivot at the bottom-centre)
+-- wins over the graybox; its parts carry the `Solid` attribute setDepletedVisual restores.
+local function buildModel(nodeType: string, ground: Vector3, yaw: number): (Model, BasePart)
+	local base = CFrame.new(ground) * CFrame.Angles(0, yaw, 0)
+	local folder = ServerStorage:FindFirstChild("ResourceModels")
+	local template = folder and folder:FindFirstChild(nodeType)
+	if template and template:IsA("Model") then
+		local clone = template:Clone()
+		clone.Name = nodeType
+		for _, descendant in clone:GetDescendants() do
+			if descendant:IsA("BasePart") then
+				descendant.Anchored = true
+				descendant.CanTouch = false
+				if descendant:GetAttribute("Solid") == nil then
+					descendant:SetAttribute("Solid", descendant == clone.PrimaryPart)
+				end
+				descendant.CanCollide = descendant:GetAttribute("Solid") == true
+			end
+		end
+		if nodeType == "Tree" or nodeType == "PineTree" then
+			clone:ScaleTo(rng:NextNumber(0.88, 1.05)) -- the graybox randomizes trunk height too
+		end
+		clone:PivotTo(base)
+		local main = clone.PrimaryPart
+		if not main then
+			for _, descendant in clone:GetDescendants() do
+				if descendant:IsA("BasePart") then
+					main = descendant
+					break
+				end
+			end
+		end
+		clone.PrimaryPart = main
+		return clone, main :: BasePart
+	end
 	local model = Instance.new("Model")
 	model.Name = nodeType
-	local base = CFrame.new(ground) * CFrame.Angles(0, yaw, 0)
 	local block = Enum.PartType.Block
 	local ball = Enum.PartType.Ball
 	local cylinder = Enum.PartType.Cylinder
@@ -307,22 +342,29 @@ local function onTriggered(player: Player, model: Model)
 		return
 	end
 
-	-- Tool and tier. Nodes with MinTier = 0 (Tree, Rock) can be worked bare-handed at tier 0;
-	-- a matching tool in the inventory still raises the tier / yield. Nodes with MinTier > 0
-	-- (ScrapPile) require the tool.
+	-- Tool and tier: the correct tool must be HELD in the hand (equipped hotbar slot), owning it
+	-- in the bag is not enough (GDD 6.3: bare hands only gather Fiber / Water). Nodes with a
+	-- ToolClass therefore always need that class equipped; MinTier still checks the tool level.
+	-- Two distinct failure codes so the client can say "you don't own one" vs "hold it first".
 	local tier = 0
+	local heldItemId: string? = nil
 	if spec.ToolClass then
-		local best = InventoryService.GetBestToolTier(player, spec.ToolClass)
-		if best ~= nil then
-			if best < spec.MinTier then
+		local held = InventoryService.GetSelectedRef(player)
+		local heldDef = if held then ItemConfig.Get(held.id) else nil
+		if not heldDef or heldDef.ToolClass ~= spec.ToolClass then
+			if InventoryService.GetBestToolTier(player, spec.ToolClass) == nil then
 				sendFailure(player, spec.NodeType, "Need" .. spec.ToolClass)
-				return
+			else
+				sendFailure(player, spec.NodeType, "HoldTool")
 			end
-			tier = best
-		elseif spec.MinTier > 0 then
+			return
+		end
+		tier = heldDef.Tier or 1
+		if tier < spec.MinTier then
 			sendFailure(player, spec.NodeType, "Need" .. spec.ToolClass)
 			return
 		end
+		heldItemId = held and held.id or nil
 	end
 	local tierSpec = ResourceConfig.GetTier(tier) or ResourceConfig.GetTier(0)
 	if not tierSpec then
@@ -359,15 +401,7 @@ local function onTriggered(player: Player, model: Model)
 	local payload: Types.GatherFeedbackPayload =
 		{ ok = true, nodeType = spec.NodeType, itemId = spec.ItemId, qty = added }
 	feedbackRemote:FireClient(player, payload)
-	local heldTool: string? = nil
-	if tier > 0 then
-		if spec.ToolClass == "Axe" then
-			heldTool = "StoneAxe"
-		elseif spec.ToolClass == "Pickaxe" then
-			heldTool = "StonePickaxe"
-		end
-	end
-	ActionAnim.Player(player, "Gather", { nodeType = spec.NodeType, weaponId = heldTool })
+	ActionAnim.Player(player, "Gather", { nodeType = spec.NodeType, weaponId = heldItemId })
 	ResourceService.Gathered:Fire(player, spec.NodeType, spec.ItemId, added)
 end
 

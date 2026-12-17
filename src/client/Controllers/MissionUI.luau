@@ -17,8 +17,8 @@ local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
 local SETTINGS = MissionConfig.Settings
-local COLOR_DONE = Color3.fromRGB(70, 170, 110)
-local COLOR_OFF = Color3.fromRGB(90, 96, 110)
+local COLOR_DONE = UIKit.COLOR_SUCCESS
+local COLOR_OFF = UIKit.COLOR_OFF
 local CARD_HEIGHT = 84
 
 local MESSAGES: { [string]: string } = {
@@ -103,9 +103,10 @@ function MissionUI.Start()
 	end
 
 	local function header(text: string): any
-		return UIKit.makeLabel(text, panel, {
+		return UIKit.makeLabel(string.upper(text), panel, {
 			Size = UDim2.new(1, 0, 0, 26),
-			Font = Enum.Font.GothamBold,
+			Font = UIKit.FONT_DISPLAY,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 			LayoutOrder = order(),
 		})
 	end
@@ -122,7 +123,8 @@ function MissionUI.Start()
 		UIKit.makeLabel(`{def.Name}{if carried then " (periode lalu)" else ""}`, card, {
 			Position = UDim2.fromOffset(8, 4),
 			Size = UDim2.new(1, -16, 0, 20),
-			Font = Enum.Font.GothamBold,
+			Font = UIKit.FONT_TITLE,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		})
 		UIKit.makeLabel(`{def.Text}  |  +{def.Coins} Coins`, card, {
 			Position = UDim2.fromOffset(8, 24),
@@ -164,6 +166,7 @@ function MissionUI.Start()
 		elseif done then
 			button.Text = "Klaim"
 			button.BackgroundColor3 = COLOR_DONE
+			button.TextColor3 = UIKit.COLOR_TEXT_DARK
 			button.Activated:Connect(function()
 				button.Active = false
 				claimRemote:FireServer(scope, mission.missionId)
@@ -171,6 +174,7 @@ function MissionUI.Start()
 		elseif scope == "Daily" and not carried and state.rerollUsedDay ~= state.dayKey then
 			button.Text = "Ganti (1x)"
 			button.BackgroundColor3 = UIKit.COLOR_ACCENT
+			button.TextColor3 = UIKit.COLOR_TEXT_DARK
 			button.Activated:Connect(function()
 				button.Active = false
 				rerollRemote:FireServer(mission.missionId)

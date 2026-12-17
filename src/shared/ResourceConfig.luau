@@ -11,8 +11,8 @@ export type NodeSpec = {
 	ItemId: string, -- item granted per hit
 	MaxHealth: number,
 	BaseYield: number, -- items per hit before the tool tier multiplier
-	ToolClass: string?, -- nil = bare hands allowed
-	MinTier: number, -- minimum tool tier; 0 = bare hands allowed (a matching tool still gives its bonus)
+	ToolClass: string?, -- nil = bare hands allowed; otherwise the matching tool must be HELD (ResourceService)
+	MinTier: number, -- minimum tool tier of the HELD tool; 0 = any tier of that class works
 	Respawn: number, -- seconds, before jitter (GDD: tree 5, rock 7, bush 3 min)
 }
 
@@ -22,9 +22,9 @@ export type TierSpec = {
 }
 
 local NODES: { [string]: NodeSpec } = {
-	-- MinTier 0: bare hands can chop / mine at tier 0 (slower, lower yield). A matching tool
-	-- (tier 1) still applies its bonus. This keeps Wood and Stone reachable before the first
-	-- axe / pickaxe is crafted; otherwise StoneAxe / StonePickaxe recipes would deadlock.
+	-- ToolClass nodes (Tree, Rock, ScrapPile) need the matching tool HELD in the hand; MinTier 0
+	-- only means any tier of that class counts. The first Wood / Stone therefore comes from
+	-- GameConfig.StarterKit (otherwise the StoneAxe / StonePickaxe recipes would deadlock).
 	Tree = {
 		NodeType = "Tree",
 		ItemId = "Wood",

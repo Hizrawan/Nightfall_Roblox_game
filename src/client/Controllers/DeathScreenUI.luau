@@ -43,8 +43,7 @@ function DeathScreenUI.Start()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.corner(panel, UIKit.RADIUS_LG)
-	UIKit.stroke(panel)
+	UIKit.gilded(panel, UIKit.RADIUS_LG)
 	local title = UIKit.makeLabel(Locale.get("death.title"), panel, {
 		Position = UDim2.fromOffset(16, 8),
 		Size = UDim2.new(1, -32, 0, 30),

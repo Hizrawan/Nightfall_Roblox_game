@@ -2,8 +2,9 @@
 -- Recipe data (GDD Bab 6.5, 24.1 "Crafting cost: RecipeConfig"). Recipes are pure data: there is
 -- no per-recipe logic anywhere in code (CraftingService reads this table, nothing else).
 -- Ingredient amounts and times are PROPOSED starting values from the GDD table. Only the MVP
--- recipes exist; Phase 2/3 rows (Metal Axe/Pickaxe, Bandage, Machete, Bow + Arrow) are added
--- here together with their items when those milestones land.
+-- recipes exist; Phase 2/3 rows (Metal Axe/Pickaxe) are added here together with their items
+-- when those milestones land. Bow + Arrow exists as a trial (PROPOSED; the bow always consumes
+-- one Arrow per shot, there is no ammo-less variant).
 
 export type StationType = "Hand" | "Workbench"
 
@@ -89,6 +90,24 @@ local RECIPES: { [string]: Recipe } = {
 		Station = "Workbench",
 		Time = 8,
 	},
+	-- Trial ranged set (GDD "Bow + Arrow" row, stats PROPOSED). Hand-made on purpose so the bow
+	-- can be tried without a Workbench first.
+	HuntingBow = {
+		Id = "HuntingBow",
+		ResultItem = "HuntingBow",
+		ResultQty = 1,
+		Ingredients = { Wood = 5, Fiber = 4 },
+		Station = "Hand",
+		Time = 6,
+	},
+	Arrow = {
+		Id = "Arrow",
+		ResultItem = "Arrow",
+		ResultQty = 6,
+		Ingredients = { Wood = 2, Fiber = 1 },
+		Station = "Hand",
+		Time = 3,
+	},
 	ClaimFlag = {
 		Id = "ClaimFlag",
 		ResultItem = "ClaimFlag",
@@ -104,6 +123,8 @@ local ORDER: { string } = {
 	"StoneAxe",
 	"StonePickaxe",
 	"WoodenSpear",
+	"HuntingBow",
+	"Arrow",
 	"Machete",
 	"Campfire",
 	"Workbench",

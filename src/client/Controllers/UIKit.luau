@@ -2,10 +2,12 @@
 -- Shared UI kit: the Nightfall theme (tokens) plus the builders every panel uses.
 -- Not a controller: required by UI modules, never listed in CONTROLLER_ORDER.
 --
--- The goal is one consistent look across ~20 screens: same palette, same radii, same fonts, same
--- button behaviour. New panels should build from these helpers instead of re-declaring colours.
+-- Art direction: dark slate / navy-green panels, bronze-gold rims and corner ornaments, serif
+-- gold headings, warm parchment body text, gold primary buttons and rarity pills. The goal is
+-- one consistent look across every screen: same palette, same radii, same fonts, same button
+-- behaviour. New panels should build from these helpers instead of re-declaring colours.
 -- Existing panels keep working: every older API (make, makeLabel, applyScale, touchHeight,
--- formatClock and the COLOR_* tokens) still exists with the same values.
+-- formatClock and the COLOR_* tokens) still exists with the same names.
 
 local TweenService = game:GetService("TweenService")
 
@@ -24,24 +26,58 @@ end
 UIKit.with = with
 
 -- ---------------------------------------------------------------- palette
--- Backdrop of the whole screen and the space between panels.
-UIKit.COLOR_BACKDROP = Color3.fromRGB(14, 17, 23)
-UIKit.COLOR_PANEL = Color3.fromRGB(28, 32, 42) -- panel body
-UIKit.COLOR_CARD = Color3.fromRGB(44, 50, 64) -- rows, slots, buttons at rest
-UIKit.COLOR_CARD_HOVER = Color3.fromRGB(57, 65, 84) -- rows / buttons under the pointer
-UIKit.COLOR_CARD_ACTIVE = Color3.fromRGB(34, 40, 54) -- pressed, or a selected-but-not-accent row
-UIKit.COLOR_EDGE = Color3.fromRGB(64, 74, 94) -- 1px strokes and separators
-UIKit.COLOR_ACCENT = Color3.fromRGB(76, 155, 232) -- the blue: selection, primary action, focus
-UIKit.COLOR_ACCENT_DEEP = Color3.fromRGB(38, 96, 160)
-UIKit.COLOR_ACCENT_SOFT = Color3.fromRGB(30, 56, 88) -- tinted fill behind an accent selection
-UIKit.COLOR_DAY = Color3.fromRGB(240, 190, 80)
-UIKit.COLOR_NIGHT = Color3.fromRGB(120, 130, 230)
-UIKit.COLOR_SUCCESS = Color3.fromRGB(79, 191, 135)
-UIKit.COLOR_DANGER = Color3.fromRGB(200, 70, 70)
-UIKit.COLOR_DANGER_SOFT = Color3.fromRGB(78, 34, 38)
-UIKit.COLOR_GOLD = Color3.fromRGB(240, 190, 80)
-UIKit.COLOR_TEXT = Color3.fromRGB(235, 238, 245)
-UIKit.COLOR_MUTED = Color3.fromRGB(152, 162, 184)
+-- Deep slate / navy-green background, bronze-gold trim, warm parchment text.
+UIKit.COLOR_BACKDROP = Color3.fromRGB(12, 19, 24) -- backdrop of the whole screen
+UIKit.COLOR_PANEL = Color3.fromRGB(23, 35, 42) -- panel body (deep slate teal)
+UIKit.COLOR_PANEL_DEEP = Color3.fromRGB(16, 26, 32) -- recessed wells / panel headers
+UIKit.COLOR_CARD = Color3.fromRGB(31, 46, 55) -- rows, slots, buttons at rest
+UIKit.COLOR_CARD_HOVER = Color3.fromRGB(43, 62, 73) -- rows / buttons under the pointer
+UIKit.COLOR_CARD_ACTIVE = Color3.fromRGB(25, 38, 46) -- pressed, or a selected-but-not-accent row
+UIKit.COLOR_EDGE = Color3.fromRGB(62, 86, 97) -- subtle slate borders and separators
+UIKit.COLOR_OFF = Color3.fromRGB(56, 69, 78) -- muted / disabled / already-claimed buttons
+UIKit.COLOR_TRIM = Color3.fromRGB(196, 159, 92) -- bronze-gold panel trim
+UIKit.COLOR_TRIM_DEEP = Color3.fromRGB(126, 96, 52)
+UIKit.COLOR_GOLD = Color3.fromRGB(224, 188, 120) -- headings, highlights
+UIKit.COLOR_GOLD_BRIGHT = Color3.fromRGB(245, 220, 164)
+UIKit.COLOR_GOLD_DEEP = Color3.fromRGB(160, 120, 62)
+UIKit.COLOR_ACCENT = UIKit.COLOR_GOLD -- selection, primary action, focus
+UIKit.COLOR_ACCENT_BRIGHT = UIKit.COLOR_GOLD_BRIGHT
+UIKit.COLOR_ACCENT_DEEP = UIKit.COLOR_GOLD_DEEP
+UIKit.COLOR_ACCENT_SOFT = Color3.fromRGB(64, 55, 40) -- warm dark fill behind a gold selection
+UIKit.COLOR_DAY = Color3.fromRGB(238, 196, 110)
+UIKit.COLOR_NIGHT = Color3.fromRGB(128, 148, 224)
+UIKit.COLOR_SUCCESS = Color3.fromRGB(104, 188, 134)
+UIKit.COLOR_DANGER = Color3.fromRGB(206, 88, 82)
+UIKit.COLOR_DANGER_SOFT = Color3.fromRGB(76, 38, 38)
+UIKit.COLOR_TEXT = Color3.fromRGB(238, 231, 214) -- warm parchment body text
+UIKit.COLOR_TEXT_DARK = Color3.fromRGB(38, 28, 16) -- text on gold buttons
+UIKit.COLOR_ERROR = Color3.fromRGB(255, 156, 146) -- error / warning toast text
+UIKit.COLOR_MUTED = Color3.fromRGB(150, 164, 170) -- blue-gray secondary text
+
+-- Rarity pills / labels (COMMON gray, UNCOMMON green, RARE blue, EPIC purple, LEGENDARY gold).
+UIKit.COLOR_RARITY_COMMON = Color3.fromRGB(158, 170, 178)
+UIKit.COLOR_RARITY_UNCOMMON = Color3.fromRGB(112, 194, 140)
+UIKit.COLOR_RARITY_RARE = Color3.fromRGB(112, 166, 234)
+UIKit.COLOR_RARITY_EPIC = Color3.fromRGB(190, 136, 236)
+UIKit.COLOR_RARITY_LEGENDARY = Color3.fromRGB(240, 196, 110)
+UIKit.RARITY_COLORS = {
+	Common = UIKit.COLOR_RARITY_COMMON,
+	Uncommon = UIKit.COLOR_RARITY_UNCOMMON,
+	Rare = UIKit.COLOR_RARITY_RARE,
+	Epic = UIKit.COLOR_RARITY_EPIC,
+	Legendary = UIKit.COLOR_RARITY_LEGENDARY,
+}
+UIKit.RARITY_NAMES = {
+	Common = "COMMON",
+	Uncommon = "UNCOMMON",
+	Rare = "RARE",
+	Epic = "EPIC",
+	Legendary = "LEGENDARY",
+}
+
+function UIKit.rarityColor(rarity: string?): Color3
+	return UIKit.RARITY_COLORS[rarity or "Common"] or UIKit.COLOR_RARITY_COMMON
+end
 
 -- ---------------------------------------------------------------- shape / type
 UIKit.RADIUS_SM = 6
@@ -49,9 +85,12 @@ UIKit.RADIUS_MD = 10
 UIKit.RADIUS_LG = 14
 UIKit.RADIUS_PILL = 999
 
-UIKit.FONT_TITLE = Enum.Font.GothamBold
+-- Serif display font for headings and gold buttons; clean sans for dense body text.
+UIKit.FONT_DISPLAY = Enum.Font.Garamond
+UIKit.FONT_TITLE = Enum.Font.Garamond
 UIKit.FONT_BODY = Enum.Font.Gotham
 UIKit.FONT_MEDIUM = Enum.Font.GothamMedium
+UIKit.FONT_STRONG = Enum.Font.GothamBold
 
 UIKit.STROKE = 1 -- standard 1px border
 UIKit.STROKE_SELECTED = 2 -- border width for the selected hotbar slot / focused card
@@ -117,6 +156,31 @@ function UIKit.stroke(
 	}, instance)
 end
 
+-- A bronze-gold trim border for panels, selected cards and gold buttons.
+function UIKit.goldStroke(instance: Instance, thickness: number?, transparency: number?): any
+	return UIKit.stroke(instance, UIKit.COLOR_TRIM, thickness or 1.5, transparency or 0.05)
+end
+
+-- Vertical / angled colour gradient (UIGradient) applied to a frame or button.
+function UIKit.gradient(instance: Instance, top: Color3, bottom: Color3, rotation: number?): any
+	return UIKit.make("UIGradient", {
+		Color = ColorSequence.new(top, bottom),
+		Rotation = rotation or 90,
+	}, instance)
+end
+
+-- The signature gold gradient (bright top -> bronze bottom) used on primary buttons and prizes.
+function UIKit.goldGradient(instance: Instance, rotation: number?): any
+	return UIKit.make("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(246, 218, 158)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(218, 176, 102)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(170, 126, 64)),
+		}),
+		Rotation = rotation or 90,
+	}, instance)
+end
+
 -- Uniform padding inside a frame.
 function UIKit.pad(instance: Instance, px: number): any
 	return UIKit.make("UIPadding", {
@@ -157,10 +221,150 @@ function UIKit.hList(parent: Instance, gap: number?, props: { [string]: any }?):
 	)
 end
 
+-- ---------------------------------------------------------------- ornament
+
+-- Inner hairline + four rotated gold corner diamonds, layered over a panel body. Skips containers
+-- that already have a list/grid layout directly on them (the decoration would take a layout slot).
+function UIKit.ornate(frame: any): any
+	if
+		frame:FindFirstChildWhichIsA("UIListLayout", false)
+		or frame:FindFirstChildWhichIsA("UIGridLayout", false)
+	then
+		return frame
+	end
+	local baseZ = if type(frame.ZIndex) == "number" then frame.ZIndex else 1
+
+	local inner = frame:FindFirstChild("ChromeInner")
+	if not inner then
+		inner = UIKit.make("Frame", {
+			Name = "ChromeInner",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, -10, 1, -10),
+			BackgroundTransparency = 1,
+			Active = false,
+			ZIndex = baseZ + 1,
+		}, frame)
+		UIKit.make(
+			"UICorner",
+			{ CornerRadius = UDim.new(0, math.max(4, UIKit.RADIUS_LG - 5)) },
+			inner
+		)
+		UIKit.make("UIStroke", {
+			Color = UIKit.COLOR_GOLD,
+			Thickness = 1,
+			Transparency = 0.78,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}, inner)
+	end
+
+	local corners = {
+		{ name = "ChromeCornerTL", anchor = Vector2.new(0, 0), pos = UDim2.fromOffset(5, 5) },
+		{ name = "ChromeCornerTR", anchor = Vector2.new(1, 0), pos = UDim2.new(1, -5, 0, 5) },
+		{ name = "ChromeCornerBL", anchor = Vector2.new(0, 1), pos = UDim2.new(0, 5, 1, -5) },
+		{ name = "ChromeCornerBR", anchor = Vector2.new(1, 1), pos = UDim2.new(1, -5, 1, -5) },
+	}
+	for _, spec in corners do
+		if not frame:FindFirstChild(spec.name) then
+			local diamond = UIKit.make("Frame", {
+				Name = spec.name,
+				AnchorPoint = spec.anchor,
+				Position = spec.pos,
+				Size = UDim2.fromOffset(7, 7),
+				BackgroundColor3 = UIKit.COLOR_TRIM,
+				BorderSizePixel = 0,
+				Rotation = 45,
+				Active = false,
+				ZIndex = baseZ + 2,
+			}, frame)
+			UIKit.make("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(3, 3),
+				BackgroundColor3 = UIKit.COLOR_PANEL,
+				BorderSizePixel = 0,
+				Active = false,
+				ZIndex = baseZ + 2,
+			}, diamond)
+		end
+	end
+	return frame
+end
+
 -- ---------------------------------------------------------------- panels
 
--- A panel: dark body, rounded, hairline border, optional title bar. `props` is passed to make()
--- for the outer frame, `title` adds a header row (with an optional close callback).
+-- Panel chrome without inner padding: theme corner, bronze-gold rim, inner hairline and the
+-- corner diamonds. For floating cards whose children are positioned by hand (Victory summary,
+-- Night report, Recruitment...). Frames with a direct list/grid layout keep their layout only.
+function UIKit.gilded(frame: any, radius: number?): any
+	UIKit.corner(frame, radius or UIKit.RADIUS_LG)
+	UIKit.goldStroke(frame)
+	UIKit.ornate(frame)
+	return frame
+end
+
+-- A left-aligned gold serif section heading (uppercase) for list headers and card titles.
+function UIKit.heading(parent: Instance, text: string, props: { [string]: any }?): any
+	return UIKit.makeLabel(
+		string.upper(text),
+		parent,
+		with({
+			Font = UIKit.FONT_DISPLAY,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+			TextSize = 18,
+		}, props)
+	)
+end
+
+-- A gold serif heading (uppercase by default). Use inside panel headers.
+function UIKit.title(parent: Instance, text: string, props: { [string]: any }?): any
+	local label = UIKit.make(
+		"TextLabel",
+		with({
+			Text = string.upper(text),
+			Font = UIKit.FONT_DISPLAY,
+			TextColor3 = UIKit.COLOR_GOLD,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextScaled = true,
+			TextSize = 26,
+			BackgroundTransparency = 1,
+		}, props),
+		parent
+	)
+	UIKit.make("UITextSizeConstraint", { MaxTextSize = 34 }, label)
+	return label
+end
+
+-- A small rounded rarity / category pill.
+function UIKit.pill(parent: Instance, text: string, color: Color3?, props: { [string]: any }?): any
+	local tint = color or UIKit.COLOR_MUTED
+	local pill = UIKit.make(
+		"Frame",
+		with({
+			BackgroundColor3 = if tint == UIKit.COLOR_MUTED
+				then UIKit.COLOR_CARD
+				else tint:Lerp(UIKit.COLOR_PANEL, 0.72),
+			BorderSizePixel = 0,
+		}, props),
+		parent
+	)
+	UIKit.corner(pill, UIKit.RADIUS_PILL)
+	UIKit.stroke(pill, tint, 1, 0.45)
+	local label = UIKit.makeLabel(string.upper(text), pill, {
+		Position = UDim2.new(0, 5, 0, 1),
+		Size = UDim2.new(1, -10, 1, -2),
+		Font = UIKit.FONT_STRONG,
+		TextSize = 10,
+		TextColor3 = tint,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextScaled = true,
+	})
+	UIKit.make("UITextSizeConstraint", { MaxTextSize = 11, MinTextSize = 7 }, label)
+	return pill
+end
+
+-- A panel: dark body, rounded, bronze-gold border, optional title bar. `props` is passed to
+-- make() for the outer frame, `title` adds a header row (with an optional close callback).
 function UIKit.panel(
 	parent: Instance,
 	props: { [string]: any },
@@ -171,13 +375,14 @@ function UIKit.panel(
 		"Frame",
 		with({
 			BackgroundColor3 = UIKit.COLOR_PANEL,
-			BackgroundTransparency = 0.04,
+			BackgroundTransparency = 0.02,
 			BorderSizePixel = 0,
 		}, props),
 		parent
 	)
 	UIKit.corner(frame, UIKit.RADIUS_LG)
-	UIKit.stroke(frame)
+	UIKit.goldStroke(frame)
+	UIKit.ornate(frame)
 
 	if title then
 		local header = UIKit.make("Frame", {
@@ -185,11 +390,12 @@ function UIKit.panel(
 			Size = UDim2.new(1, 0, 0, 34),
 			LayoutOrder = 0,
 		}, frame)
-		UIKit.makeLabel(title, header, {
+		UIKit.makeLabel(string.upper(title), header, {
 			Position = UDim2.fromOffset(2, 0),
 			Size = UDim2.new(1, onClose and -44 or 0, 1, 0),
-			Font = UIKit.FONT_TITLE,
-			TextSize = 18,
+			Font = UIKit.FONT_DISPLAY,
+			TextColor3 = UIKit.COLOR_GOLD,
+			TextSize = 20,
 			TextXAlignment = Enum.TextXAlignment.Left,
 		})
 		if onClose then
@@ -198,7 +404,7 @@ function UIKit.panel(
 			close.Position = UDim2.new(1, 0, 0.5, 0)
 		end
 		UIKit.make("Frame", {
-			BackgroundColor3 = UIKit.COLOR_EDGE,
+			BackgroundColor3 = UIKit.COLOR_TRIM,
 			BorderSizePixel = 0,
 			Size = UDim2.new(1, 0, 0, 1),
 			LayoutOrder = 1,
@@ -212,7 +418,7 @@ end
 function UIKit.closeButton(parent: Instance, onClose: () -> (), order: number?): any
 	local button = UIKit.make("TextButton", {
 		Text = "✕",
-		TextColor3 = UIKit.COLOR_MUTED,
+		TextColor3 = UIKit.COLOR_GOLD,
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
 		Font = UIKit.FONT_TITLE,
@@ -222,8 +428,9 @@ function UIKit.closeButton(parent: Instance, onClose: () -> (), order: number?):
 		Size = UDim2.fromOffset(28, 28),
 	}, parent)
 	UIKit.corner(button, UIKit.RADIUS_SM)
+	UIKit.stroke(button, UIKit.COLOR_TRIM, 1, 0.35)
 	button.MouseButton1Click:Connect(onClose)
-	UIKit.hover(button, UIKit.COLOR_CARD, UIKit.COLOR_CARD_HOVER)
+	UIKit.hover(button, UIKit.COLOR_CARD, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
 	return button
 end
 
@@ -233,7 +440,7 @@ end
 function UIKit.hover(button: any, rest: Color3?, hoverColor: Color3?, pressed: Color3?)
 	local base = rest or UIKit.COLOR_CARD
 	local over = hoverColor or UIKit.COLOR_CARD_HOVER
-	local down = pressed or UIKit.COLOR_ACCENT_DEEP
+	local down = pressed or UIKit.COLOR_ACCENT_SOFT
 	local function tween(color: Color3)
 		TweenService:Create(
 			button,
@@ -271,7 +478,7 @@ function UIKit.button(
 		with({
 			Text = text,
 			Font = UIKit.FONT_TITLE,
-			TextSize = 15,
+			TextSize = 16,
 			TextColor3 = UIKit.COLOR_TEXT,
 			BackgroundColor3 = UIKit.COLOR_CARD,
 			BorderSizePixel = 0,
@@ -289,7 +496,8 @@ function UIKit.button(
 	return button
 end
 
--- The primary action: accent fill, used once per panel (Start, Craft, Claim...).
+-- The primary action: gold gradient, dark text, bright rim, subtle white sheen on hover.
+-- Used once per panel (Claim, Craft, Start...).
 function UIKit.primaryButton(
 	parent: Instance,
 	text: string,
@@ -297,11 +505,58 @@ function UIKit.primaryButton(
 	props: { [string]: any }?,
 	height: number?
 ): any
-	local button = UIKit.button(parent, text, onClick, props, height)
-	button.BackgroundColor3 = UIKit.COLOR_ACCENT
-	button.TextColor3 = Color3.new(1, 1, 1)
-	button.TextSize = 16
-	UIKit.hover(button, UIKit.COLOR_ACCENT, Color3.fromRGB(96, 172, 240), UIKit.COLOR_ACCENT_DEEP)
+	local button = UIKit.make(
+		"TextButton",
+		with({
+			Text = string.upper(text),
+			Font = UIKit.FONT_TITLE,
+			TextSize = 17,
+			TextColor3 = UIKit.COLOR_TEXT_DARK,
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Size = UDim2.new(1, 0, 0, height or 38),
+		}, props),
+		parent
+	)
+	UIKit.corner(button, UIKit.RADIUS_MD)
+	UIKit.goldGradient(button, 90)
+	UIKit.stroke(button, UIKit.COLOR_GOLD_BRIGHT, 1.5, 0.15)
+
+	-- Hover / press sheen (a white overlay the mouse never hits).
+	local sheen = UIKit.make("Frame", {
+		Name = "Sheen",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = button.ZIndex,
+	}, button)
+	UIKit.corner(sheen, UIKit.RADIUS_MD)
+	local function tweenSheen(value: number)
+		TweenService:Create(
+			sheen,
+			TweenInfo.new(UIKit.TRANSITION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ BackgroundTransparency = value }
+		):Play()
+	end
+	button.AutoButtonColor = false
+	button.MouseEnter:Connect(function()
+		tweenSheen(0.82)
+	end)
+	button.MouseLeave:Connect(function()
+		tweenSheen(1)
+	end)
+	button.MouseButton1Down:Connect(function()
+		tweenSheen(0.62)
+	end)
+	button.MouseButton1Up:Connect(function()
+		tweenSheen(0.82)
+	end)
+	if onClick then
+		button.MouseButton1Click:Connect(onClick)
+	end
 	return button
 end
 
@@ -313,19 +568,35 @@ function UIKit.dangerButton(
 	props: { [string]: any }?,
 	height: number?
 ): any
-	local button = UIKit.button(parent, text, onClick, props, height)
-	button.BackgroundColor3 = UIKit.COLOR_DANGER_SOFT
-	button.TextColor3 = Color3.fromRGB(255, 168, 168)
+	local button = UIKit.make(
+		"TextButton",
+		with({
+			Text = text,
+			Font = UIKit.FONT_TITLE,
+			TextSize = 16,
+			TextColor3 = Color3.fromRGB(255, 178, 170),
+			BackgroundColor3 = UIKit.COLOR_DANGER_SOFT,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Size = UDim2.new(1, 0, 0, height or 36),
+		}, props),
+		parent
+	)
+	UIKit.corner(button, UIKit.RADIUS_MD)
+	UIKit.stroke(button, UIKit.COLOR_DANGER, 1, 0.4)
 	UIKit.hover(
 		button,
 		UIKit.COLOR_DANGER_SOFT,
-		Color3.fromRGB(104, 44, 48),
-		Color3.fromRGB(72, 30, 34)
+		Color3.fromRGB(104, 46, 46),
+		Color3.fromRGB(70, 30, 32)
 	)
+	if onClick then
+		button.MouseButton1Click:Connect(onClick)
+	end
 	return button
 end
 
--- A row of tabs; the active one is filled with the accent. Returns the container.
+-- A row of tabs; the active one is filled with the warm gold-accent soft tint and a gold rim.
 function UIKit.tabBar(
 	parent: Instance,
 	tabs: { { id: string, label: string } },
@@ -344,15 +615,21 @@ function UIKit.tabBar(
 		local button = UIKit.make("TextButton", {
 			Text = tab.label,
 			Font = if active then UIKit.FONT_TITLE else UIKit.FONT_MEDIUM,
-			TextSize = 14,
-			TextColor3 = if active then Color3.new(1, 1, 1) else UIKit.COLOR_MUTED,
-			BackgroundColor3 = if active then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD,
+			TextSize = 15,
+			TextColor3 = if active then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_MUTED,
+			BackgroundColor3 = if active then UIKit.COLOR_ACCENT_SOFT else UIKit.COLOR_CARD,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Size = UDim2.fromOffset(0, 30),
 			AutomaticSize = Enum.AutomaticSize.X,
 		}, bar)
 		UIKit.corner(button, UIKit.RADIUS_PILL)
+		UIKit.stroke(
+			button,
+			if active then UIKit.COLOR_TRIM else UIKit.COLOR_EDGE,
+			1,
+			if active then 0.1 else 0.55
+		)
 		UIKit.make(
 			"UIPadding",
 			{ PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) },
@@ -373,14 +650,14 @@ function UIKit.bar(parent: Instance, color: Color3, props: { [string]: any }?): 
 	local back = UIKit.make(
 		"Frame",
 		with({
-			BackgroundColor3 = UIKit.COLOR_BACKDROP,
+			BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
 			BorderSizePixel = 0,
 			Size = UDim2.new(1, 0, 0, 18),
 		}, props),
 		parent
 	)
 	UIKit.corner(back, UIKit.RADIUS_SM)
-	UIKit.stroke(back, nil, UIKit.STROKE, 0.6)
+	UIKit.stroke(back, UIKit.COLOR_EDGE, UIKit.STROKE, 0.5)
 	local fill = UIKit.make("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = color,
@@ -403,11 +680,50 @@ end
 function UIKit.divider(parent: Instance, order: number?): any
 	return UIKit.make("Frame", {
 		BackgroundColor3 = UIKit.COLOR_EDGE,
-		BackgroundTransparency = 0.6,
+		BackgroundTransparency = 0.55,
 		BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 0, 1),
 		LayoutOrder = order or 50,
 	}, parent)
+end
+
+-- A centred gold serif title with a thin fading rule on each side (panel / section header).
+function UIKit.flourishTitle(parent: Instance, text: string, props: { [string]: any }?): any
+	local row = UIKit.make(
+		"Frame",
+		with({
+			BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 26),
+		}, props),
+		parent
+	)
+	local label = UIKit.makeLabel(string.upper(text), row, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(0.6, 0, 1, 0),
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD,
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	UIKit.make("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 10 }, label)
+	for _, side in { 0, 1 } do
+		local line = UIKit.make("Frame", {
+			AnchorPoint = Vector2.new(if side == 0 then 0 else 1, 0.5),
+			Position = UDim2.new(if side == 0 then 0 else 1, 0, 0.5, 0),
+			Size = UDim2.new(0.18, 0, 0, 1),
+			BackgroundColor3 = UIKit.COLOR_TRIM,
+			BackgroundTransparency = 0.4,
+			BorderSizePixel = 0,
+		}, row)
+		UIKit.make("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, if side == 0 then 1 else 0.25),
+				NumberSequenceKeypoint.new(1, if side == 0 then 0.25 else 1),
+			}),
+		}, line)
+	end
+	return row
 end
 
 -- ---------------------------------------------------------------- menu layout
@@ -431,7 +747,7 @@ function UIKit.menuPos(side: string, col: number, row: number): UDim2
 	return UDim2.fromOffset(x, y)
 end
 
--- The standard menu toggle: card fill, hairline border, hover feedback, touch-safe.
+-- The standard menu toggle: dark slate card, bronze-gold rim, gold serif label, hover feedback.
 function UIKit.menuButton(
 	parent: Instance,
 	text: string,
@@ -443,8 +759,8 @@ function UIKit.menuButton(
 	local button = UIKit.make("TextButton", {
 		Text = text,
 		Font = UIKit.FONT_TITLE,
-		TextSize = 15,
-		TextColor3 = UIKit.COLOR_TEXT,
+		TextSize = 17,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
@@ -453,7 +769,7 @@ function UIKit.menuButton(
 		Size = UDim2.fromOffset(UIKit.MENU_W, UIKit.MENU_H),
 	}, parent)
 	UIKit.corner(button, UIKit.RADIUS_MD)
-	UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
+	UIKit.stroke(button, UIKit.COLOR_TRIM, 1, 0.4)
 	UIKit.hover(button)
 	if onClick then
 		button.MouseButton1Click:Connect(onClick)
@@ -461,11 +777,21 @@ function UIKit.menuButton(
 	return button
 end
 
--- Chrome for an existing panel container (Frame or ScrollingFrame): rounded body, hairline
--- border and inner padding, so every panel matches the same theme.
+-- Chrome for an existing panel container (Frame or ScrollingFrame): rounded body, bronze-gold
+-- border, inner hairline + corner ornaments (when the frame has no list layout of its own) and
+-- inner padding, so every panel matches the same theme.
 function UIKit.panelChrome(frame: any, padding: number?)
 	UIKit.corner(frame, UIKit.RADIUS_LG)
-	UIKit.stroke(frame)
+	local existing = frame:FindFirstChildWhichIsA("UIStroke", false)
+	if existing then
+		existing.Color = UIKit.COLOR_TRIM
+		existing.Thickness = 1.5
+		existing.Transparency = 0.05
+		existing.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	else
+		UIKit.goldStroke(frame)
+	end
+	UIKit.ornate(frame)
 	UIKit.pad(frame, padding or 8)
 	return frame
 end

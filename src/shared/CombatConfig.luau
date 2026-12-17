@@ -1,14 +1,17 @@
 --!strict
--- Weapon data (GDD Bab 12.1). Melee only in the MVP. All values are PROPOSED and tuned by playtest.
+-- Weapon data (GDD Bab 12.1). Melee plus one trial ranged weapon (HuntingBow, no GDD row yet:
+-- PROPOSED). All values are PROPOSED and tuned by playtest.
 
 export type WeaponSpec = {
 	Damage: number,
-	Range: number, -- studs, root to root
-	Cooldown: number, -- seconds between swings
+	Range: number, -- studs, root to root (melee) or ray length (ranged)
+	Cooldown: number, -- seconds between swings / shots
 	Wear: number, -- durability lost per hit that lands
+	Ranged: boolean?, -- true: hitscan ray instead of a melee cone (HuntingBow)
+	AmmoItem: string?, -- consumed once per accepted shot (ranged only)
 }
 
-export type SwingStyle = "Punch" | "Slash" | "Chop" | "Mine" | "Thrust"
+export type SwingStyle = "Punch" | "Slash" | "Chop" | "Mine" | "Thrust" | "Draw"
 
 -- Presentation timing of one swing (used by the server hit wind-up and the client pose).
 export type SwingAnim = {
@@ -24,6 +27,16 @@ local WEAPONS: { [string]: WeaponSpec } = table.freeze({
 	WoodenSpear = table.freeze({ Damage = 20, Range = 9, Cooldown = 1, Wear = 1 }),
 	StoneAxe = table.freeze({ Damage = 12, Range = 6.5, Cooldown = 1, Wear = 1 }),
 	StonePickaxe = table.freeze({ Damage = 10, Range = 6.5, Cooldown = 1, Wear = 1 }),
+	-- Trial ranged weapon (GDD "Bow + Arrow" row, no stats yet): server hitscan ray, one Arrow
+	-- per accepted shot, damage falls off never (flat) for now. PROPOSED.
+	HuntingBow = table.freeze({
+		Damage = 32,
+		Range = 90,
+		Cooldown = 1.3,
+		Wear = 1,
+		Ranged = true,
+		AmmoItem = "Arrow",
+	}),
 })
 
 local SWING_ANIMS: { [string]: SwingAnim } = table.freeze({
@@ -32,6 +45,8 @@ local SWING_ANIMS: { [string]: SwingAnim } = table.freeze({
 	WoodenSpear = table.freeze({ Style = "Thrust", Windup = 0.16, Duration = 0.45 }),
 	StoneAxe = table.freeze({ Style = "Chop", Windup = 0.16, Duration = 0.42 }),
 	StonePickaxe = table.freeze({ Style = "Mine", Windup = 0.16, Duration = 0.42 }),
+	-- Draw = nock, pull to the cheek, release on the strike frame.
+	HuntingBow = table.freeze({ Style = "Draw", Windup = 0.3, Duration = 0.6 }),
 })
 
 local CombatConfig = {}

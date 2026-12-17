@@ -15,6 +15,7 @@
 -- SessionService commands this service (SetOpen / Reset).
 
 local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -135,29 +136,67 @@ local function getFolder(): Folder
 	return folder
 end
 
--- Graybox flag: pole, cloth, a translucent ring showing the claim radius, and the group name.
+-- Flag: pole, cloth, a translucent ring showing the claim radius, and the group name.
+-- A template in ServerStorage.StationModels.ClaimFlag (PropModelInstaller) supplies the Pole and
+-- Cloth mesh parts by name (CaptureFlagService prompts on Pole and hides Cloth while away); the
+-- ring and name sign are always code-built here.
 local function buildFlag(base: Types.BaseData, groupName: string, ground: Vector3): Model
 	local model = Instance.new("Model")
 	model.Name = "BaseFlag"
 
-	local pole = Instance.new("Part")
-	pole.Name = "Pole"
-	pole.Size = Vector3.new(0.6, 14, 0.6)
-	pole.CFrame = CFrame.new(ground + Vector3.new(0, 7, 0))
-	pole.Color = Color3.fromRGB(90, 80, 70)
-	pole.Material = Enum.Material.Wood
-	pole.Anchored = true
-	pole.Parent = model
-
-	local cloth = Instance.new("Part")
-	cloth.Name = "Cloth"
-	cloth.Size = Vector3.new(0.2, 4, 6)
-	cloth.CFrame = CFrame.new(ground + Vector3.new(0, 11.5, 3.3))
-	cloth.Color = Color3.fromRGB(200, 60, 60)
-	cloth.Material = Enum.Material.Fabric
-	cloth.Anchored = true
-	cloth.CanCollide = false
-	cloth.Parent = model
+	local pole: BasePart? = nil
+	local cloth: BasePart? = nil
+	local folder = ServerStorage:FindFirstChild("StationModels")
+	local template = folder and folder:FindFirstChild("ClaimFlag")
+	if template and template:IsA("Model") then
+		local clone = template:Clone()
+		clone:PivotTo(CFrame.new(ground))
+		local tPole = clone:FindFirstChild("Pole")
+		local tCloth = clone:FindFirstChild("Cloth")
+		if tPole and tPole:IsA("BasePart") and tCloth and tCloth:IsA("BasePart") then
+			pole = tPole
+			cloth = tCloth
+			for _, descendant in clone:GetDescendants() do
+				if descendant:IsA("BasePart") then
+					descendant.Anchored = true
+					descendant.CanTouch = false
+					descendant.Parent = model
+				end
+			end
+		else
+			warn(
+				"[BaseService] ClaimFlag template needs Pole and Cloth parts; using the graybox flag"
+			)
+			clone:Destroy()
+		end
+	end
+	if not pole then
+		local grayPole = Instance.new("Part")
+		grayPole.Name = "Pole"
+		grayPole.Size = Vector3.new(0.6, 14, 0.6)
+		grayPole.CFrame = CFrame.new(ground + Vector3.new(0, 7, 0))
+		grayPole.Color = Color3.fromRGB(90, 80, 70)
+		grayPole.Material = Enum.Material.Wood
+		grayPole.Anchored = true
+		grayPole.Parent = model
+		pole = grayPole
+	end
+	if not cloth then
+		local grayCloth = Instance.new("Part")
+		grayCloth.Name = "Cloth"
+		grayCloth.Size = Vector3.new(0.2, 4, 6)
+		grayCloth.CFrame = CFrame.new(ground + Vector3.new(0, 11.5, 3.3))
+		grayCloth.Color = Color3.fromRGB(200, 60, 60)
+		grayCloth.Material = Enum.Material.Fabric
+		grayCloth.Anchored = true
+		grayCloth.CanCollide = false
+		grayCloth.Parent = model
+		cloth = grayCloth
+	end
+	local polePart = pole :: BasePart
+	if cloth then
+		cloth.CanCollide = false -- the banner never blocks movement (graybox cloth did not either)
+	end
 
 	local ring = Instance.new("Part")
 	ring.Name = "Radius"
@@ -174,9 +213,10 @@ local function buildFlag(base: Types.BaseData, groupName: string, ground: Vector
 	ring.Parent = model
 
 	local sign = Instance.new("BillboardGui")
-	sign.Adornee = pole
+	sign.Adornee = polePart
 	sign.Size = UDim2.fromOffset(200, 36)
-	sign.StudsOffsetWorldSpace = Vector3.new(0, 10, 0)
+	-- 17 studs above the flag base, whatever the pole part's own pivot is (graybox pole centre: +7).
+	sign.StudsOffsetWorldSpace = Vector3.new(0, 17, 0) - (polePart.Position - ground)
 	sign.MaxDistance = 200
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
@@ -187,9 +227,9 @@ local function buildFlag(base: Types.BaseData, groupName: string, ground: Vector
 	label.TextColor3 = Color3.fromRGB(235, 238, 245)
 	label.TextStrokeTransparency = 0.5
 	label.Parent = sign
-	sign.Parent = pole
+	sign.Parent = polePart
 
-	model.PrimaryPart = pole
+	model.PrimaryPart = polePart
 	model:SetAttribute("BaseId", base.id)
 	model:SetAttribute("OwnerGroupId", base.ownerGroupId)
 	model:SetAttribute("IslandId", WorldConfig.IslandId)

@@ -22,15 +22,10 @@ local UIState = require(script.Parent.UIState)
 local PANEL = "Shop"
 local FEATURED_TAB = "Featured"
 local CONFIRM_SECONDS = 3
-local COLOR_OFF = Color3.fromRGB(60, 66, 80)
-local COLOR_OWNED = Color3.fromRGB(46, 110, 80)
-local COLOR_BUY = Color3.fromRGB(200, 150, 50)
-local COLOR_ROBUX = Color3.fromRGB(60, 160, 90)
-local RARITY_COLORS: { [string]: Color3 } = {
-	Common = Color3.fromRGB(200, 205, 215),
-	Rare = Color3.fromRGB(110, 170, 240),
-	Epic = Color3.fromRGB(200, 140, 240),
-}
+local COLOR_OFF = UIKit.COLOR_OFF
+local COLOR_OWNED = Color3.fromRGB(32, 58, 50)
+local COLOR_BUY = UIKit.COLOR_GOLD
+local COLOR_ROBUX = Color3.fromRGB(66, 150, 92)
 local RARITY_ORDER: { [string]: number } = { Common = 1, Rare = 2, Epic = 3 }
 local TAB_NAMES: { [string]: string } = {
 	[FEATURED_TAB] = "Pilihan",
@@ -83,8 +78,8 @@ function ShopUI.Start()
 	local balance = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(10, 8),
 		Size = UDim2.new(0.5, -10, 0, 20),
-		Font = Enum.Font.GothamBold,
-		TextColor3 = UIKit.COLOR_DAY,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	local countdown = UIKit.makeLabel("", panel, {
 		AnchorPoint = Vector2.new(1, 0),
@@ -104,7 +99,8 @@ function ShopUI.Start()
 	local previewName = UIKit.makeLabel("Pilih item lalu tekan Coba", previewBox, {
 		Position = UDim2.fromOffset(150, 6),
 		Size = UDim2.new(1, -150, 0, 40),
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
 	})
@@ -165,7 +161,7 @@ function ShopUI.Start()
 	local function showPreview(item: CosmeticConfig.Item)
 		preview:Show(item)
 		previewName.Text = item.Name
-		previewName.TextColor3 = RARITY_COLORS[item.Rarity]
+		previewName.TextColor3 = UIKit.rarityColor(item.Rarity)
 		previewInfo.Text = if item.Category == "Emote"
 			then "Emote dimainkan pada pratinjau."
 			elseif item.Category == "Effect" then "Jejak langkah muncul saat kamu berjalan."
@@ -175,7 +171,9 @@ function ShopUI.Start()
 
 	local function render()
 		for id, button in tabButtons do
-			button.BackgroundColor3 = if id == selectedTab then UIKit.COLOR_ACCENT else COLOR_OFF
+			local active = id == selectedTab
+			button.BackgroundColor3 = if active then UIKit.COLOR_ACCENT else COLOR_OFF
+			button.TextColor3 = if active then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_TEXT
 		end
 		for _, child in list:GetChildren() do
 			if child:IsA("Frame") then
@@ -227,8 +225,8 @@ function ShopUI.Start()
 			UIKit.makeLabel((if offer.featured then "* " else "") .. item.Name, frame, {
 				Position = UDim2.fromOffset(8, 4),
 				Size = UDim2.new(1, -170, 0, 22),
-				Font = Enum.Font.GothamBold,
-				TextColor3 = RARITY_COLORS[item.Rarity],
+				Font = UIKit.FONT_TITLE,
+				TextColor3 = UIKit.rarityColor(item.Rarity),
 			})
 			local priceText: string
 			if owned then
@@ -269,7 +267,9 @@ function ShopUI.Start()
 					Position = UDim2.new(1, -6, 0.5, 0),
 					Size = UDim2.fromOffset(80, rowHeight - 12),
 					BackgroundColor3 = if offer.currency == "Robux" then COLOR_ROBUX else COLOR_BUY,
-					TextColor3 = UIKit.COLOR_TEXT,
+					TextColor3 = if offer.currency == "Robux"
+						then UIKit.COLOR_TEXT
+						else UIKit.COLOR_TEXT_DARK,
 					TextSize = 14,
 					Font = Enum.Font.GothamMedium,
 					Text = if armed then "Yakin?" else "Beli",

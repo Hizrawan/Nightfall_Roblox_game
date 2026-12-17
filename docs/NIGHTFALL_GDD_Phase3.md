@@ -319,6 +319,49 @@ target performa yang ditetapkan dari baseline.
   melewatkan hari masih **[PROPOSED]**. Tetapkan sebelum balancing; jangan
   mengasumsikan streak yang hilang atau hadiah otomatis tanpa keputusan.
 
+**Status implementasi L13 (belum diuji di Studio; keputusan desain masih
+[PROPOSED]):**
+
+- **Track 7 hari.** Klaim berurutan menaikkan Hari 1 sampai Hari 7; klaim
+  berikutnya setelah Hari 7 memulai siklus baru di Hari 1. Melewatkan satu
+  hari WIB mereset streak ke Hari 1. Tidak ada klaim otomatis dan menutup UI
+  tidak menghanguskan hadiah. Item di `DailyRewardConfig.Track` (Gold Pouch,
+  Moon Shard, Relic Key, Greater Health Potion, Iron Ore Bundle, Royal
+  Banner, Mythic Chest) hanyalah label/tampilan mock; tidak pernah masuk
+  inventory sesi. Yang dibayar hanya Coins/XP.
+- **Data.** `PlayerProgression.dailyReward = { lastClaimDay, streak,
+  lastClaimAt }` di `PlayerProgression_v1` yang sama (schemaVersion tetap 1;
+  data lama dimigrasikan ke 0). Tidak ada DataStore baru. Tunable di
+  `GameConfig.DailyReward` (Enabled, CycleLength, UtcOffsetHours=7,
+  RolloverCheckSeconds, RewardSource="Daily", RewardIdPrefix="Daily:",
+  RateLimit, RequestRateLimit, LogSize); sumber `Rewards.Sources.Daily`
+  tidak kena soft cap.
+- **Server-authoritative.** Batas hari 00.00 WIB dihitung server
+  (`DailyRewardMath.DayKey`), client tidak mengirim hari, jumlah, atau jenis
+  hadiah. Klaim memakai `RewardService.Grant` dengan id idempoten
+  `Daily:<dayKey>`, lalu menyimpan streak di `ProgressionService.Mutate`.
+  Klik ganda / retry menjawab `AlreadyClaimed` atau `Duplicate` tanpa bayar
+  dua kali; bila penyimpanan streak gagal, klaim berikutnya menyelesaikan
+  state lewat `Duplicate` (`SaveFailed` -> `Claimed`, `duplicate=true`).
+  Progression belum termuat: payload `available=false`, klaim ditolak
+  `Unavailable`, tidak ada pembayaran/penyimpanan. `Enabled=false` menolak
+  klaim `Disabled`.
+- **Remote.** `RequestDailyReward` / `DailyRewardClaim` (C->S, tanpa
+  argumen), `DailyRewardUpdated` (payload state), `DailyRewardResult`
+  (jawaban klaim). Pengecekan rollover mengirim payload baru saat hari WIB
+  berganti.
+- **UI.** Panel bergaya referensi "DAILY REWARDS": panel slate-gelap berbingkai
+  emas, 7 kartu hari dengan pil rarity, bar streak, hitungan mundur reset, dan
+  tombol emas "KLAIM SEKARANG". Muncul otomatis sekali per hari WIB saat
+  hadiah bisa diklaim; tombol "Hadiah" di kanan atas dengan titik emas
+  membuka ulang panel. Panel hanya tampilan dan permintaan; klaim selalu
+  diputuskan server.
+- **Verifikasi.** `lune run tests/daily_reward_math` (118) dan
+  `lune run tests/daily_reward_service` (67) lulus; cek migrasi
+  `dailyReward` ditambahkan ke `tests/run.luau`; `python3
+  scripts/release_check.py` lulus. Belum dijalankan di Studio; daftar uji
+  ada di [`L13_STUDIO_TEST.md`](./L13_STUDIO_TEST.md).
+
 #### Deliverables
 
 1. **Retention/cohort report** dengan definisi metrik, cohort, periode, dan
@@ -618,7 +661,7 @@ Baris berstatus **[PROPOSED]** masih menunggu persetujuan; keputusan yang sudah 
 | P3-11 | Advanced Building | **Masuk scope Phase 3:** bangunan bertingkat, lantai atas, tangga, Watchtower, dan turret. Rekomendasi awal turret hanya melawan monster hostile saat Raid Active, memakai ammo, dan tidak menembak pemain. | Uji dukungan/collapse, traversal, placement, permission, konsumsi ammo, target turret, performa, dan batas ketinggian. Aturan turret selain batas awal masih **[PROPOSED]**. |
 | P3-12 | Movement dan stamina | **[PROPOSED]:** sprint, dash/dodge berbiaya stamina; slide/vault opsional setelah playtest. Bukan sistem pay-to-win atau invulnerability. | Uji input keyboard/touch/controller, stamina, cooldown, counterplay, flag carrier, combat, dan performa. |
 | P3-13 | Mobile dan controller | **Masuk scope Phase 3:** audit dan optimasi semua panel/aksi core loop untuk touch dan gamepad, termasuk navigasi fokus serta performa perangkat mobile. | Uji lintas-device dari lobby sampai wipe; catat baseline dan target performa, safe area, ukuran touch, input/fokus, dan kegagalan kontrol. |
-| P3-14 | Daily Login Reward | **[PROPOSED]:** UI tampil otomatis saat login pertama pada hari WIB jika reward belum diklaim; klaim eksplisit, hadiah tidak hangus saat UI ditutup, klaim diproses server dan idempotent. Jadwal/streak/nilai reward belum diputuskan. | Uji reset 00.00 WIB, login ulang, tutup UI tanpa klaim, klik ganda/retry, data progression unavailable, dan dampak reward pada ekonomi/retensi. |
+| P3-14 | Daily Login Reward | **[PROPOSED]:** UI tampil otomatis saat login pertama pada hari WIB jika reward belum diklaim; klaim eksplisit, hadiah tidak hangus saat UI ditutup, klaim diproses server dan idempotent. Jadwal/streak/nilai reward belum diputuskan. Implementasi awal L13 tersedia (track 7 hari, state di `PlayerProgression.dailyReward`, lihat status di atas); belum diuji di Studio. | Uji reset 00.00 WIB, login ulang, tutup UI tanpa klaim, klik ganda/retry, data progression unavailable, dan dampak reward pada ekonomi/retensi. |
 | P3-15 | Art Direction, UI visual, dan animasi | **Masuk scope Phase 3:** visual direction guide, UI visual kit, prioritized art asset pack, animation pack, asset manifest, dan validasi Studio. P3.3 menangani layout/input lintas perangkat; P3.8 menangani visual final dan aset. | Uji keterbacaan dengan pemain baru, konsistensi visual, pemuatan aset/animasi pada rig target, hak penggunaan aset, serta performa lintas perangkat. |
 | P3-16 | Alert ancaman base | **Masuk scope Phase 3:** alert layar kepada grup pemilik saat monster merusak piece base dan saat Hostile melintasi claim radius base aktif. Pakai pemeriksaan server dan radius BaseService; Team/Alliance tidak memicu alarm. Cooldown/aggregation serta apakah alert menampilkan arah/nama musuh masih **[PROPOSED]**. | Uji sumber monster, crossing masuk/keluar radius, Team/Alliance, grup offline, spam, ketepatan penerima, dan keterbacaan di touch/controller. |
 | P3-17 | Culik/angkat tubuh musuh | **Masuk scope Phase 3; bergantung pada keputusan sistem Downed/revive:** pemain Hostile dapat membawa tubuh target dalam state Downed untuk mempersulit revive tim korban. Downed/revive adalah prasyarat terpisah; Bandage tetap hanya untuk heal. Batas carry, cara counter, dan waktu masih **[PROPOSED]**. | Uji carry/drop/recovery, batas lokasi dan durasi, kondisi pembawa/korban, counterplay tim, respawn normal, serta anti-grief dan softlock di Studio. |
@@ -650,5 +693,7 @@ Baris berstatus **[PROPOSED]** masih menunggu persetujuan; keputusan yang sudah 
 - [L12 Studio test](./L12_STUDIO_TEST.md) dan
   [panduan langkah L12](./L12_STUDIO_STEP_BY_STEP.md): pengujian class dan
   pembelian.
+- [L13 Studio test](./L13_STUDIO_TEST.md): pengujian Daily Login Reward dan
+  pemeriksaan restyle UI.
 - [README](../README.md): cara menjalankan proyek dan checklist Studio yang
   sudah tersedia.

@@ -35,7 +35,7 @@ function ClassUI.Start()
 	local function button(text: string, props: { [string]: any }, parent: Instance): any
 		local created = UIKit.make("TextButton", {
 			BackgroundColor3 = UIKit.COLOR_ACCENT,
-			TextColor3 = UIKit.COLOR_TEXT,
+			TextColor3 = UIKit.COLOR_TEXT_DARK,
 			TextSize = 15,
 			Font = Enum.Font.GothamMedium,
 			Text = text,
@@ -57,11 +57,14 @@ function ClassUI.Start()
 	local header = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(10, 6),
 		Size = UDim2.new(1, -20 - height, 0, height),
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	local close = button("X", {
 		Position = UDim2.new(1, -height - 6, 0, 6),
 		Size = UDim2.fromOffset(height, height),
 		BackgroundColor3 = UIKit.COLOR_CARD,
+		TextColor3 = UIKit.COLOR_TEXT,
 	}, panel)
 	UIKit.corner(close, UIKit.RADIUS_SM)
 	UIKit.stroke(close, nil, UIKit.STROKE, 0.45)
@@ -134,6 +137,12 @@ function ClassUI.Start()
 					Size = UDim2.fromOffset(width, height),
 				}, card)
 				x += width + 6
+				UIKit.hover(
+					made,
+					UIKit.COLOR_ACCENT,
+					UIKit.COLOR_GOLD_BRIGHT,
+					UIKit.COLOR_ACCENT_DEEP
+				)
 				made.Activated:Connect(run)
 			end
 			if owned > 0 and not active then

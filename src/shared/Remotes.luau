@@ -52,6 +52,7 @@ export type RemoteName =
 	| "CombatFeedback"
 	| "LootFeedback"
 	| "SwingAnimation"
+	| "RangedShot"
 	| "ActionAnimation"
 	| "ExtractionUpdate"
 	| "AllianceInvite"
@@ -99,9 +100,17 @@ export type RemoteName =
 	| "AdminLogRequest"
 	| "AdminLogData"
 	| "AdminResult"
+	| "RequestDailyReward"
+	| "DailyRewardClaim"
+	| "DailyRewardUpdated"
+	| "DailyRewardResult"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
+	"RequestDailyReward", -- C->S: ask for today's daily login reward state (no arguments, L13)
+	"DailyRewardClaim", -- C->S: claim today's reward (no arguments); the server re-checks the WIB day, L13
+	"DailyRewardUpdated", -- S->C: DailyRewardMath.Payload (today's card, streak, claimable, reset countdown)
+	"DailyRewardResult", -- S->C: DailyRewardMath.ResultPayload (answer to DailyRewardClaim)
 	"ReportPlayer", -- C->S: (targetUserId: number, category: string) report a player in this server; categories in ModerationConfig (L10)
 	"ReportResult", -- S->C: ModerationMath.ReportResultPayload { ok, reason? } answer to ReportPlayer
 	"RequestAdmin", -- C->S: ask for the admin panel state (no arguments); only admins get an answer, everybody else is ignored (L10)
@@ -116,6 +125,7 @@ local REMOTE_NAMES: { RemoteName } = {
 	"AdminLogData", -- S->C: ModerationMath.LogPayload (text rows, newest first)
 	"AdminResult", -- S->C: ModerationMath.AdminResultPayload { ok, action, reason?, detail? } answer to an Admin* remote, or a notice
 	"SwingAnimation", -- S->C: (attacker: Player, weaponId: string?) accepted melee swing
+	"RangedShot", -- S->C: (shooter: Player, origin: Vector3, endPos: Vector3, weaponId: string?) accepted ranged shot; client draws the tracer (presentation only, the hit is already decided)
 	"ActionAnimation", -- S->C: ActionAnimationPayload (presentation only: gather, craft, build, hurt, monsters...)
 	"ExtractionUpdate",
 	"AllianceInvite",
@@ -191,7 +201,7 @@ local REMOTE_NAMES: { RemoteName } = {
 	"ClassResult", -- S->C: { ok, reason, classId }
 	"ConsumeItem", -- C->S: (itemId: string) eat or drink one item from the inventory
 	"ConsumeResult", -- S->C: ConsumeResultPayload
-	"AttackRequest", -- C->S: (aim: Vector3?) swing once; optional aim direction, server picks weapon and validates the rest
+	"AttackRequest", -- C->S: (aimPoint: Vector3?) attack once; the world point the cursor was on, server picks the weapon and validates the rest
 	"CombatFeedback", -- S->C: CombatFeedbackPayload
 	"LootFeedback", -- S->C: LootFeedbackPayload
 }

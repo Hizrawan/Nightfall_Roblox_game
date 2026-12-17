@@ -1,0 +1,1715 @@
+{
+  "Arrow": {
+    "category": "Tool",
+    "collide": "None",
+    "glb": "Arrow.glb",
+    "glbBytes": 26816,
+    "origin": "grip (held tool)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Arrow_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          0.0,
+          -0.0599
+        ],
+        "size": [
+          0.1738,
+          0.789,
+          3.0302
+        ],
+        "texture": "Arrow_Main.png",
+        "tris": 656,
+        "verts": 619
+      }
+    ]
+  },
+  "Bandage": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "Bandage.glb",
+    "glbBytes": 124124,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Bandage_Main",
+        "name": "Main",
+        "offset": [
+          -0.3103,
+          0.4583,
+          -0.0435
+        ],
+        "size": [
+          1.6205,
+          0.9166,
+          1.0871
+        ],
+        "texture": "Bandage_Main.png",
+        "tris": 976,
+        "verts": 936
+      }
+    ]
+  },
+  "Barrel": {
+    "category": "Prop",
+    "collide": "Hull",
+    "glb": "Barrel.glb",
+    "glbBytes": 346576,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Barrel_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          1.6975,
+          0.0
+        ],
+        "size": [
+          3.3,
+          3.395,
+          3.3
+        ],
+        "texture": "Barrel_Main.png",
+        "tris": 1424,
+        "verts": 1320
+      }
+    ]
+  },
+  "BerryBush": {
+    "category": "ResourceNode",
+    "collide": "Hull",
+    "glb": "BerryBush.glb",
+    "glbBytes": 207204,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "BerryBush_Main",
+        "name": "Main",
+        "offset": [
+          -0.0995,
+          1.7856,
+          0.0953
+        ],
+        "size": [
+          5.9916,
+          3.4579,
+          5.017
+        ],
+        "texture": "BerryBush_Main.png",
+        "tris": 2360,
+        "verts": 2166
+      }
+    ]
+  },
+  "BerryCluster": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "BerryCluster.glb",
+    "glbBytes": 160452,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "BerryCluster_Main",
+        "name": "Main",
+        "offset": [
+          -0.01,
+          0.705,
+          0.025
+        ],
+        "size": [
+          1.1527,
+          1.29,
+          1.1227
+        ],
+        "texture": "BerryCluster_Main.png",
+        "tris": 1868,
+        "verts": 1467
+      }
+    ]
+  },
+  "Bush": {
+    "category": "ResourceNode",
+    "collide": "Hull",
+    "glb": "Bush.glb",
+    "glbBytes": 120772,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Bush_Main",
+        "name": "Main",
+        "offset": [
+          -0.04,
+          1.7025,
+          0.0217
+        ],
+        "size": [
+          5.8426,
+          3.2678,
+          5.1422
+        ],
+        "texture": "Bush_Main.png",
+        "tris": 400,
+        "verts": 393
+      }
+    ]
+  },
+  "Campfire": {
+    "category": "Station",
+    "collide": "Hull",
+    "glb": "Campfire.glb",
+    "glbBytes": 404020,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Campfire_Main",
+        "name": "Main",
+        "offset": [
+          -0.0373,
+          0.55,
+          0.0218
+        ],
+        "size": [
+          3.7946,
+          1.3444,
+          3.7116
+        ],
+        "texture": "Campfire_Main.png",
+        "tris": 1732,
+        "verts": 1734
+      },
+      {
+        "collide": true,
+        "color": [
+          255,
+          138,
+          48
+        ],
+        "material": "Neon",
+        "mesh": "Campfire_Glow",
+        "name": "Glow",
+        "offset": [
+          0.0345,
+          1.264,
+          0.0
+        ],
+        "size": [
+          1.1353,
+          2.148,
+          1.04
+        ],
+        "transparency": 0.0,
+        "tris": 440,
+        "verts": 320
+      }
+    ]
+  },
+  "ClaimFlag": {
+    "category": "Station",
+    "collide": "Box",
+    "glb": "ClaimFlag.glb",
+    "glbBytes": 493444,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "ClaimFlag_Pole",
+        "name": "Pole",
+        "offset": [
+          -2.6509,
+          7.5465,
+          0.0493
+        ],
+        "size": [
+          7.4548,
+          15.207,
+          1.9552
+        ],
+        "texture": "ClaimFlag_Pole.png",
+        "tris": 940,
+        "verts": 876
+      },
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "ClaimFlag_Cloth",
+        "name": "Cloth",
+        "offset": [
+          -3.175,
+          11.1,
+          -0.07
+        ],
+        "size": [
+          5.65,
+          3.6,
+          0.32
+        ],
+        "texture": "ClaimFlag_Cloth.png",
+        "tris": 564,
+        "verts": 456
+      }
+    ]
+  },
+  "Door": {
+    "category": "Building",
+    "collide": "Box",
+    "glb": "Door.glb",
+    "glbBytes": 628172,
+    "origin": "foundation-top line at z=0; Frame feet at -2, Panel 0..+7 (separate part, swings)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Door_Frame",
+        "name": "Frame",
+        "offset": [
+          0.0,
+          3.0125,
+          0.0
+        ],
+        "size": [
+          8.05,
+          10.025,
+          0.95
+        ],
+        "texture": "Door_Frame.png",
+        "tris": 648,
+        "verts": 576
+      },
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Door_Panel",
+        "name": "Panel",
+        "offset": [
+          0.025,
+          3.5,
+          -0.0853
+        ],
+        "size": [
+          3.95,
+          7.0,
+          0.8506
+        ],
+        "texture": "Door_Panel.png",
+        "tris": 1056,
+        "verts": 992
+      }
+    ]
+  },
+  "Fence": {
+    "category": "BuildingFuture",
+    "collide": "Box",
+    "glb": "Fence.glb",
+    "glbBytes": 341220,
+    "origin": "foundation-top line at z=0 like Wall",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Fence_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          2.4959,
+          0.0
+        ],
+        "size": [
+          8.1,
+          5.0083,
+          1.12
+        ],
+        "texture": "Fence_Main.png",
+        "tris": 1404,
+        "verts": 1328
+      }
+    ]
+  },
+  "FiberBundle": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "FiberBundle.glb",
+    "glbBytes": 174656,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "FiberBundle_Main",
+        "name": "Main",
+        "offset": [
+          -0.0073,
+          0.8,
+          0.0
+        ],
+        "size": [
+          0.8745,
+          1.7192,
+          0.86
+        ],
+        "texture": "FiberBundle_Main.png",
+        "tris": 1668,
+        "verts": 1711
+      }
+    ]
+  },
+  "FoodMeat": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "FoodMeat.glb",
+    "glbBytes": 124972,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "FoodMeat_Main",
+        "name": "Main",
+        "offset": [
+          -0.0031,
+          0.965,
+          0.085
+        ],
+        "size": [
+          1.2143,
+          1.83,
+          1.87
+        ],
+        "texture": "FoodMeat_Main.png",
+        "tris": 1204,
+        "verts": 946
+      }
+    ]
+  },
+  "Foundation": {
+    "category": "Building",
+    "collide": "Box",
+    "glb": "Foundation.glb",
+    "glbBytes": 394040,
+    "origin": "bottom-centre; top surface at +3 (BuildingService surfaceY = pivot + 3)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Foundation_Main",
+        "name": "Main",
+        "offset": [
+          0.0016,
+          1.5001,
+          -0.0004
+        ],
+        "size": [
+          8.1083,
+          3.0193,
+          8.114
+        ],
+        "texture": "Foundation_Main.png",
+        "tris": 1296,
+        "verts": 1152
+      }
+    ]
+  },
+  "FuelCan": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "FuelCan.glb",
+    "glbBytes": 115800,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "FuelCan_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          0.8675,
+          -0.0125
+        ],
+        "size": [
+          1.1,
+          1.725,
+          0.625
+        ],
+        "texture": "FuelCan_Main.png",
+        "tris": 708,
+        "verts": 622
+      }
+    ]
+  },
+  "FuelDrum": {
+    "category": "ResourceNode",
+    "collide": "Box",
+    "glb": "FuelDrum.glb",
+    "glbBytes": 324820,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "FuelDrum_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          1.705,
+          0.0
+        ],
+        "size": [
+          2.54,
+          3.41,
+          2.54
+        ],
+        "texture": "FuelDrum_Main.png",
+        "tris": 1220,
+        "verts": 1188
+      }
+    ]
+  },
+  "HuntingBow": {
+    "category": "Tool",
+    "collide": "None",
+    "glb": "HuntingBow.glb",
+    "glbBytes": 67520,
+    "origin": "grip (held tool)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "HuntingBow_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          0.0,
+          0.0523
+        ],
+        "size": [
+          0.2663,
+          3.6706,
+          0.641
+        ],
+        "texture": "HuntingBow_Main.png",
+        "tris": 372,
+        "verts": 350
+      }
+    ]
+  },
+  "IronAxe": {
+    "category": "Tool",
+    "collide": "None",
+    "glb": "IronAxe.glb",
+    "glbBytes": 118936,
+    "origin": "grip (held tool)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "IronAxe_Main",
+        "name": "Main",
+        "offset": [
+          -0.1144,
+          0.02,
+          -1.6346
+        ],
+        "size": [
+          0.5141,
+          1.7,
+          4.4692
+        ],
+        "texture": "IronAxe_Main.png",
+        "tris": 876,
+        "verts": 767
+      }
+    ]
+  },
+  "IronIngot": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "IronIngot.glb",
+    "glbBytes": 97452,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "IronIngot_Main",
+        "name": "Main",
+        "offset": [
+          -0.0422,
+          0.59,
+          0.0611
+        ],
+        "size": [
+          3.1371,
+          1.13,
+          1.0558
+        ],
+        "texture": "IronIngot_Main.png",
+        "tris": 324,
+        "verts": 289
+      }
+    ]
+  },
+  "IronOre": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "IronOre.glb",
+    "glbBytes": 116020,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "IronOre_Main",
+        "name": "Main",
+        "offset": [
+          0.004,
+          0.6175,
+          0.0202
+        ],
+        "size": [
+          1.6838,
+          1.195,
+          1.4695
+        ],
+        "texture": "IronOre_Main.png",
+        "tris": 658,
+        "verts": 553
+      }
+    ]
+  },
+  "IronPickaxe": {
+    "category": "Tool",
+    "collide": "None",
+    "glb": "IronPickaxe.glb",
+    "glbBytes": 91800,
+    "origin": "grip (held tool)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "IronPickaxe_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          -0.4409,
+          -1.2247
+        ],
+        "size": [
+          4.4352,
+          1.7807,
+          3.6495
+        ],
+        "texture": "IronPickaxe_Main.png",
+        "tris": 1068,
+        "verts": 929
+      }
+    ]
+  },
+  "Ladder": {
+    "category": "BuildingFuture",
+    "collide": "None",
+    "glb": "Ladder.glb",
+    "glbBytes": 141276,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Ladder_Main",
+        "name": "Main",
+        "offset": [
+          0.0013,
+          4.6948,
+          -0.3251
+        ],
+        "size": [
+          2.1247,
+          9.3895,
+          0.8776
+        ],
+        "texture": "Ladder_Main.png",
+        "tris": 2256,
+        "verts": 1936
+      }
+    ]
+  },
+  "Lantern": {
+    "category": "Prop",
+    "collide": "None",
+    "glb": "Lantern.glb",
+    "glbBytes": 166896,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Lantern_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          1.2985,
+          0.0
+        ],
+        "size": [
+          1.14,
+          2.607,
+          1.2191
+        ],
+        "texture": "Lantern_Main.png",
+        "tris": 1496,
+        "verts": 1485
+      },
+      {
+        "collide": true,
+        "color": [
+          255,
+          180,
+          84
+        ],
+        "material": "Neon",
+        "mesh": "Lantern_Glow",
+        "name": "Glow",
+        "offset": [
+          0.0,
+          0.85,
+          0.0
+        ],
+        "size": [
+          0.84,
+          1.05,
+          0.84
+        ],
+        "transparency": 0.0,
+        "tris": 140,
+        "verts": 100
+      }
+    ]
+  },
+  "LootBag": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "LootBag.glb",
+    "glbBytes": 121696,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "LootBag_Main",
+        "name": "Main",
+        "offset": [
+          -0.0121,
+          0.9317,
+          -0.0078
+        ],
+        "size": [
+          2.0012,
+          2.034,
+          1.899
+        ],
+        "texture": "LootBag_Main.png",
+        "tris": 908,
+        "verts": 802
+      }
+    ]
+  },
+  "Machete": {
+    "category": "Tool",
+    "collide": "None",
+    "glb": "Machete.glb",
+    "glbBytes": 89464,
+    "origin": "grip (held tool)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Machete_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          0.035,
+          -1.9043
+        ],
+        "size": [
+          0.3862,
+          0.63,
+          4.1587
+        ],
+        "texture": "Machete_Main.png",
+        "tris": 540,
+        "verts": 514
+      }
+    ]
+  },
+  "MedCrate": {
+    "category": "ResourceNode",
+    "collide": "Box",
+    "glb": "MedCrate.glb",
+    "glbBytes": 372628,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "MedCrate_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          1.6846,
+          -0.0075
+        ],
+        "size": [
+          3.35,
+          3.3692,
+          3.365
+        ],
+        "texture": "MedCrate_Main.png",
+        "tris": 1032,
+        "verts": 988
+      }
+    ]
+  },
+  "MedKit": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "MedKit.glb",
+    "glbBytes": 100024,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "MedKit_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          0.8378,
+          -0.02
+        ],
+        "size": [
+          1.85,
+          1.6656,
+          1.04
+        ],
+        "texture": "MedKit_Main.png",
+        "tris": 492,
+        "verts": 508
+      }
+    ]
+  },
+  "Phone": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "Phone.glb",
+    "glbBytes": 126344,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Phone_Main",
+        "name": "Main",
+        "offset": [
+          -0.025,
+          1.045,
+          0.0225
+        ],
+        "size": [
+          1.03,
+          2.03,
+          0.355
+        ],
+        "texture": "Phone_Main.png",
+        "tris": 760,
+        "verts": 706
+      },
+      {
+        "collide": true,
+        "color": [
+          99,
+          232,
+          200
+        ],
+        "material": "Neon",
+        "mesh": "Phone_Screen",
+        "name": "Screen",
+        "offset": [
+          0.0,
+          1.02,
+          -0.14
+        ],
+        "size": [
+          0.62,
+          1.28,
+          0.05
+        ],
+        "transparency": 0.0,
+        "tris": 108,
+        "verts": 96
+      }
+    ]
+  },
+  "PineTree": {
+    "category": "ResourceNode",
+    "collide": "Hull",
+    "glb": "PineTree.glb",
+    "glbBytes": 307440,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "PineTree_Main",
+        "name": "Main",
+        "offset": [
+          0.0039,
+          8.1345,
+          -0.0398
+        ],
+        "size": [
+          8.3462,
+          16.269,
+          8.5691
+        ],
+        "texture": "PineTree_Main.png",
+        "tris": 796,
+        "verts": 662
+      }
+    ]
+  },
+  "PlankStack": {
+    "category": "Item",
+    "collide": "Box",
+    "glb": "PlankStack.glb",
+    "glbBytes": 101652,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "PlankStack_Main",
+        "name": "Main",
+        "offset": [
+          0.0058,
+          0.92,
+          -0.04
+        ],
+        "size": [
+          4.3576,
+          1.78,
+          1.443
+        ],
+        "texture": "PlankStack_Main.png",
+        "tris": 540,
+        "verts": 480
+      }
+    ]
+  },
+  "RadioCrate": {
+    "category": "ResourceNode",
+    "collide": "Box",
+    "glb": "RadioCrate.glb",
+    "glbBytes": 355408,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "RadioCrate_Main",
+        "name": "Main",
+        "offset": [
+          -0.0065,
+          2.3558,
+          -0.0775
+        ],
+        "size": [
+          3.363,
+          4.7115,
+          3.505
+        ],
+        "texture": "RadioCrate_Main.png",
+        "tris": 1556,
+        "verts": 1372
+      }
+    ]
+  },
+  "RadioPart": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "RadioPart.glb",
+    "glbBytes": 134292,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "RadioPart_Main",
+        "name": "Main",
+        "offset": [
+          -0.145,
+          1.3475,
+          -0.04
+        ],
+        "size": [
+          2.19,
+          2.685,
+          1.26
+        ],
+        "texture": "RadioPart_Main.png",
+        "tris": 856,
+        "verts": 840
+      }
+    ]
+  },
+  "Ramp": {
+    "category": "BuildingFuture",
+    "collide": "Box",
+    "glb": "Ramp.glb",
+    "glbBytes": 280604,
+    "origin": "bottom-centre of the cell; slope rises towards +Y (back) to +4",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Ramp_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          1.7161,
+          0.0
+        ],
+        "size": [
+          8.02,
+          4.6439,
+          8.3236
+        ],
+        "texture": "Ramp_Main.png",
+        "tris": 764,
+        "verts": 690
+      }
+    ]
+  },
+  "RockBoulder": {
+    "category": "ResourceNode",
+    "collide": "Hull",
+    "glb": "RockBoulder.glb",
+    "glbBytes": 350416,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "RockBoulder_Main",
+        "name": "Main",
+        "offset": [
+          -0.5905,
+          2.4778,
+          -0.0357
+        ],
+        "size": [
+          7.1078,
+          4.9156,
+          5.8679
+        ],
+        "texture": "RockBoulder_Main.png",
+        "tris": 270,
+        "verts": 290
+      }
+    ]
+  },
+  "Roof": {
+    "category": "Building",
+    "collide": "Box",
+    "glb": "Roof.glb",
+    "glbBytes": 306624,
+    "origin": "bottom-centre; sits on the wall-top line",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Roof_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          0.54,
+          0.0
+        ],
+        "size": [
+          8.1,
+          1.08,
+          8.1
+        ],
+        "texture": "Roof_Main.png",
+        "tris": 756,
+        "verts": 672
+      }
+    ]
+  },
+  "ScrapChunk": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "ScrapChunk.glb",
+    "glbBytes": 127340,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "ScrapChunk_Main",
+        "name": "Main",
+        "offset": [
+          -0.0669,
+          0.8711,
+          0.0
+        ],
+        "size": [
+          2.0248,
+          1.3537,
+          1.5032
+        ],
+        "texture": "ScrapChunk_Main.png",
+        "tris": 540,
+        "verts": 518
+      }
+    ]
+  },
+  "ScrapPile": {
+    "category": "ResourceNode",
+    "collide": "Hull",
+    "glb": "ScrapPile.glb",
+    "glbBytes": 422624,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "ScrapPile_Main",
+        "name": "Main",
+        "offset": [
+          0.2553,
+          1.5814,
+          0.0287
+        ],
+        "size": [
+          4.9136,
+          2.9462,
+          3.7676
+        ],
+        "texture": "ScrapPile_Main.png",
+        "tris": 840,
+        "verts": 878
+      }
+    ]
+  },
+  "SignalFlare": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "SignalFlare.glb",
+    "glbBytes": 78468,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "SignalFlare_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          0.95,
+          0.0
+        ],
+        "size": [
+          0.2473,
+          1.6543,
+          0.6725
+        ],
+        "texture": "SignalFlare_Main.png",
+        "tris": 552,
+        "verts": 454
+      },
+      {
+        "collide": true,
+        "color": [
+          255,
+          90,
+          42
+        ],
+        "material": "Neon",
+        "mesh": "SignalFlare_Glow",
+        "name": "Glow",
+        "offset": [
+          0.0,
+          1.85,
+          -0.3
+        ],
+        "size": [
+          0.3043,
+          0.5009,
+          0.4089
+        ],
+        "transparency": 0.0,
+        "tris": 276,
+        "verts": 204
+      }
+    ]
+  },
+  "SpikeTrap": {
+    "category": "BuildingFuture",
+    "collide": "Box",
+    "glb": "SpikeTrap.glb",
+    "glbBytes": 679960,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "SpikeTrap_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          1.5,
+          0.0
+        ],
+        "size": [
+          8.0,
+          3.0,
+          8.0
+        ],
+        "texture": "SpikeTrap_Main.png",
+        "tris": 9864,
+        "verts": 8393
+      }
+    ]
+  },
+  "Stairs": {
+    "category": "BuildingFuture",
+    "collide": "Box",
+    "glb": "Stairs.glb",
+    "glbBytes": 416652,
+    "origin": "bottom-centre of the cell; flight rises towards +Y (back)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Stairs_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          3.6006,
+          0.0
+        ],
+        "size": [
+          8.0,
+          8.7987,
+          8.7974
+        ],
+        "texture": "Stairs_Main.png",
+        "tris": 2168,
+        "verts": 1940
+      }
+    ]
+  },
+  "StoneAxe": {
+    "category": "Tool",
+    "collide": "None",
+    "glb": "StoneAxe.glb",
+    "glbBytes": 108464,
+    "origin": "grip (held tool)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "StoneAxe_Main",
+        "name": "Main",
+        "offset": [
+          -0.1432,
+          0.02,
+          -1.6109
+        ],
+        "size": [
+          0.5717,
+          1.65,
+          4.4219
+        ],
+        "texture": "StoneAxe_Main.png",
+        "tris": 876,
+        "verts": 750
+      }
+    ]
+  },
+  "StoneChunk": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "StoneChunk.glb",
+    "glbBytes": 69180,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "StoneChunk_Main",
+        "name": "Main",
+        "offset": [
+          0.0124,
+          0.5765,
+          0.0084
+        ],
+        "size": [
+          1.7478,
+          1.113,
+          1.472
+        ],
+        "texture": "StoneChunk_Main.png",
+        "tris": 96,
+        "verts": 89
+      }
+    ]
+  },
+  "StonePickaxe": {
+    "category": "Tool",
+    "collide": "None",
+    "glb": "StonePickaxe.glb",
+    "glbBytes": 92916,
+    "origin": "grip (held tool)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "StonePickaxe_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          -0.4025,
+          -1.2347
+        ],
+        "size": [
+          4.3426,
+          1.7438,
+          3.6694
+        ],
+        "texture": "StonePickaxe_Main.png",
+        "tris": 1068,
+        "verts": 911
+      }
+    ]
+  },
+  "StorageChest": {
+    "category": "BuildingFuture",
+    "collide": "Box",
+    "glb": "StorageChest.glb",
+    "glbBytes": 386484,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "StorageChest_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          1.3225,
+          -0.07
+        ],
+        "size": [
+          3.3786,
+          2.545,
+          2.24
+        ],
+        "texture": "StorageChest_Main.png",
+        "tris": 1356,
+        "verts": 1328
+      }
+    ]
+  },
+  "TorchPost": {
+    "category": "BuildingFuture",
+    "collide": "Hull",
+    "glb": "TorchPost.glb",
+    "glbBytes": 352512,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "TorchPost_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          3.2237,
+          0.0
+        ],
+        "size": [
+          1.7785,
+          6.6525,
+          1.87
+        ],
+        "texture": "TorchPost_Main.png",
+        "tris": 828,
+        "verts": 771
+      },
+      {
+        "collide": true,
+        "color": [
+          255,
+          138,
+          48
+        ],
+        "material": "Neon",
+        "mesh": "TorchPost_Glow",
+        "name": "Glow",
+        "offset": [
+          0.0,
+          7.15,
+          0.0
+        ],
+        "size": [
+          1.0462,
+          2.2,
+          1.1
+        ],
+        "transparency": 0.0,
+        "tris": 160,
+        "verts": 126
+      }
+    ]
+  },
+  "Tree": {
+    "category": "ResourceNode",
+    "collide": "Hull",
+    "glb": "Tree.glb",
+    "glbBytes": 441416,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Tree_Main",
+        "name": "Main",
+        "offset": [
+          -0.0767,
+          8.4088,
+          0.0518
+        ],
+        "size": [
+          12.1057,
+          16.93,
+          10.4321
+        ],
+        "texture": "Tree_Main.png",
+        "tris": 1816,
+        "verts": 1877
+      }
+    ]
+  },
+  "Turret": {
+    "category": "BuildingFuture",
+    "collide": "Box",
+    "glb": "Turret.glb",
+    "glbBytes": 712740,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Turret_Base",
+        "name": "Base",
+        "offset": [
+          0.0,
+          0.8333,
+          0.0
+        ],
+        "size": [
+          4.7,
+          1.6666,
+          4.7
+        ],
+        "texture": "Turret_Base.png",
+        "tris": 1028,
+        "verts": 944
+      },
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Turret_Head",
+        "name": "Head",
+        "offset": [
+          0.0,
+          2.4,
+          -1.375
+        ],
+        "size": [
+          5.5252,
+          2.0,
+          6.55
+        ],
+        "texture": "Turret_Head.png",
+        "tris": 1392,
+        "verts": 1296
+      }
+    ]
+  },
+  "Wall": {
+    "category": "Building",
+    "collide": "Box",
+    "glb": "Wall.glb",
+    "glbBytes": 340564,
+    "origin": "foundation-top line at z=0; wall 0..+8, skirt -2..0",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Wall_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          3.0,
+          -0.065
+        ],
+        "size": [
+          8.05,
+          10.0,
+          1.08
+        ],
+        "texture": "Wall_Main.png",
+        "tris": 972,
+        "verts": 880
+      }
+    ]
+  },
+  "Watchtower": {
+    "category": "BuildingFuture",
+    "collide": "Box",
+    "glb": "Watchtower.glb",
+    "glbBytes": 585688,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Watchtower_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          10.025,
+          -0.2275
+        ],
+        "size": [
+          8.2,
+          20.05,
+          8.655
+        ],
+        "texture": "Watchtower_Main.png",
+        "tris": 6852,
+        "verts": 6117
+      }
+    ]
+  },
+  "WaterFlask": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "WaterFlask.glb",
+    "glbBytes": 123380,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "WaterFlask_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          1.037,
+          -0.0063
+        ],
+        "size": [
+          1.038,
+          1.816,
+          0.7274
+        ],
+        "texture": "WaterFlask_Main.png",
+        "tris": 1248,
+        "verts": 1070
+      }
+    ]
+  },
+  "WaterSpring": {
+    "category": "ResourceNode",
+    "collide": "Hull",
+    "glb": "WaterSpring.glb",
+    "glbBytes": 407716,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "WaterSpring_Main",
+        "name": "Main",
+        "offset": [
+          -0.0488,
+          1.0768,
+          0.0233
+        ],
+        "size": [
+          7.4461,
+          2.375,
+          7.0834
+        ],
+        "texture": "WaterSpring_Main.png",
+        "tris": 1400,
+        "verts": 1410
+      },
+      {
+        "collide": true,
+        "color": [
+          62,
+          127,
+          184
+        ],
+        "material": "Glass",
+        "mesh": "WaterSpring_Water",
+        "name": "Water",
+        "offset": [
+          0.0,
+          0.58,
+          0.0
+        ],
+        "size": [
+          4.9,
+          0.22,
+          4.9
+        ],
+        "transparency": 0.35,
+        "tris": 284,
+        "verts": 196
+      }
+    ]
+  },
+  "Window": {
+    "category": "BuildingFuture",
+    "collide": "Box",
+    "glb": "Window.glb",
+    "glbBytes": 354368,
+    "origin": "foundation-top line at z=0 like Wall",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Window_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          3.0,
+          -0.1375
+        ],
+        "size": [
+          8.1,
+          10.0,
+          1.175
+        ],
+        "texture": "Window_Main.png",
+        "tris": 1404,
+        "verts": 1248
+      }
+    ]
+  },
+  "WoodLog": {
+    "category": "Item",
+    "collide": "None",
+    "glb": "WoodLog.glb",
+    "glbBytes": 76548,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "WoodLog_Main",
+        "name": "Main",
+        "offset": [
+          0.002,
+          0.4593,
+          0.0008
+        ],
+        "size": [
+          2.5315,
+          0.931,
+          0.9319
+        ],
+        "texture": "WoodLog_Main.png",
+        "tris": 420,
+        "verts": 366
+      }
+    ]
+  },
+  "WoodenSpear": {
+    "category": "Tool",
+    "collide": "None",
+    "glb": "WoodenSpear.glb",
+    "glbBytes": 53816,
+    "origin": "grip (held tool)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "WoodenSpear_Main",
+        "name": "Main",
+        "offset": [
+          0.0,
+          0.0,
+          -3.3
+        ],
+        "size": [
+          0.3208,
+          0.3338,
+          7.1
+        ],
+        "texture": "WoodenSpear_Main.png",
+        "tris": 828,
+        "verts": 673
+      }
+    ]
+  },
+  "Workbench": {
+    "category": "Station",
+    "collide": "Box",
+    "glb": "Workbench.glb",
+    "glbBytes": 388312,
+    "origin": "ground-centre (bottom)",
+    "parts": [
+      {
+        "collide": true,
+        "material": "SmoothPlastic",
+        "mesh": "Workbench_Main",
+        "name": "Main",
+        "offset": [
+          0.0034,
+          2.1336,
+          -0.003
+        ],
+        "size": [
+          5.2066,
+          4.2854,
+          2.7148
+        ],
+        "texture": "Workbench_Main.png",
+        "tris": 1948,
+        "verts": 1752
+      }
+    ]
+  }
+}

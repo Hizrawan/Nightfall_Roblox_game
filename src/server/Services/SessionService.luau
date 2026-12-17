@@ -262,6 +262,21 @@ local function grantDevKit(player: Player)
 	end
 end
 
+-- Starter kit: granted to every player when a session starts (and on a late join), live servers
+-- included. Required because gathering only works while the right tool is HELD (ResourceService)
+-- and the first StoneAxe / StonePickaxe recipes need Wood + Stone; the bow is here so the trial
+-- ranged weapon can be tried without crafting. Guarded so a reconnect inside the same session
+-- (whose inventory survived) never gets a second copy. Values: GameConfig.StarterKit.
+local function grantStarterKit(player: Player)
+	if InventoryService.CountItem(player, "StoneAxe") > 0 then
+		return
+	end
+	local kit = GameConfig.StarterKit :: { [string]: number }
+	for itemId, qty in kit do
+		InventoryService.AddItem(player, itemId, qty)
+	end
+end
+
 -- UserIds that escaped this session; they stay out until the wipe, also after rejoining.
 local fled: { [number]: boolean } = {}
 
@@ -277,6 +292,7 @@ local function handleLatePlayer(player: Player)
 	-- A grouped player who reconnected keeps their group (and base): place only them, never the team.
 	if GroupService.GetGroupOf(player) then
 		SpawnService.PlaceSingle(player)
+		grantStarterKit(player)
 		SurvivalService.Enroll(player)
 		return
 	end
@@ -284,6 +300,7 @@ local function handleLatePlayer(player: Player)
 	if phase and phase.day <= GameConfig.LateJoin.LastDay then
 		local group = GroupService.ForceSolo(player)
 		SpawnService.SpawnLateJoiner(group)
+		grantStarterKit(player)
 		grantDevKit(player)
 		SurvivalService.Enroll(player)
 	else
@@ -523,6 +540,7 @@ function SessionService.BeginSession(): boolean
 	end)
 	for _, player in Players:GetPlayers() do
 		if GroupService.GetGroupOf(player) then
+			grantStarterKit(player)
 			grantDevKit(player)
 			SurvivalService.Enroll(player)
 		end

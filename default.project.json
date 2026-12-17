@@ -17,6 +17,9 @@
 			},
 			"Assets": {
 				"$className": "Folder"
+			},
+			"WeaponModels": {
+				"$className": "Folder"
 			}
 		},
 		"ServerScriptService": {
@@ -41,6 +44,18 @@
 				"$className": "Folder"
 			},
 			"MonsterModels": {
+				"$className": "Folder"
+			},
+			"PropMeshes": {
+				"$className": "Folder"
+			},
+			"ResourceModels": {
+				"$className": "Folder"
+			},
+			"StationModels": {
+				"$className": "Folder"
+			},
+			"PropModels": {
 				"$className": "Folder"
 			}
 		},

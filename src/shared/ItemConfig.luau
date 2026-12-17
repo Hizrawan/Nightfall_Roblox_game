@@ -69,6 +69,16 @@ local ITEMS: { [string]: ItemDef } = {
 		Rarity = "Common",
 		MaxDurability = 60,
 	},
+	-- Trial ranged weapon + its ammo (GDD "Bow + Arrow"; ammo is a plain resource, never gathered
+	-- from nodes, only crafted). PROPOSED stats.
+	HuntingBow = {
+		Id = "HuntingBow",
+		Kind = "Weapon",
+		StackSize = 1,
+		Rarity = "Uncommon",
+		MaxDurability = 80,
+	},
+	Arrow = { Id = "Arrow", Kind = "Resource", StackSize = 50, Rarity = "Common" },
 	Campfire = {
 		Id = "Campfire",
 		Kind = "Placeable",

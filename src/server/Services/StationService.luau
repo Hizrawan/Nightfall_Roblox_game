@@ -11,6 +11,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -85,8 +86,34 @@ local function addPart(
 	return part
 end
 
--- Graybox visuals; real models replace them later.
+-- Graybox visuals; real models replace them later. A template in ServerStorage.StationModels
+-- (PropModelInstaller, pivot at the bottom-centre) wins; a Campfire template keeps the graybox's
+-- PointLight on its Glow part so the light radius gameplay sees is unchanged.
 local function buildModel(stationType: string, ground: Vector3, yaw: number): Model
+	local folder = ServerStorage:FindFirstChild("StationModels")
+	local template = folder and folder:FindFirstChild(stationType)
+	if template and template:IsA("Model") then
+		local clone = template:Clone()
+		clone.Name = stationType
+		for _, descendant in clone:GetDescendants() do
+			if descendant:IsA("BasePart") then
+				descendant.Anchored = true
+				descendant.CanTouch = false
+			end
+		end
+		clone:PivotTo(CFrame.new(ground) * CFrame.Angles(0, yaw, 0))
+		if stationType == "Campfire" then
+			local glow = clone:FindFirstChild("Glow", true)
+			if glow and glow:IsA("BasePart") and not glow:FindFirstChildOfClass("PointLight") then
+				local light = Instance.new("PointLight")
+				light.Color = Color3.fromRGB(255, 170, 80)
+				light.Range = 22
+				light.Brightness = 2
+				light.Parent = glow
+			end
+		end
+		return clone
+	end
 	local model = Instance.new("Model")
 	model.Name = stationType
 	local base = CFrame.new(ground) * CFrame.Angles(0, yaw, 0)

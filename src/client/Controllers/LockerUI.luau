@@ -16,13 +16,8 @@ local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
 local PANEL = "Locker"
-local COLOR_OFF = Color3.fromRGB(60, 66, 80)
-local COLOR_EQUIPPED = Color3.fromRGB(46, 110, 80)
-local RARITY_COLORS: { [string]: Color3 } = {
-	Common = Color3.fromRGB(200, 205, 215),
-	Rare = Color3.fromRGB(110, 170, 240),
-	Epic = Color3.fromRGB(200, 140, 240),
-}
+local COLOR_OFF = UIKit.COLOR_OFF
+local COLOR_EQUIPPED = Color3.fromRGB(32, 58, 50)
 local RARITY_ORDER: { [string]: number } = { Common = 1, Rare = 2, Epic = 3 }
 local TAB_NAMES: { [string]: string } = {
 	Skin = "Skin",
@@ -119,7 +114,9 @@ function LockerUI.Start()
 
 	local function render()
 		for id, button in tabButtons do
-			button.BackgroundColor3 = if id == selected then UIKit.COLOR_ACCENT else COLOR_OFF
+			local active = id == selected
+			button.BackgroundColor3 = if active then UIKit.COLOR_ACCENT else COLOR_OFF
+			button.TextColor3 = if active then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_TEXT
 		end
 		for _, child in list:GetChildren() do
 			if child:IsA("Frame") then
@@ -171,8 +168,8 @@ function LockerUI.Start()
 			UIKit.makeLabel(item.Name, row, {
 				Position = UDim2.fromOffset(8, 4),
 				Size = UDim2.new(1, -112, 0, 22),
-				Font = Enum.Font.GothamBold,
-				TextColor3 = RARITY_COLORS[item.Rarity],
+				Font = UIKit.FONT_TITLE,
+				TextColor3 = UIKit.rarityColor(item.Rarity),
 			})
 			UIKit.makeLabel(
 				if equippedAt then "Dipakai" elseif owned then "Dimiliki" else item.Hint,
@@ -191,7 +188,7 @@ function LockerUI.Start()
 					BackgroundColor3 = if equippedAt
 						then UIKit.COLOR_DANGER
 						else UIKit.COLOR_ACCENT,
-					TextColor3 = UIKit.COLOR_TEXT,
+					TextColor3 = if equippedAt then UIKit.COLOR_TEXT else UIKit.COLOR_TEXT_DARK,
 					TextSize = 14,
 					Font = Enum.Font.GothamMedium,
 					Text = if equippedAt then "Lepas" else "Pakai",

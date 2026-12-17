@@ -122,7 +122,7 @@ local function applySelection(slot: any, selected: boolean)
 	end
 	local hint = slot:FindFirstChild("KeyLabel")
 	if hint and hint:IsA("TextLabel") then
-		hint.TextColor3 = if selected then Color3.new(1, 1, 1) else UIKit.COLOR_MUTED
+		hint.TextColor3 = if selected then UIKit.COLOR_TEXT else UIKit.COLOR_MUTED
 	end
 end
 
@@ -181,7 +181,7 @@ end
 
 local function showToast(text: string, isError: boolean)
 	toastLabel.Text = text
-	toastLabel.TextColor3 = if isError then Color3.fromRGB(255, 150, 150) else UIKit.COLOR_TEXT
+	toastLabel.TextColor3 = if isError then UIKit.COLOR_ERROR else UIKit.COLOR_TEXT
 	toastLabel.Visible = true
 	toastUntil = os.clock() + TOAST_DURATION
 end

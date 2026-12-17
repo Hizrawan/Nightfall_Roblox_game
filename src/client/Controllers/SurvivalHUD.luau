@@ -170,7 +170,7 @@ local function makeButton(itemId: string, xScale: number, row: number?)
 		Size = UDim2.new(0.5, -3, 0, 44),
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
 		TextColor3 = UIKit.COLOR_TEXT,
 		TextScaled = true,
 		AutoButtonColor = false,

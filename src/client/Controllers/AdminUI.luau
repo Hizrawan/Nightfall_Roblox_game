@@ -13,9 +13,9 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
-local COLOR_OFF = Color3.fromRGB(90, 96, 110)
-local COLOR_OK = Color3.fromRGB(70, 170, 110)
-local COLOR_NOTICE = Color3.fromRGB(240, 190, 80)
+local COLOR_OFF = UIKit.COLOR_OFF
+local COLOR_OK = UIKit.COLOR_SUCCESS
+local COLOR_NOTICE = UIKit.COLOR_GOLD_BRIGHT
 local CONFIRM_SECONDS = 4
 
 local MESSAGES: { [string]: string } = {
@@ -91,9 +91,10 @@ function AdminUI.Start()
 			return order
 		end
 		local function label(text: string, height: number, bold: boolean?): any
-			local l = UIKit.makeLabel(text, panel, {
+			local l = UIKit.makeLabel(if bold then string.upper(text) else text, panel, {
 				Size = UDim2.new(1, 0, 0, height),
-				Font = if bold then Enum.Font.GothamBold else Enum.Font.Gotham,
+				Font = if bold then UIKit.FONT_DISPLAY else Enum.Font.Gotham,
+				TextColor3 = if bold then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_TEXT,
 				TextWrapped = true,
 				LayoutOrder = nextOrder(),
 			})
@@ -117,7 +118,9 @@ function AdminUI.Start()
 			local b = UIKit.make("TextButton", {
 				Size = UDim2.new(1, 0, 0, UIKit.touchHeight(36, gui)),
 				BackgroundColor3 = color,
-				TextColor3 = UIKit.COLOR_TEXT,
+				TextColor3 = if color == UIKit.COLOR_ACCENT
+					then UIKit.COLOR_TEXT_DARK
+					else UIKit.COLOR_TEXT,
 				TextSize = 15,
 				Font = Enum.Font.GothamMedium,
 				Text = text,

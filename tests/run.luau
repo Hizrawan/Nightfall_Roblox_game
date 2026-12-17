@@ -78,6 +78,35 @@ do
 		"firstSeenAt is not sent to the client",
 		ProgressionData.ClientView(default).firstSeenAt == nil
 	)
+	check(
+		"progression default has no daily reward claim",
+		default.dailyReward.lastClaimDay == 0
+			and default.dailyReward.streak == 0
+			and default.dailyReward.lastClaimAt == 0
+	)
+	check(
+		"old records (no dailyReward) migrate to never claimed",
+		ProgressionData.Migrate({ level = 3 }).dailyReward.streak == 0
+	)
+	local dailyMigrated = ProgressionData.Migrate({
+		dailyReward = { lastClaimDay = 20801, streak = 3, lastClaimAt = 123.9, extra = "x" },
+	})
+	check(
+		"dailyReward survives Migrate",
+		dailyMigrated.dailyReward.lastClaimDay == 20801
+			and dailyMigrated.dailyReward.streak == 3
+			and dailyMigrated.dailyReward.lastClaimAt == 123
+	)
+	check("dailyReward drops unknown fields", (dailyMigrated.dailyReward :: any).extra == nil)
+	local dailyBad = ProgressionData.Migrate({
+		dailyReward = { lastClaimDay = -5, streak = 0 / 0, lastClaimAt = "soon" },
+	})
+	check(
+		"garbled dailyReward migrates to 0",
+		dailyBad.dailyReward.lastClaimDay == 0
+			and dailyBad.dailyReward.streak == 0
+			and dailyBad.dailyReward.lastClaimAt == 0
+	)
 	check("progression string migrates to default", ProgressionData.Migrate("junk").coins == 0)
 
 	local dirty = ProgressionData.Migrate({
@@ -89,6 +118,7 @@ do
 		tutorialDone = "yes",
 		achievements = { Veteran = 100, [""] = 5, Bad = "no", Nan = 0 / 0 },
 		appliedRewardIds = 7,
+		dailyReward = { lastClaimDay = -3, streak = 2.9, lastClaimAt = "never" },
 		missions = {
 			dayKey = 20000,
 			daily = {
@@ -109,6 +139,12 @@ do
 		dirty.achievements.Bad == nil and dirty.achievements.Nan == nil
 	)
 	check("migrate resets non-table reward ids", next(dirty.appliedRewardIds) == nil)
+	check(
+		"migrate cleans dailyReward fields",
+		dirty.dailyReward.lastClaimDay == 0
+			and dirty.dailyReward.streak == 2
+			and dirty.dailyReward.lastClaimAt == 0
+	)
 	check("migrate keeps dayKey", dirty.missions.dayKey == 20000)
 	check("migrate keeps only valid missions", #dirty.missions.daily == 1)
 	check("migrate floors mission progress", dirty.missions.daily[1].progress == 3)
@@ -141,6 +177,9 @@ do
 	bad.coins = 5
 	bad.level = 0
 	check("invalid level 0", not ProgressionData.IsValid(bad))
+	local badDaily = ProgressionData.Clone(good)
+	badDaily.dailyReward.streak = -1
+	check("invalid negative daily streak", not ProgressionData.IsValid(badDaily))
 	check("invalid non-table", not ProgressionData.IsValid(nil))
 
 	-- Encode keeps unknown fields, replaces known ones, sets and clears the lock.
@@ -214,6 +253,8 @@ do
 	check("client view keeps coins", view.coins == 250)
 	check("client view hides reward ids", (view :: any).appliedRewardIds == nil)
 	check("client view is a copy", view.achievements ~= good.achievements)
+	check("client view carries dailyReward", view.dailyReward.streak == good.dailyReward.streak)
+	check("client view dailyReward is a copy", view.dailyReward ~= good.dailyReward)
 end
 
 -- RewardMath (L2)

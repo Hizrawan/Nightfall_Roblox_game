@@ -50,6 +50,7 @@ local SERVICE_ORDER: { string } = {
 	"TelemetryService", -- observer only (M18): perf samples + phase/death log; reads Phase, Combat, Session
 	"LiveOpsService", -- L11: events + remote config; own DataStore (LiveOps_v1); RewardService asks it for multipliers, so it loads before
 	"RewardService", -- uses Group, Progression, Session, Telemetry (L2); the only service that pays Coins and XP
+	"DailyRewardService", -- L13 / P3-14: daily login reward; listens to ProgressionService and RemoteEvents, pays through RewardService
 	"RankService", -- L3: XP sources and level rewards; listens only
 	"AchievementService", -- L4: listens only
 	"MissionService", -- L5: listens only; uses Building, Crafting, Group, Monster, NightRecord, Progression, Resource, Reward, Session, Victory

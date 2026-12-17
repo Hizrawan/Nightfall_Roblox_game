@@ -17,3 +17,10 @@ roblox.yml
 # OS
 .DS_Store
 Thumbs.db
+
+# Generated art previews/logs (rebuild: blender -b --factory-startup -P art/blender/build_nightfall.py -- "*" --sheet)
+art/previews/
+art/out/meshes/
+art/sheet.png
+art/build*.log
+__pycache__/

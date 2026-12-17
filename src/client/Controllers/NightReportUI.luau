@@ -33,14 +33,13 @@ function NightReportUI.Start()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.corner(panel, UIKit.RADIUS_LG)
-	UIKit.stroke(panel)
+	UIKit.gilded(panel, UIKit.RADIUS_LG)
 
 	local title = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(16, 10),
 		Size = UDim2.new(1, -32, 0, 34),
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_NIGHT,
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	local lines: { TextLabel } = {}
 	for index = 1, 9 do

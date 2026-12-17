@@ -37,7 +37,7 @@ local toastLabel: any
 local toastUntil = 0
 local toggleButton: any
 local demolishButton: any
-local pieceButtons: { [string]: { button: any, cost: any } } = {}
+local pieceButtons: { [string]: { button: any, name: any, cost: any } } = {}
 
 local BuildUI = {}
 
@@ -52,7 +52,7 @@ end
 
 local function showToast(text: string, isError: boolean)
 	toastLabel.Text = text
-	toastLabel.TextColor3 = if isError then Color3.fromRGB(255, 130, 130) else UIKit.COLOR_TEXT
+	toastLabel.TextColor3 = if isError then UIKit.COLOR_ERROR else UIKit.COLOR_TEXT
 	toastLabel.Visible = true
 	toastUntil = os.clock() + TOAST_DURATION
 end
@@ -64,14 +64,18 @@ local function refresh()
 	for pieceType, entry in pieceButtons do
 		local isSelected = pieceType == selected and not demolish
 		entry.button.BackgroundColor3 = if isSelected then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
-		entry.cost.TextColor3 = if BuildController.CanAfford(pieceType)
-			then UIKit.COLOR_MUTED
-			else Color3.fromRGB(255, 130, 130)
+		entry.name.TextColor3 = if isSelected
+			then UIKit.COLOR_TEXT_DARK
+			else UIKit.COLOR_GOLD_BRIGHT
+		entry.cost.TextColor3 = if isSelected
+			then UIKit.COLOR_TEXT_DARK
+			elseif BuildController.CanAfford(pieceType) then UIKit.COLOR_MUTED
+			else UIKit.COLOR_ERROR
 	end
 	demolishButton.BackgroundColor3 = if demolish then UIKit.COLOR_DANGER else UIKit.COLOR_CARD
-	toggleButton.BackgroundColor3 = if BuildController.IsActive()
-		then UIKit.COLOR_ACCENT
-		else UIKit.COLOR_CARD
+	local active = BuildController.IsActive()
+	toggleButton.BackgroundColor3 = if active then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
+	toggleButton.TextColor3 = if active then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_TEXT
 
 	if BaseController.GetBase() == nil then
 		hintLabel.Text = Locale.get("build.noBase")
@@ -114,10 +118,11 @@ local function makePieceButton(pieceType: string, order: number)
 	UIKit.corner(button, UIKit.RADIUS_MD)
 	UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
 	UIKit.hover(button)
-	makeLabel(Locale.get("piece." .. pieceType), button, {
+	local name = makeLabel(Locale.get("piece." .. pieceType), button, {
 		Position = UDim2.fromOffset(10, 3),
 		Size = UDim2.new(1, -20, 0, 22),
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	local cost = makeLabel(costText(def), button, {
 		Position = UDim2.fromOffset(10, 25),
@@ -127,7 +132,7 @@ local function makePieceButton(pieceType: string, order: number)
 	button.Activated:Connect(function()
 		BuildController.Select(pieceType)
 	end)
-	pieceButtons[pieceType] = { button = button, cost = cost }
+	pieceButtons[pieceType] = { button = button, name = name, cost = cost }
 end
 
 local function build()
@@ -179,11 +184,11 @@ local function build()
 		Visible = false,
 	}, root)
 	UIKit.panelChrome(panel)
-	makeLabel(Locale.get("build.title"), panel, {
+	makeLabel(string.upper(Locale.get("build.title")), panel, {
 		Position = UDim2.fromOffset(12, 6),
-		Size = UDim2.new(1, -24, 0, 24),
-		Font = Enum.Font.GothamBold,
-		TextColor3 = UIKit.COLOR_MUTED,
+		Size = UDim2.new(1, -24, 0, 26),
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	local list = make("Frame", {
 		Name = "List",
@@ -235,7 +240,7 @@ local function build()
 		Position = UDim2.new(0.5, 0, 1, -(SLOT_SIZE + 140)),
 		Size = UDim2.fromOffset(420, 28),
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
 		Visible = false,
 	})
 	toastLabel.ZIndex = 5

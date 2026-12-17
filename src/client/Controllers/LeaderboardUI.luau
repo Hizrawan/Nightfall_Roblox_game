@@ -21,8 +21,8 @@ local PANEL = "Leaderboard"
 local REFRESH_SECONDS = 30
 local MAX_ROWS = 50
 local ROW_HEIGHT = 28
-local COLOR_ME = Color3.fromRGB(70, 110, 170)
-local COLOR_OFF = Color3.fromRGB(60, 66, 80)
+local COLOR_ME = UIKit.COLOR_ACCENT_SOFT
+local COLOR_OFF = UIKit.COLOR_OFF
 
 local LeaderboardUI = {}
 
@@ -68,7 +68,8 @@ function LeaderboardUI.Start()
 	local title = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(10, tabsHeight + 10),
 		Size = UDim2.new(1, -20, 0, 24),
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	local hint = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(10, tabsHeight + 36),
@@ -141,7 +142,9 @@ function LeaderboardUI.Start()
 
 	local function setTabColors()
 		for id, button in tabButtons do
-			button.BackgroundColor3 = if id == selected then UIKit.COLOR_ACCENT else COLOR_OFF
+			local active = id == selected
+			button.BackgroundColor3 = if active then UIKit.COLOR_ACCENT else COLOR_OFF
+			button.TextColor3 = if active then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_TEXT
 		end
 	end
 

@@ -50,7 +50,7 @@ function ObjectiveUI.Start()
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = Locale.get("obj.button") .. " [O]",
-		TextColor3 = UIKit.COLOR_TEXT,
+		TextColor3 = UIKit.COLOR_TEXT_DARK,
 		Font = UIKit.FONT_TITLE,
 		TextScaled = true,
 		Visible = false,
@@ -58,7 +58,8 @@ function ObjectiveUI.Start()
 	UIKit.corner(toggle, UIKit.RADIUS_MD)
 	UIKit.stroke(toggle, nil, UIKit.STROKE, 0.45)
 	UIKit.make("UITextSizeConstraint", { MaxTextSize = 16 }, toggle)
-	UIKit.hover(toggle, UIKit.COLOR_ACCENT, Color3.fromRGB(96, 172, 240), UIKit.COLOR_ACCENT_DEEP)
+	UIKit.stroke(toggle, UIKit.COLOR_GOLD_BRIGHT, 1, 0.25)
+	UIKit.hover(toggle, UIKit.COLOR_ACCENT, UIKit.COLOR_GOLD_BRIGHT, UIKit.COLOR_ACCENT_DEEP)
 
 	local panel = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
@@ -70,11 +71,11 @@ function ObjectiveUI.Start()
 		Visible = false,
 	}, gui)
 	UIKit.panelChrome(panel)
-	UIKit.makeLabel(Locale.get("obj.title"), panel, {
+	UIKit.makeLabel(string.upper(Locale.get("obj.title")), panel, {
 		Position = UDim2.fromOffset(14, 8),
 		Size = UDim2.new(1, -28, 0, 30),
-		Font = Enum.Font.GothamBold,
-		TextColor3 = UIKit.COLOR_DAY,
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 
 	local cards: { [string]: Card } = {}
@@ -89,7 +90,8 @@ function ObjectiveUI.Start()
 		UIKit.makeLabel(Locale.get("obj." .. kind .. ".name"), card, {
 			Position = UDim2.fromOffset(10, 4),
 			Size = UDim2.new(1, -20, 0, 22),
-			Font = Enum.Font.GothamBold,
+			Font = UIKit.FONT_TITLE,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		})
 		UIKit.makeLabel(Locale.get("obj." .. kind .. ".how"), card, {
 			Position = UDim2.fromOffset(10, 28),

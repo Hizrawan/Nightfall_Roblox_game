@@ -89,8 +89,7 @@ function CaptureFlagUI.Start()
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.corner(panel, UIKit.RADIUS_LG)
-	UIKit.stroke(panel)
+	UIKit.gilded(panel, UIKit.RADIUS_LG)
 	local panelLabel = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(8, 4),
 		Size = UDim2.new(1, -16, 0, 30),

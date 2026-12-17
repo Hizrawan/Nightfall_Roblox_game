@@ -5,6 +5,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -21,7 +22,8 @@ type Bag = {
 	id: number,
 	position: Vector3,
 	items: { Types.ItemStack },
-	part: Part,
+	part: BasePart, -- prompt anchor (the graybox Part, or the template's primary MeshPart)
+	root: Instance, -- what to destroy: the Part itself, or the cloned template Model
 	expiresAt: number, -- os.clock time
 }
 
@@ -48,7 +50,7 @@ local function remove(bag: Bag)
 	local index = table.find(bags, bag)
 	if index then
 		table.remove(bags, index)
-		bag.part:Destroy()
+		bag.root:Destroy()
 	end
 end
 
@@ -147,15 +149,39 @@ function LootService.Drop(position: Vector3, items: { Types.ItemStack })
 	end
 
 	nextId += 1
-	local part = Instance.new("Part")
-	part.Name = `LootBag{nextId}`
-	part.Size = Vector3.new(2, 1.5, 2)
-	part.Color = Color3.fromRGB(150, 100, 50)
-	part.Material = Enum.Material.Fabric
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.Position = position + Vector3.new(0, 0.75, 0)
+	-- A template in ServerStorage.ItemModels.LootBag (PropModelInstaller; pivot at its bottom)
+	-- wins over the plain Part bag; the graybox bag's bottom also sits exactly at `position`.
+	local part: BasePart
+	local root: Instance
+	local itemFolder = ServerStorage:FindFirstChild("ItemModels")
+	local template = itemFolder and itemFolder:FindFirstChild("LootBag")
+	if template and template:IsA("Model") and template.PrimaryPart then
+		local clone = template:Clone()
+		clone.Name = `LootBag{nextId}`
+		for _, descendant in clone:GetDescendants() do
+			if descendant:IsA("BasePart") then
+				descendant.Anchored = true
+				descendant.CanCollide = false
+				descendant.CanQuery = false
+				descendant.CanTouch = false
+			end
+		end
+		clone:PivotTo(CFrame.new(position))
+		part = clone.PrimaryPart
+		root = clone
+	else
+		local grayPart = Instance.new("Part")
+		grayPart.Name = `LootBag{nextId}`
+		grayPart.Size = Vector3.new(2, 1.5, 2)
+		grayPart.Color = Color3.fromRGB(150, 100, 50)
+		grayPart.Material = Enum.Material.Fabric
+		grayPart.Anchored = true
+		grayPart.CanCollide = false
+		grayPart.CanQuery = false
+		grayPart.Position = position + Vector3.new(0, 0.75, 0)
+		part = grayPart
+		root = grayPart
+	end
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = Locale.get("loot.take")
@@ -170,21 +196,22 @@ function LootService.Drop(position: Vector3, items: { Types.ItemStack })
 		position = part.Position,
 		items = items,
 		part = part,
+		root = root,
 		expiresAt = os.clock() + CONFIG.BagDespawn,
 	}
 	table.insert(bags, bag)
 	prompt.Triggered:Connect(function(player: Player)
 		pickup(player, bag)
 	end)
-	CollectionService:AddTag(part, "LootBag")
-	part.Parent = getFolder()
+	CollectionService:AddTag(root, "LootBag")
+	root.Parent = getFolder()
 
 	task.delay(CONFIG.BagDespawn, expire, bag)
 end
 
 function LootService.Reset()
 	for _, bag in bags do
-		bag.part:Destroy()
+		bag.root:Destroy()
 	end
 	table.clear(bags)
 	table.clear(lastPickup)

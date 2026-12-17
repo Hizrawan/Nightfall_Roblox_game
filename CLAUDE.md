@@ -440,3 +440,62 @@ keys J / K. Decisions taken (revisit): BandageCraftSpeed cap 30% (GDD default 25
 is replicated as Player attribute `LobbyClass` (nothing displays it yet). Not in L12: showing other players' class in the lobby UI, per-class
 win / Flee analytics (only `class_lock` and `class_purchase` telemetry lines), Locale (English) for the panel, GDD v1 Bab 17 revision (Q-14).
 Tests: `lune run tests/class_service`. Studio list: `docs/L12_STUDIO_TEST.md`.
+
+L13 written (type-checked with luau-lsp: no new diagnostics in the L13/restyled files; pre-existing errors remain in
+`LockerUI` and `InventoryUI` on untouched lines. Lune-tested, stylua-clean, selene run; NOT run in Studio): daily login reward
+(GDD Phase 3 P3-14) + full UI restyle to the three reference images.
+Daily reward: `DailyRewardConfig` (7-day [PROPOSED] mock label/rarity/icon track, display only; items never enter session
+inventory) + pure `DailyRewardMath` (WIB day key / reset countdown, NormalizeState, Evaluate, Claim, RewardForDay wraps past the
+cycle, Payload, ValidateReward, RewardId) + server `DailyRewardService` (last in relevant order after RewardService; listens to
+ProgressionService.Loaded, PlayerRemoving and remotes; nothing calls it) + client `DailyRewardController` and `DailyRewardUI`
+("Hadiah" button at right slot 1, ornate 660x496 panel, 7 cards, Day 7 grand prize, rarity pills, streak bar, countdown to
+00:00 WIB via `workspace:GetServerTimeNow()` offset, auto-open once per WIB day when claimable, pending timeout 6 s) + tunables
+`GameConfig.DailyReward` (Enabled, CycleLength 7, UtcOffsetHours 7, RolloverCheckSeconds 30, RewardSource "Daily",
+RewardIdPrefix "Daily:", RateLimit, RequestRateLimit, LogSize) + `Rewards.Sources.Daily = { Capped = false }`. State lives in
+`PlayerProgression.dailyReward = { lastClaimDay, streak, lastClaimAt }` (ProgressionData defaults 0, Migrate cleans, IsValid
+checks, ClientView copies; schemaVersion stays 1, no new DataStore). Model [PROPOSED]: consecutive WIB claims advance Day 1 ->
+Day 7, next day wraps to Day 1, a missed WIB day resets to Day 1, no auto-claim, closing UI never claims or loses anything.
+Rules (do not weaken): server computes dayKey from `os.time()` + UtcOffsetHours, client sends no args/amounts; claim ladder
+rate limit -> Enabled -> progression available -> evaluate -> reward config valid -> `RewardService.Grant(player, {rewardId =
+"Daily:<dayKey>", source = "Daily", coins, xp})` -> `ProgressionService.Mutate` save state. Already claimed same day answers
+`AlreadyClaimed`; if the state save fails after payment it answers `SaveFailed`, and retrying gets `Duplicate` from
+RewardService (no double pay) and saves the state then (`Claimed`, duplicate=true). Progression unavailable: payload
+available=false/claimable=false, claim `Unavailable`, nothing paid/saved. Remotes: `RequestDailyReward` / `DailyRewardClaim`
+(C->S, no args), `DailyRewardUpdated` (S->C Payload), `DailyRewardResult` (S->C ResultPayload). Rollover loop pushes fresh
+payload when the WIB day changes. Audit: `DailyRewardService.GetLog(userId?)`, Telemetry `daily_reward`, Claimed signal; every
+payment also in RewardService log/source Daily.
+UI restyle: `UIKit` holds the theme tokens/helpers (`panelChrome`, `gilded`, `heading`, `flourishTitle`, `primaryButton`,
+`goldGradient`, `rarityColor`, `bar`, `pill`, `tabBar`, `menuButton`, etc.) and all existing controllers were updated to the
+same look (gold serif uppercase titles, slate-gold panels, dark text on gold buttons, gold hover, warm error text, selected
+tabs dark text, rarity colors, gilded floating panels). Older panels still use fixed sizes and were NOT mobile-audited;
+`applyScale`/`touchHeight` remain opt-in. Intentional local colors kept for owned/Robux greens and HUD/ghost states.
+Tests: `lune run tests/daily_reward_math` (118), `lune run tests/daily_reward_service` (67; fake DataStore, real
+Progression+Reward+DailyReward, clock control, rejoin, rate limits, failed state save healing, unavailable, disabled, rollover
+push); `tests/run.luau` gained dailyReward Migrate/IsValid/ClientView checks (pre-existing failure "animals only by day" in
+`MonsterMath.AnimalTarget` RaidActive remains, unrelated). `release_check.py` passes. Studio list: `docs/L13_STUDIO_TEST.md`
+(still to be run). Known toolchain notes: luau-lsp reports pre-existing diagnostics in other files (MonsterService,
+InventoryService, CombatAnim, etc.) and selene reports a pre-existing `if_same_then_else` error in `BuildController.luau`
+plus warnings outside L13. Not in L13: automatic claim, per-day different cycle lengths, storing mock items in inventory,
+English Locale strings, real art icons for reward cards.
+
+Combat / gathering / ranged pass (written after L13; stylua + selene clean on the touched files, luau-lsp clean on them
+except pre-existing diagnostics, `lune run tests/run` 117 passed / 1 pre-existing failure, NOT run in Studio):
+PC attack is a plain left click on the world (`CombatHUD`: `InputBegan` MouseButton1, skipped when the click landed on a
+GUI or when build mode owns it; R stays as a keyboard fallback and the on-screen button for touch). The aim is the world
+POINT under the cursor (`aimPoint`, camera ray, local character excluded) and is sent as the optional `AttackRequest`
+argument; the client turns the character toward it, the server flattens / validates it (`aimDirection` / `aim3D`: NaN,
+infinity and > 700 studs rejected). Hit forgiveness in `GameConfig.Combat`: `RangeTolerance` (2.5 studs added to the melee
+range AND the ray length) and `ArcToleranceDegrees` (45 extra cone, used only when the aimed cone found nothing) - with the
+cursor aim these fix "kelihatan kena tapi tidak masuk". Ranged trial: `HuntingBow` = server hitscan ray from the chest
+(`AimOriginHeight`), new S->C remote `RangedShot` draws exactly the path the server resolved, one `Arrow` leaves the bag
+per accepted shot BEFORE the cooldown is taken (empty quiver = `combat.blocked.NoAmmo`, never locks the weapon). New data:
+`WeaponSpec.Ranged` / `AmmoItem`, `SwingStyle` "Draw", items `HuntingBow` + `Arrow`, recipes `HuntingBow` (Hand) and
+`Arrow` (6 per craft, Hand). Gathering now needs the right tool HELD (`ResourceService` reads
+`InventoryService.GetSelectedRef`; owning it in the bag is not enough, GDD 6.3) with two codes: `NeedAxe`/`NeedPickaxe`
+(not owned or tier too low) and `HoldTool` (owned but not in hand) - both in Locale id + en. To keep the opening playable
+the first axe / pickaxe recipes (Wood + Stone) are fed by `GameConfig.StarterKit` (StoneAxe, StonePickaxe, HuntingBow,
+20 Arrow), granted to every player at session start and on late join by `SessionService.grantStarterKit` (guarded so a
+reconnect in the same session never gets a second copy); `GameConfig.Dev.GrantStarterTools` is false now. Swing poses in
+`CombatAnim.SWING_POSES` carry hips and legs (root lean + stance) for every style, plus a `Draw` pose (nock, draw to the
+cheek, release) and a hitmarker flash in `CombatHUD`. Not verified in Studio: click-to-aim feel, bow balance, the
+`StarterKit` on a real session, and whether left-click collides with any future interaction.

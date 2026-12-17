@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
+local UIKit = require(script.Parent.UIKit)
 
 local ShopPreview = {}
 ShopPreview.__index = ShopPreview
@@ -76,7 +77,7 @@ end
 -- `parent` gets one ViewportFrame (size set by the caller afterwards through `.Frame`).
 function ShopPreview.new(parent: Instance)
 	local frame = Instance.new("ViewportFrame")
-	frame.BackgroundColor3 = Color3.fromRGB(20, 23, 31)
+	frame.BackgroundColor3 = UIKit.COLOR_PANEL_DEEP
 	frame.BorderSizePixel = 0
 	frame.Ambient = Color3.fromRGB(190, 190, 200)
 	frame.LightColor = Color3.fromRGB(255, 255, 255)
@@ -93,7 +94,7 @@ function ShopPreview.new(parent: Instance)
 	caption.BackgroundTransparency = 1
 	caption.Font = Enum.Font.GothamMedium
 	caption.TextSize = 14
-	caption.TextColor3 = Color3.fromRGB(235, 238, 245)
+	caption.TextColor3 = UIKit.COLOR_TEXT
 	caption.Text = ""
 	caption.Parent = frame
 
@@ -151,7 +152,7 @@ function ShopPreview.Show(self: any, item: CosmeticConfig.Item?)
 		self._swatch.BackgroundColor3 = rgb(item.Trail)
 		self._swatch.Visible = true
 		self._caption.Text = "Jejak langkah"
-		self._caption.TextColor3 = Color3.fromRGB(235, 238, 245)
+		self._caption.TextColor3 = UIKit.COLOR_TEXT
 	end
 	if item and item.Category == "Emote" and item.AnimationId and item.AnimationId ~= "" then
 		local humanoid = model:FindFirstChildOfClass("Humanoid")

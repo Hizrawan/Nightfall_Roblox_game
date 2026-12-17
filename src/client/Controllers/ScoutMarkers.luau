@@ -105,7 +105,12 @@ function ScoutMarkers.Start()
 			end
 			if lootRadius > 0 then
 				for _, bag in CollectionService:GetTagged("LootBag") do
-					if bag:IsA("BasePart") and (bag.Position - origin).Magnitude <= lootRadius then
+					-- Graybox bags are Parts; template bags are Models (pivot at the sack base).
+					local bagPos = if bag:IsA("BasePart")
+						then bag.Position
+						elseif bag:IsA("Model") then bag:GetPivot().Position
+						else nil
+					if bagPos and (bagPos - origin).Magnitude <= lootRadius then
 						mark(bag, "Loot Bag", UIKit.COLOR_DAY, seen)
 					end
 				end

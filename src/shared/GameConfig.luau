@@ -50,7 +50,7 @@ local GameConfig = {
 		MinPlayers = 1,
 		LobbyCountdown = 30, -- seconds between Start and teleport; lower it for quick tests
 		SessionDuration = 30 * MINUTE, -- short session for testing (GDD Bab 23.4)
-		GrantStarterTools = true, -- Stone Axe + Pickaxe on spawn (see the hand-gathering note in ResourceConfig)
+		GrantStarterTools = false, -- superseded by GameConfig.StarterKit (granted to every player); keep false to avoid duplicates
 		GrantClaimFlag = true, -- one Claim Flag on spawn so M6 can be tested without crafting first
 		GrantStarterMaterials = true, -- test materials so the whole recipe list can be crafted
 		StarterMaterials = { Wood = 60, Stone = 30, Fiber = 20, Scrap = 6 },
@@ -215,6 +215,12 @@ local GameConfig = {
 		CombatTagDuration = 30, -- logging out while tagged still drops loot (GDD 12.2)
 		RespawnProtection = 10, -- ends early when the player attacks
 		AttackArcDegrees = 100,
+		-- Hit forgiveness (fixes "kelihatan kena tapi tidak masuk"): the server sees the attacker
+		-- slightly behind the client, and a target keeps moving during the wind-up. Both values
+		-- only ever widen a hit, never create one out of nothing. PROPOSED, tune by playtest.
+		RangeTolerance = 2.5, -- studs added to every melee range / ray length check
+		ArcToleranceDegrees = 45, -- extra cone used only when the aimed direction found nothing
+		AimOriginHeight = 1.4, -- studs above the root: where a ranged shot leaves the character
 		RespawnMinEnemyDistance = 80, -- from the killer and every hostile player (GDD 12.2)
 		RespawnCandidates = 16, -- random points tried when picking a respawn spot
 		RateLimit = { Max = 6, Window = 2 }, -- attack requests per player per window
@@ -415,6 +421,21 @@ local GameConfig = {
 		TrailMinTransparency = 0.4, -- an effect may never hide the player (GDD 8.1)
 	},
 
+	-- L13 / GDD Phase 3 P3-14 daily login reward. The 7-day track and its mock placeholder item labels
+	-- live in DailyRewardConfig; these are the tunables. The claim day boundary is 00:00 WIB, the same
+	-- clock as missions and the shop. State is stored in PlayerProgression.dailyReward (no new DataStore).
+	DailyReward = {
+		Enabled = true, -- false: claims refuse with "Disabled" and the client hides the panel
+		CycleLength = 7, -- days in the streak track (DailyRewardConfig.Track has 7 entries)
+		UtcOffsetHours = 7, -- day boundary: 00:00 WIB (Q-06)
+		RolloverCheckSeconds = 30, -- how often a running server notices the day changed and pushes new state
+		RewardSource = "Daily", -- must exist in Rewards.Sources (Capped = false)
+		RewardIdPrefix = "Daily:", -- reward id = Daily:<dayKey> (idempotent: one payment per WIB day)
+		RateLimit = { Max = 4, Window = 3 }, -- DailyRewardClaim per player
+		RequestRateLimit = { Max = 8, Window = 5 }, -- RequestDailyReward per player
+		LogSize = 100, -- claim audit entries kept in memory per server
+	},
+
 	-- L9 beginner guide (GDD Phase 2 Bab 10). Steps and hints are data in TutorialConfig; these are the tunables.
 	-- The guide is a checklist inside the player's first real sessions (not a separate server): completing every step
 	-- pays `RewardCoins` once and grants the CosmeticConfig.TutorialRewards kit; skipping pays nothing.
@@ -466,6 +487,7 @@ local GameConfig = {
 			XpVictory = { Capped = true }, -- L3
 			XpSession = { Capped = true }, -- L3
 			Mission = { Capped = false }, -- L5
+			Daily = { Capped = false }, -- L13 / GDD P3-14 daily login reward (id Daily:<dayKey>, once per WIB day)
 			RankUp = { Capped = false }, -- L3
 			Achievement = { Capped = false }, -- L4
 			Tutorial = { Capped = false }, -- L9 (paid once per account: id "Tutorial:done", see GameConfig.Tutorial)
@@ -587,6 +609,17 @@ local GameConfig = {
 		RespawnTimer = { Min = 5, Max = 15 }, -- grows gradually
 		MinGroupDistance = 150, -- PROPOSED (GDD Bab 5.3), best-effort on the beach arc
 		MemberSpawnRadius = 10, -- team members spawn within this radius of their zone centre
+	},
+
+	-- Items every player receives once when a session starts (and on a late join). Required now
+	-- that gathering only works while the right tool is HELD (ResourceService): the first
+	-- StoneAxe / StonePickaxe recipes need Wood + Stone, which needs those very tools. The bow is
+	-- here so the trial ranged weapon can be tried without crafting. All PROPOSED (GDD starter kit).
+	StarterKit = {
+		StoneAxe = 1,
+		StonePickaxe = 1,
+		HuntingBow = 1,
+		Arrow = 20,
 	},
 }
 

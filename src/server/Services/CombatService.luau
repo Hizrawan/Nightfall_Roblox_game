@@ -1,6 +1,8 @@
 --!strict
--- CombatService (GDD Bab 12, 19.3.11): server-side melee hit detection, damage, combat tag, kill
--- credit, death -> full loot, respawn protection and respawn spot. The client only says "swing".
+-- CombatService (GDD Bab 12, 19.3.11): server-side hit detection, damage, combat tag, kill
+-- credit, death -> full loot, respawn protection and respawn spot. Melee is a cone check after
+-- the wind-up; the one trial ranged weapon (HuntingBow) is a server raycast. The client only
+-- says "swing" and sends the world point it aimed at; the server validates and decides.
 -- `PlayerKilled` (victim, killer?, cause) fires on every death; killer is set only for a valid PvP
 -- defeat (GDD 8.4), which RecruitmentService (M15) will use.
 
@@ -123,7 +125,7 @@ local function weaponOf(player: Player): (CombatConfig.WeaponSpec, Types.Invento
 	return best, bestRef, bestId
 end
 
--- Horizontal unit vector from an optional client aim vector, falling back to the character look.
+-- Horizontal unit vector from an optional client aim point, falling back to the character look.
 local function flatUnit(vector: Vector3, fallback: Vector3): Vector3
 	local flat = Vector3.new(vector.X, 0, vector.Z)
 	if flat.X == flat.X and flat.Z == flat.Z and flat.Magnitude > 0.05 then
@@ -140,27 +142,48 @@ local function flatUnit(vector: Vector3, fallback: Vector3): Vector3
 	return Vector3.new(0, 0, -1)
 end
 
-local function aimFrom(aim: unknown, root: BasePart): Vector3
+-- Sanity bound for a client-supplied world point (the client raycasts at most ~600 studs).
+local MAX_AIM_DISTANCE = 700
+
+-- Flat direction from the attacker toward the aim POINT the client sent (the world position the
+-- cursor / crosshair was on at click time). Untrusted: NaN, infinity and absurd distances are
+-- rejected and the character look is used instead.
+local function aimDirection(point: unknown, root: BasePart): Vector3
 	local fallback = root.CFrame.LookVector
-	if typeof(aim) == "Vector3" then
-		local candidate = aim :: Vector3
-		if
-			candidate.X == candidate.X
-			and candidate.Z == candidate.Z
-			and math.abs(candidate.X) < math.huge
-			and math.abs(candidate.Z) < math.huge
-		then
-			return flatUnit(candidate, fallback)
+	if typeof(point) == "Vector3" then
+		local candidate = point :: Vector3
+		local dx = candidate.X - root.Position.X
+		local dz = candidate.Z - root.Position.Z
+		-- dx == dx is false for NaN; the magnitude bound also rejects infinity.
+		if dx == dx and dz == dz then
+			local flat = Vector3.new(dx, 0, dz)
+			local magnitude = flat.Magnitude
+			if magnitude > 0.05 and magnitude < MAX_AIM_DISTANCE then
+				return flat.Unit
+			end
 		end
 	end
 	return flatUnit(fallback, Vector3.new(0, 0, -1))
+end
+
+-- Full 3D direction from `origin` (the shooter's chest) toward the aim point, for ranged shots.
+local function aim3D(point: unknown, origin: Vector3, root: BasePart): Vector3
+	if typeof(point) == "Vector3" then
+		local delta = (point :: Vector3) - origin
+		local magnitude = delta.Magnitude
+		if magnitude == magnitude and magnitude > 0.05 and magnitude < MAX_AIM_DISTANCE then
+			return delta / magnitude
+		end
+	end
+	return root.CFrame.LookVector
 end
 
 local function findTarget(
 	attacker: Player,
 	root: BasePart,
 	range: number,
-	look: Vector3
+	look: Vector3,
+	arcDegrees: number
 ): (Player?, BasePart?)
 	local bestPlayer: Player? = nil
 	local bestRoot: BasePart? = nil
@@ -172,7 +195,7 @@ local function findTarget(
 				local delta = otherRoot.Position - root.Position
 				if
 					delta.Magnitude <= bestDistance
-					and CombatMath.InArc(look.X, look.Z, delta.X, delta.Z, CONFIG.AttackArcDegrees)
+					and CombatMath.InArc(look.X, look.Z, delta.X, delta.Z, arcDegrees)
 					and clearPath(root.Position, otherRoot.Position)
 				then
 					bestPlayer, bestRoot, bestDistance = other, otherRoot, delta.Magnitude
@@ -183,7 +206,60 @@ local function findTarget(
 	return bestPlayer, bestRoot
 end
 
--- Swing at a wall or door straight ahead. BuildingService only accepts damage during Raid Active.
+-- Walks up from a raycast hit to the nearest ancestor carrying `attribute` (a structure piece or
+-- a monster model), or nil.
+local function attributeAncestor(inst: Instance, attribute: string): Instance?
+	local current: Instance? = inst
+	while current do
+		if current:GetAttribute(attribute) ~= nil then
+			return current
+		end
+		current = current.Parent
+	end
+	return nil
+end
+
+-- The player whose character contains `inst`, or nil (terrain, props, monsters).
+local function playerFromPart(inst: Instance): Player?
+	local current: Instance? = inst
+	while current do
+		if current:IsA("Model") then
+			local found = Players:GetPlayerFromCharacter(current)
+			if found then
+				return found
+			end
+		end
+		current = current.Parent
+	end
+	return nil
+end
+
+-- Damage one structure piece a swing / ray landed on. BuildingService only accepts damage during
+-- Raid Active; own-group pieces and safe zones are refused. Returns true when damage landed.
+local function damageStructure(
+	player: Player,
+	root: BasePart,
+	spec: CombatConfig.WeaponSpec,
+	piece: Instance
+): boolean
+	local group = GroupService.GetGroupOf(player)
+	if group and piece:GetAttribute("OwnerGroupId") == group.id then
+		return false
+	end
+	-- Safe zones block every kind of outgoing damage, structures included.
+	if inSafeZone(root.Position) then
+		send(player, { kind = "Blocked", reason = "SafeZone" })
+		return false
+	end
+	local damage = spec.Damage * GameConfig.Building.MeleeStructureMultiplier
+	local ok = BuildingService.DamagePiece(piece:GetAttribute("PieceId") :: string, damage, player)
+	if ok then
+		send(player, { kind = "Hit", amount = math.ceil(damage) })
+	end
+	return ok
+end
+
+-- Swing at a wall or door straight ahead (melee raycast along the aim direction).
 local function hitStructure(
 	player: Player,
 	root: BasePart,
@@ -198,7 +274,8 @@ local function hitStructure(
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { structures }
-	local result = workspace:Raycast(root.Position, look * spec.Range, params)
+	local result =
+		workspace:Raycast(root.Position, look * (spec.Range + CONFIG.RangeTolerance), params)
 	local hit: Instance? = if result then result.Instance else nil
 	while hit and hit:GetAttribute("PieceId") == nil do
 		hit = hit.Parent
@@ -206,21 +283,7 @@ local function hitStructure(
 	if not hit then
 		return false
 	end
-	local group = GroupService.GetGroupOf(player)
-	if group and hit:GetAttribute("OwnerGroupId") == group.id then
-		return false
-	end
-	-- Safe zones block every kind of outgoing damage, structures included.
-	if inSafeZone(root.Position) then
-		send(player, { kind = "Blocked", reason = "SafeZone" })
-		return false
-	end
-	local damage = spec.Damage * GameConfig.Building.MeleeStructureMultiplier
-	local ok = BuildingService.DamagePiece(hit:GetAttribute("PieceId") :: string, damage, player)
-	if ok then
-		send(player, { kind = "Hit", amount = math.ceil(damage) })
-	end
-	return ok
+	return damageStructure(player, root, spec, hit)
 end
 
 -- A swing that lands on a monster. Safe zones block it like PvP (no sniping from the safe zone).
@@ -253,8 +316,76 @@ local function hitMonster(
 	return true
 end
 
+-- Damage rules shared by melee and ranged hits on a player: relation, safe zones, respawn
+-- protection, combat tag, kill credit bookkeeping and the feedback to both sides. Returns true
+-- only when health was really removed (so the caller can wear the weapon / count activity).
+local function applyPlayerHit(
+	attacker: Player,
+	attackerState: State,
+	target: Player,
+	spec: CombatConfig.WeaponSpec,
+	attackerRoot: BasePart,
+	targetRoot: BasePart
+): boolean
+	local targetState = stateOf(target)
+	local relation = GroupService.GetRelation(attacker, target)
+	local blocked: string? = nil
+	local friendlyFire = (relation == "Team" and GameConfig.Social.FriendlyFire.Team)
+		or (relation == "Alliance" and GameConfig.Social.FriendlyFire.Alliance)
+	if relation ~= "Enemy" and relation ~= "Neutral" and not friendlyFire then
+		blocked = "Teammate"
+	elseif inSafeZone(attackerRoot.Position) or inSafeZone(targetRoot.Position) then
+		blocked = "SafeZone"
+	elseif targetState.protectedUntil > os.clock() then
+		blocked = "Protected"
+	end
+	if blocked then
+		send(attacker, { kind = "Blocked", reason = blocked })
+		return false
+	end
+
+	local humanoid = living(target)
+	if not humanoid then
+		return false
+	end
+	local now = os.clock()
+	targetState.lastDamager = attacker.UserId
+	targetState.lastDamageAt = now
+	targetState.taggedUntil = now + CONFIG.CombatTagDuration
+	attackerState.taggedUntil = now + CONFIG.CombatTagDuration
+	humanoid.Health -= spec.Damage
+	send(attacker, { kind = "Hit", amount = spec.Damage, name = target.DisplayName })
+	send(target, { kind = "Hurt", amount = spec.Damage, name = attacker.DisplayName })
+	ActionAnim.Player(target, "Hurt")
+	return true
+end
+
+-- Closest player and monster along the aimed cone, with ONE wider-cone retry when the aimed
+-- cone finds nothing at all: a target that stepped sideways during the wind-up still takes the
+-- hit the player clearly lined up. Kept in its own function so the caller's locals are assigned
+-- once (Luau loses its nil-refinement after a nested re-assignment).
+local function findAimed(
+	attacker: Player,
+	root: BasePart,
+	range: number,
+	look: Vector3
+): (Player?, BasePart?, MonsterService.Hit?)
+	local arc = CONFIG.AttackArcDegrees
+	local target, targetRoot = findTarget(attacker, root, range, look, arc)
+	local monsterHit = MonsterService.FindHit(root.Position, look, range, arc)
+	if target == nil and monsterHit == nil then
+		arc += CONFIG.ArcToleranceDegrees
+		target, targetRoot = findTarget(attacker, root, range, look, arc)
+		monsterHit = MonsterService.FindHit(root.Position, look, range, arc)
+	end
+	return target, targetRoot, monsterHit
+end
+
 -- Resolves the hit check after the animation wind-up. Uses the direction captured at click
 -- time and re-checks everything (alive, token, range, line of sight) at the moment of impact.
+-- Range is widened by RangeTolerance (the server sees the attacker slightly behind the client)
+-- and, when the aimed cone finds nothing, one retry uses a wider cone so a target that stepped
+-- sideways during the wind-up still takes the hit the player clearly lined up.
 local function resolveSwing(
 	player: Player,
 	state: State,
@@ -270,13 +401,11 @@ local function resolveSwing(
 	if not root then
 		return
 	end
-	local now = os.clock()
 
-	local target, targetRoot = findTarget(player, root, spec.Range, look)
+	local range = spec.Range + CONFIG.RangeTolerance
+	local target, targetRoot, monsterHit = findAimed(player, root, range, look)
 
 	-- Monsters and wildlife: the nearer of the closest monster and the closest player is hit.
-	local monsterHit =
-		MonsterService.FindHit(root.Position, look, spec.Range, CONFIG.AttackArcDegrees)
 	if monsterHit then
 		local playerDistance = if targetRoot
 			then (targetRoot.Position - root.Position).Magnitude
@@ -296,39 +425,93 @@ local function resolveSwing(
 		return
 	end
 
-	local targetState = stateOf(target)
-	local relation = GroupService.GetRelation(player, target)
-	local blocked: string? = nil
-	local friendlyFire = (relation == "Team" and GameConfig.Social.FriendlyFire.Team)
-		or (relation == "Alliance" and GameConfig.Social.FriendlyFire.Alliance)
-	if relation ~= "Enemy" and relation ~= "Neutral" and not friendlyFire then
-		blocked = "Teammate"
-	elseif inSafeZone(root.Position) or inSafeZone(targetRoot.Position) then
-		blocked = "SafeZone"
-	elseif targetState.protectedUntil > now then
-		blocked = "Protected"
+	if applyPlayerHit(player, state, target, spec, root, targetRoot) then
+		if ref then
+			InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
+		end
+		CombatService.DamageDealt:Fire(player)
 	end
-	if blocked then
-		send(player, { kind = "Blocked", reason = blocked })
+end
+
+-- Resolves a ranged shot after the draw wind-up: one server raycast from the character's chest
+-- toward the aim POINT captured at click time (validated in aim3D). The tracer remote is fired
+-- with the real path, so every client draws exactly what the server resolved. Ammo was already
+-- consumed when the shot was accepted.
+local function resolveRanged(
+	player: Player,
+	state: State,
+	token: number,
+	spec: CombatConfig.WeaponSpec,
+	ref: Types.InventoryItemRef?,
+	weaponId: string?,
+	point: unknown
+)
+	if not open or states[player.UserId] ~= state or state.died or state.swingToken ~= token then
+		return
+	end
+	local character = player.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if
+		not character
+		or not humanoid
+		or humanoid.Health <= 0
+		or not root
+		or not root:IsA("BasePart")
+	then
 		return
 	end
 
-	local humanoid = living(target)
-	if not humanoid then
+	local origin = root.Position + Vector3.new(0, CONFIG.AimOriginHeight, 0)
+	local direction = aim3D(point, origin, root)
+	local length = spec.Range + CONFIG.RangeTolerance
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	local result = workspace:Raycast(origin, direction * length, params)
+	local endPos = if result then result.Position else origin + direction * length
+	Remotes.get("RangedShot"):FireAllClients(player, origin, endPos, weaponId)
+
+	if inSafeZone(root.Position) then
+		send(player, { kind = "Blocked", reason = "SafeZone" })
 		return
 	end
-	targetState.lastDamager = player.UserId
-	targetState.lastDamageAt = now
-	targetState.taggedUntil = now + CONFIG.CombatTagDuration
-	state.taggedUntil = now + CONFIG.CombatTagDuration
-	humanoid.Health -= spec.Damage
-	if ref then
-		InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
+	if not result then
+		return
 	end
-	send(player, { kind = "Hit", amount = spec.Damage, name = target.DisplayName })
-	send(target, { kind = "Hurt", amount = spec.Damage, name = player.DisplayName })
-	ActionAnim.Player(target, "Hurt")
-	CombatService.DamageDealt:Fire(player)
+
+	local hit = result.Instance
+	local piece = attributeAncestor(hit, "PieceId")
+	if piece then
+		if damageStructure(player, root, spec, piece) and ref then
+			InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
+		end
+		return
+	end
+
+	local monsterModel = attributeAncestor(hit, "MonsterId")
+	if monsterModel then
+		local hitInfo: MonsterService.Hit = {
+			id = monsterModel:GetAttribute("MonsterId") :: number,
+			defId = monsterModel:GetAttribute("DefId") :: string,
+			distance = (endPos - origin).Magnitude,
+		}
+		if hitMonster(player, spec, ref, hitInfo) then
+			CombatService.DamageDealt:Fire(player)
+		end
+		return
+	end
+
+	local victim = playerFromPart(hit)
+	if victim and victim ~= player then
+		local _, victimRoot = living(victim)
+		if victimRoot and applyPlayerHit(player, state, victim, spec, root, victimRoot) then
+			if ref then
+				InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
+			end
+			CombatService.DamageDealt:Fire(player)
+		end
+	end
 end
 
 local function attack(player: Player, aim: unknown)
@@ -346,13 +529,28 @@ local function attack(player: Player, aim: unknown)
 	end
 	local spec, ref, weaponId = weaponOf(player)
 	local anim = CombatConfig.GetSwingAnimation(weaponId)
+
+	-- Ranged: one ammo item leaves the inventory per accepted shot. Checked before the cooldown
+	-- is taken, so an empty quiver never locks the weapon (the player just sees NoAmmo).
+	if spec.Ranged then
+		local ammo = spec.AmmoItem
+		if ammo and InventoryService.CountItem(player, ammo) < 1 then
+			send(player, { kind = "Blocked", reason = "NoAmmo" })
+			return
+		end
+		if ammo then
+			InventoryService.RemoveItem(player, ammo, 1)
+		end
+	end
+
 	state.nextSwing = now + spec.Cooldown
 	state.swingToken += 1
 	local token = state.swingToken
 	-- The client turns its own character toward the aim before sending; the server never writes
 	-- the root CFrame (that fights the client's character controller and made the avatar snap
-	-- sideways). The aim direction is only used for the cone / structure ray after validation.
-	local direction = aimFrom(aim, root)
+	-- sideways). `aim` is the world POINT the cursor was on: melee flattens it into a direction,
+	-- ranged keeps it as the ray destination, both after validation.
+	local direction = aimDirection(aim, root)
 
 	-- Attacking gives up respawn protection (GDD 12.2).
 	if state.protectedUntil > now then
@@ -365,7 +563,11 @@ local function attack(player: Player, aim: unknown)
 	end
 
 	Remotes.get("SwingAnimation"):FireAllClients(player, weaponId)
-	task.delay(anim.Windup, resolveSwing, player, state, token, spec, ref, direction)
+	if spec.Ranged then
+		task.delay(anim.Windup, resolveRanged, player, state, token, spec, ref, weaponId, aim)
+	else
+		task.delay(anim.Windup, resolveSwing, player, state, token, spec, ref, direction)
+	end
 end
 
 -- Full loot: empties the inventory into a bag on the ground under the character.
@@ -582,8 +784,9 @@ function CombatService.Init()
 end
 
 function CombatService.Start()
-	-- Optional argument: the client's camera aim direction (Vector3). Untrusted: validated in
-	-- aimFrom and only used as the cone/ray direction after all server checks run.
+	-- Optional argument: the world POINT the client aimed at (Vector3, cursor / crosshair at
+	-- click time). Untrusted: validated in aimDirection / aim3D and only used as the cone or ray
+	-- destination after all server checks run.
 	attackRemote.OnServerEvent:Connect(function(player: Player, aim: unknown)
 		if limiter:check(player) then
 			attack(player, aim)

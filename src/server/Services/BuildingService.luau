@@ -26,6 +26,7 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
@@ -67,6 +68,7 @@ type Piece = {
 	doorOpen: boolean,
 	doorClosedCFrame: CFrame?,
 	doorOpenCFrame: CFrame?,
+	doorHinge: Vector3?, -- template doors: world point on the hinge axis (open = rotate closed about it)
 }
 
 type Plan = {
@@ -371,11 +373,55 @@ local WOOD = Color3.fromRGB(150, 110, 70)
 local DARK_WOOD = Color3.fromRGB(105, 74, 48)
 local STONE = Color3.fromRGB(122, 118, 110)
 
+-- A designer template in ServerStorage.BuildingModels (PropModelInstaller) wins over the graybox.
+-- Template pivots are authored: Foundation bottom-centre, Wall/Door the foundation-top line (the
+-- skirt hangs below), Roof bottom-centre -- exactly the frames used here.
+local function buildingTemplate(pieceId: string): Model?
+	local folder = ServerStorage:FindFirstChild("BuildingModels")
+	local template = folder and folder:FindFirstChild(pieceId)
+	if template and template:IsA("Model") then
+		return template
+	end
+	return nil
+end
+
 -- Graybox visuals; real models replace them later (GDD Bab 18.2). Returns the model and, for
--- doors, the panel's closed and open CFrames.
-local function buildModel(plan: Plan): (Model, CFrame?, CFrame?)
+-- doors, the panel's closed and open CFrames (templates return the hinge point instead of open).
+local function buildModel(plan: Plan): (Model, CFrame?, CFrame?, Vector3?)
 	local def = plan.def
 	local slot = plan.slot
+	local template = buildingTemplate(def.Id)
+	if template then
+		local clone = template:Clone()
+		clone.Name = def.Id
+		for _, descendant in clone:GetDescendants() do
+			if descendant:IsA("BasePart") then
+				descendant.Anchored = true
+				descendant.CanTouch = false
+			end
+		end
+		local frame: CFrame
+		if def.Id == "Foundation" then
+			frame =
+				CFrame.new(plan.centerX, plan.surfaceY - config.FoundationThickness, plan.centerZ)
+		elseif def.Id == "Roof" then
+			frame = CFrame.new(plan.centerX, plan.surfaceY, plan.centerZ)
+		else
+			frame = CFrame.new(plan.centerX, plan.surfaceY, plan.centerZ)
+				* (if slot.Axis == "Z" then CFrame.Angles(0, math.pi / 2, 0) else CFrame.new())
+		end
+		clone:PivotTo(frame)
+		if def.Id == "Door" then
+			local panel = clone:FindFirstChild("Panel")
+			local hinge = frame * Vector3.new(-config.DoorWidth / 2, config.DoorHeight / 2, 0)
+			if panel and panel:IsA("BasePart") then
+				return clone, panel.CFrame, nil, hinge
+			end
+			warn("[BuildingService] Door template has no Panel part; using it as a static door")
+			return clone, nil, nil, nil
+		end
+		return clone, nil, nil, nil
+	end
 	local model = Instance.new("Model")
 	model.Name = def.Id
 	local main: Part
@@ -469,7 +515,19 @@ end
 
 local function setDoorOpen(piece: Piece, isOpen: boolean)
 	local panel = piece.model:FindFirstChild("Panel")
-	local target = if isOpen then piece.doorOpenCFrame else piece.doorClosedCFrame
+	local target = piece.doorClosedCFrame
+	if isOpen then
+		if piece.doorOpenCFrame then
+			target = piece.doorOpenCFrame
+		elseif piece.doorHinge and piece.doorClosedCFrame then
+			-- Template doors swing the same way as the graybox: -90 degrees about the hinge line.
+			local hinge = piece.doorHinge
+			target = CFrame.new(hinge)
+				* CFrame.Angles(0, -math.pi / 2, 0)
+				* CFrame.new(-hinge)
+				* piece.doorClosedCFrame
+		end
+	end
 	if not panel or not panel:IsA("BasePart") or not target then
 		return
 	end
@@ -578,7 +636,7 @@ function BuildingService.PlacePiece(
 	end
 
 	nextPieceNumber += 1
-	local model, closed, openFrame = buildModel(plan)
+	local model, closed, openFrame, hinge = buildModel(plan)
 	-- L12: Builder gives the pieces they place more HP.
 	local health =
 		math.floor(plan.def.Health * (1 + ClassModifiers.Get(player, "PieceHealth")) + 0.5)
@@ -598,6 +656,7 @@ function BuildingService.PlacePiece(
 		doorOpen = false,
 		doorClosedCFrame = closed,
 		doorOpenCFrame = openFrame,
+		doorHinge = hinge,
 	}
 	stampModel(piece)
 	CollectionService:AddTag(model, TAG)

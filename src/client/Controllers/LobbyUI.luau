@@ -82,9 +82,9 @@ local function makeButton(text: string, color: Color3, parent: Instance, onActiv
 	local danger = color == COLOR_DANGER
 	local textColor = COLOR_TEXT
 	if primary then
-		textColor = Color3.new(1, 1, 1)
+		textColor = UIKit.COLOR_TEXT_DARK
 	elseif danger then
-		textColor = Color3.fromRGB(255, 168, 168)
+		textColor = Color3.fromRGB(255, 190, 182)
 	end
 	local button = make("TextButton", {
 		Text = text,
@@ -118,9 +118,10 @@ local function makeButton(text: string, color: Color3, parent: Instance, onActiv
 	button.MouseButton1Up:Connect(release)
 	button.MouseLeave:Connect(release)
 	if primary then
-		UIKit.hover(button, COLOR_ACCENT, Color3.fromRGB(96, 172, 240), UIKit.COLOR_ACCENT_DEEP)
+		UIKit.stroke(button, UIKit.COLOR_GOLD_BRIGHT, 1, 0.25)
+		UIKit.hover(button, COLOR_ACCENT, UIKit.COLOR_GOLD_BRIGHT, UIKit.COLOR_ACCENT_DEEP)
 	elseif danger then
-		UIKit.hover(button, COLOR_DANGER, Color3.fromRGB(104, 44, 48), Color3.fromRGB(72, 30, 34))
+		UIKit.hover(button, COLOR_DANGER, Color3.fromRGB(104, 46, 46), Color3.fromRGB(70, 30, 32))
 	else
 		UIKit.hover(button)
 	end
@@ -160,11 +161,11 @@ local function makePanel(parent: Instance, position: UDim2, size: UDim2, title: 
 		BorderSizePixel = 0,
 	}, parent)
 	UIKit.panelChrome(panel)
-	makeLabel(title, panel, {
-		Size = UDim2.fromScale(0.94, 0.11),
+	makeLabel(string.upper(title), panel, {
+		Size = UDim2.fromScale(0.94, 0.12),
 		Position = UDim2.fromScale(0.03, 0.02),
-		Font = Enum.Font.GothamBold,
-		TextColor3 = COLOR_MUTED,
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	local content = make("Frame", {
 		Position = UDim2.fromScale(0.03, 0.15),
@@ -201,7 +202,7 @@ local function renderStatus()
 
 	if errorText and os.clock() < errorUntil then
 		text = errorText
-		color = Color3.fromRGB(255, 130, 130)
+		color = UIKit.COLOR_ERROR
 	elseif sessionState == "Lobby" then
 		local endsAt = lobby.countdownEndsAt
 		if endsAt then
@@ -255,7 +256,8 @@ local function renderMyTeam()
 	local header = if mine.kind == "Solo" then Locale.get("lobby.soloInfo") else mine.name
 	makeLabel(header, myTeamContent, {
 		Size = UDim2.fromScale(1, 0.14),
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 
 	local roster = make("ScrollingFrame", {
@@ -356,7 +358,8 @@ local function renderTeams()
 		makeLabel(team.name, card, {
 			Position = UDim2.fromScale(0.03, 0.06),
 			Size = UDim2.fromScale(0.6, 0.48),
-			Font = Enum.Font.GothamBold,
+			Font = UIKit.FONT_TITLE,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		})
 		local slots = string.format("%d/%d", team.memberCount, team.capacity)
 		makeLabel(`{team.leaderName}  -  {slots}`, card, {
@@ -534,13 +537,13 @@ local function build()
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(0.92, 0.88),
-		BackgroundColor3 = Color3.fromRGB(18, 20, 28),
+		BackgroundColor3 = UIKit.COLOR_BACKDROP,
 		BackgroundTransparency = 0.05,
 		BorderSizePixel = 0,
 		GroupTransparency = 1,
 		Visible = false,
 	}, gui)
-	make("UICorner", { CornerRadius = UDim.new(0, 14) }, main)
+	UIKit.gilded(main, 14)
 	make(
 		"UISizeConstraint",
 		{ MaxSize = Vector2.new(1000, 620), MinSize = Vector2.new(320, 240) },
@@ -550,7 +553,8 @@ local function build()
 	makeLabel(Locale.get("lobby.title"), main, {
 		Position = UDim2.fromScale(0.03, 0.015),
 		Size = UDim2.fromScale(0.6, 0.08),
-		Font = Enum.Font.GothamBlack,
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 
 	local closeButton = makeButton(Locale.get("lobby.close"), COLOR_DANGER, main, closeAndExit)

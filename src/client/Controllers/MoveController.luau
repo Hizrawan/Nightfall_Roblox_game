@@ -38,6 +38,7 @@ local function refreshButton()
 	end
 	local on = sprinting()
 	button.BackgroundColor3 = if on then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
+	button.TextColor3 = if on then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_TEXT
 	button.Text = if on then Locale.get("move.sprintOn") else Locale.get("move.sprint")
 end
 
@@ -91,7 +92,7 @@ function MoveController.Start()
 			BorderSizePixel = 0,
 			Text = Locale.get("move.sprint"),
 			TextColor3 = UIKit.COLOR_TEXT,
-			Font = Enum.Font.GothamBold,
+			Font = UIKit.FONT_TITLE,
 			TextScaled = true,
 			AutoButtonColor = false,
 		}, root)
@@ -104,6 +105,7 @@ function MoveController.Start()
 
 		local function hold(active: boolean)
 			button.BackgroundColor3 = if active then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
+			button.TextColor3 = if active then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_TEXT
 			send(active)
 		end
 		button.MouseButton1Down:Connect(function()

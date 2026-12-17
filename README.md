@@ -258,3 +258,39 @@ print(L.Publish({ ["Rewards.SessionEndCoins"] = 80 }, nil))
 Only the numbers in `LiveOpsConfig.Tunables` can be overridden, each inside its range; an invalid record is refused. Metrics are `[Telemetry]` lines (`visit`, `metrics`, `tutorial_end`).
 Checklist: `docs/L11_STUDIO_TEST.md`.
 
+## Daily login reward and UI restyle (L13)
+
+The daily login reward (GDD Phase 3 P3-14) is a 7-day [PROPOSED] track with a server-validated claim once per WIB day and
+display-only mock reward cards (real Coins/XP are paid through `RewardService`, source `Daily`, reward id `Daily:<dayKey>`;
+streak state is stored in `PlayerProgression.dailyReward`, no new DataStore). The whole UI uses the `UIKit` theme (dark
+slate panels, gold bronze trim and ornaments, gold serif uppercase titles, dark cards, rarity pills, gold gradient primary
+buttons, warm parchment text).
+
+```
+lune run tests/daily_reward_math
+lune run tests/daily_reward_service
+lune run tests/run
+python3 scripts/release_check.py
+```
+
+In Studio (API access on) the "Hadiah" button at the top right opens the panel; it also opens automatically once per WIB day
+while the reward is claimable. Closing the panel never claims or loses the reward. A claim pays only once per WIB day (a
+second tap answers `AlreadyClaimed`) and a rejoin on the same day shows it already claimed. To preview other days or simulate a
+day rollover without changing the OS clock, follow the `UtcOffsetHours` and command-bar steps in `docs/L13_STUDIO_TEST.md`
+(remember to restore `UtcOffsetHours = 7`). Full checklist: `docs/L13_STUDIO_TEST.md`.
+
+## 3D asset pack (Blender, realistic-fantasy props)
+
+54 models (held tools, food/items, stations, resource nodes, building pieces + future pieces
+like Stairs/Ramp/SpikeTrap/Watchtower/Turret) are generated from code in `art/blender/` and
+exported as GLBs in `art/out/glb/` (13 MB total, textures embedded). To use them in Studio:
+File > Import 3D a GLB into `ServerStorage/PropMeshes/<Id>`, then
+`require(game.ServerStorage.Tools.PropModelInstaller).install("<Id>")` in Edit mode. Building,
+resource, station, flag, loot and held-tool services clone the installed templates automatically
+and keep their graybox when none is installed. Full list, wired-vs-future status and the Studio
+verification checklist: `assets/README.md`. Rebuild everything with:
+
+```
+blender -b --factory-startup -P art/blender/build_nightfall.py -- "*" --sheet
+```
+

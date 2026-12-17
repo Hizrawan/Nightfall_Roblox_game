@@ -67,9 +67,9 @@ local function makeButton(text: string, color: Color3, parent: Instance, onActiv
 	local danger = color == UIKit.COLOR_DANGER_SOFT
 	local textColor = UIKit.COLOR_TEXT
 	if primary then
-		textColor = Color3.new(1, 1, 1)
+		textColor = UIKit.COLOR_TEXT_DARK
 	elseif danger then
-		textColor = Color3.fromRGB(255, 168, 168)
+		textColor = Color3.fromRGB(255, 190, 182)
 	end
 	local button = make("TextButton", {
 		Text = text,
@@ -91,18 +91,14 @@ local function makeButton(text: string, color: Color3, parent: Instance, onActiv
 		PaddingBottom = UDim.new(0, 3),
 	}, button)
 	if primary then
-		UIKit.hover(
-			button,
-			UIKit.COLOR_ACCENT,
-			Color3.fromRGB(96, 172, 240),
-			UIKit.COLOR_ACCENT_DEEP
-		)
+		UIKit.stroke(button, UIKit.COLOR_GOLD_BRIGHT, 1, 0.25)
+		UIKit.hover(button, UIKit.COLOR_ACCENT, UIKit.COLOR_GOLD_BRIGHT, UIKit.COLOR_ACCENT_DEEP)
 	elseif danger then
 		UIKit.hover(
 			button,
 			UIKit.COLOR_DANGER_SOFT,
-			Color3.fromRGB(104, 44, 48),
-			Color3.fromRGB(72, 30, 34)
+			Color3.fromRGB(104, 46, 46),
+			Color3.fromRGB(70, 30, 32)
 		)
 	else
 		UIKit.hover(button)
@@ -127,7 +123,7 @@ end
 
 local function showToast(text: string, isError: boolean)
 	toastLabel.Text = text
-	toastLabel.TextColor3 = if isError then Color3.fromRGB(255, 130, 130) else UIKit.COLOR_TEXT
+	toastLabel.TextColor3 = if isError then UIKit.COLOR_ERROR else UIKit.COLOR_TEXT
 	toastLabel.Visible = true
 	toastUntil = os.clock() + TOAST_DURATION
 end
@@ -186,7 +182,8 @@ local function renderRecipe(
 	makeLabel(itemName(recipe.ResultItem), card, {
 		Position = UDim2.fromScale(0.03, 0.05),
 		Size = UDim2.fromScale(0.62, 0.27),
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	makeLabel(ingredientsText(recipe, state), card, {
 		Position = UDim2.fromScale(0.03, 0.34),
@@ -210,7 +207,7 @@ local function renderRecipe(
 	makeLabel(info, card, {
 		Position = UDim2.fromScale(0.03, 0.7),
 		Size = UDim2.fromScale(0.64, 0.24),
-		TextColor3 = if stationOk then UIKit.COLOR_MUTED else Color3.fromRGB(255, 130, 130),
+		TextColor3 = if stationOk then UIKit.COLOR_MUTED else UIKit.COLOR_ERROR,
 	})
 
 	local affordable = true
@@ -228,10 +225,8 @@ local function renderRecipe(
 end
 
 local function renderPlaceables(state: Types.InventoryPayload, order: number)
-	makeLabel(Locale.get("craft.placeHeader"), list, {
+	UIKit.heading(list, Locale.get("craft.placeHeader"), {
 		Size = UDim2.new(1, -6, 0, 26),
-		Font = Enum.Font.GothamBold,
-		TextColor3 = UIKit.COLOR_MUTED,
 		LayoutOrder = order,
 	})
 
@@ -398,12 +393,19 @@ local function build()
 		{ MinSize = Vector2.new(260, 220), MaxSize = Vector2.new(340, 560) },
 		panel
 	)
-	makeLabel(Locale.get("craft.title"), panel, {
+	makeLabel(string.upper(Locale.get("craft.title")), panel, {
 		Position = UDim2.fromOffset(12, 6),
-		Size = UDim2.new(1, -24, 0, 24),
-		Font = Enum.Font.GothamBold,
-		TextColor3 = UIKit.COLOR_MUTED,
+		Size = UDim2.new(1, -24, 0, 26),
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
+	make("Frame", {
+		Position = UDim2.fromOffset(10, 34),
+		Size = UDim2.new(1, -20, 0, 1),
+		BackgroundColor3 = UIKit.COLOR_TRIM,
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+	}, panel)
 	list = make("ScrollingFrame", {
 		Position = UDim2.fromOffset(6, 38),
 		Size = UDim2.new(1, -12, 1, -44),
@@ -461,7 +463,7 @@ local function build()
 		Position = UDim2.new(0.5, 0, 1, -(SLOT_SIZE + 48)),
 		Size = UDim2.fromOffset(320, 28),
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Font = Enum.Font.GothamBold,
+		Font = UIKit.FONT_TITLE,
 		Visible = false,
 	})
 	toastLabel.ZIndex = 5

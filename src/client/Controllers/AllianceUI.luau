@@ -99,7 +99,7 @@ function AllianceUI.Start()
 				}, markers)
 				UIKit.makeLabel(ally.name, board, {
 					Size = UDim2.fromScale(1, 1),
-					TextColor3 = Color3.fromRGB(80, 170, 255),
+					TextColor3 = UIKit.COLOR_RARITY_RARE,
 					TextXAlignment = Enum.TextXAlignment.Center,
 				})
 			end

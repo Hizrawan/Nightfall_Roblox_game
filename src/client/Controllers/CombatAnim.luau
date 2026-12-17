@@ -15,6 +15,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -450,12 +451,57 @@ local function rightHandOf(character: Model): (BasePart?, boolean)
 	return nil, isR15
 end
 
+-- A template in ReplicatedStorage.WeaponModels (PropModelInstaller; pivot at the grip, tool
+-- extends forward) is cloned, welded to the hand and handed back as loose parts, so the existing
+-- destroyProps cleanup works unchanged. No template -> the graybox parts below.
+local function buildTemplateTool(weaponId: string, hand: BasePart, drop: number): { Instance }
+	local folder = ReplicatedStorage:FindFirstChild("WeaponModels")
+	local template = folder and folder:FindFirstChild(weaponId)
+	if not template or not template:IsA("Model") then
+		return {}
+	end
+	local clone = template:Clone()
+	clone.Parent = hand.Parent
+	local parts: { Instance } = {}
+	for _, descendant in clone:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			descendant.Anchored = false
+			descendant.CanCollide = false
+			descendant.CanQuery = false
+			descendant.CanTouch = false
+			descendant.Massless = true
+			table.insert(parts, descendant)
+		end
+	end
+	if #parts == 0 then
+		clone:Destroy()
+		return {}
+	end
+	clone:PivotTo(hand.CFrame * CFrame.new(0, drop, 0))
+	for _, part in parts do
+		part.Parent = hand.Parent
+	end
+	clone:Destroy() -- empty shell; the parts now live directly on the character
+	for _, part in parts do
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = hand
+		weld.Part1 = part :: BasePart
+		weld.Parent = part
+	end
+	return parts
+end
+
 local function buildTool(weaponId: string, hand: BasePart, isR15: boolean): { Instance }
 	local parts: { Instance } = {}
 	local drop = if isR15 then -0.1 else -0.95
 	local wood = Color3.fromRGB(122, 86, 52)
 	local stone = Color3.fromRGB(150, 155, 160)
 	local metal = Color3.fromRGB(190, 198, 210)
+
+	local templateParts = buildTemplateTool(weaponId, hand, drop)
+	if #templateParts > 0 then
+		return templateParts
+	end
 
 	if weaponId == "Machete" then
 		table.insert(
@@ -518,6 +564,39 @@ local function buildTool(weaponId: string, hand: BasePart, isR15: boolean): { In
 				CFrame.new(0.3, drop, -2.75),
 				stone,
 				Enum.Material.Slate
+			)
+		)
+	elseif weaponId == "HuntingBow" then
+		-- Graybox bow (the Blender HuntingBow template replaces it): two limb segments in the
+		-- YZ plane plus the string on the hand side.
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(0.12, 2.1, 0.12),
+				CFrame.new(0, drop + 0.95, 0.12) * CFrame.Angles(math.rad(-14), 0, 0),
+				wood,
+				Enum.Material.Wood
+			)
+		)
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(0.12, 2.1, 0.12),
+				CFrame.new(0, drop - 0.95, 0.12) * CFrame.Angles(math.rad(14), 0, 0),
+				wood,
+				Enum.Material.Wood
+			)
+		)
+		table.insert(
+			parts,
+			weldPart(
+				hand,
+				Vector3.new(0.05, 3.5, 0.05),
+				CFrame.new(0, drop, 0.32),
+				Color3.fromRGB(220, 210, 190),
+				Enum.Material.SmoothPlastic
 			)
 		)
 	elseif weaponId == "StonePickaxe" then
@@ -621,94 +700,177 @@ end
 -- Player pose library (radians, same meaning on R15 and R6 via the mapping above)
 -- ---------------------------------------------------------------------------
 
+-- Pose library: every swing now carries the hips and legs too (root = lean / weight shift,
+-- rhip/lhip/rknee/lknee = stance), so the strike reads with the whole body instead of only arms.
 local SWING_POSES: { [string]: { windup: Pose, strike: Pose } } = {
 	Punch = {
 		windup = {
+			root = a(-0.09, 0, 0.08), -- weight settles on the back foot
 			rshoulder = a(0.75, -0.1, 0),
 			relbow = a(1.7, 0, 0),
 			lshoulder = a(0.95, 0.1, 0),
 			lelbow = a(1.4, 0, 0),
 			waist = a(0, 0, -0.25),
 			neck = a(-0.05, 0, 0),
+			rhip = a(-0.16, 0, 0),
+			lhip = a(0.1, 0, 0),
+			rknee = a(0.3, 0, 0),
+			lknee = a(0.1, 0, 0),
 		},
 		strike = {
+			root = a(0.1, 0, -0.05), -- weight drives forward into the punch
 			rshoulder = a(1.55, -0.05, 0),
 			relbow = a(0.08, 0, 0),
 			lshoulder = a(0.9, 0.1, 0),
 			lelbow = a(1.4, 0, 0),
 			waist = a(-0.08, 0, 0.3),
 			neck = a(-0.08, 0, 0),
+			rhip = a(0.13, 0, 0),
+			lhip = a(-0.09, 0, 0),
+			rknee = a(0.05, 0, 0),
+			lknee = a(0.24, 0, 0),
 		},
 	},
 	Slash = {
 		windup = {
+			root = a(-0.06, 0, 0.1), -- coil away from the target, blade drawn back
 			rshoulder = a(1.75, 1.0, 0.2),
 			relbow = a(0.75, 0, 0),
 			lshoulder = a(0.65, -0.2, 0),
 			lelbow = a(1.0, 0, 0),
 			waist = a(0.05, 0, -0.35),
 			neck = a(-0.05, 0, -0.1),
+			rhip = a(-0.14, 0, 0),
+			lhip = a(0.08, 0, 0),
+			rknee = a(0.26, 0, 0),
+			lknee = a(0.1, 0, 0),
 		},
 		strike = {
+			root = a(0.12, 0, -0.1), -- hips whip through the cut
 			rshoulder = a(1.1, -0.5, 0.1),
 			relbow = a(0.12, 0, 0),
 			lshoulder = a(0.5, -0.2, 0),
 			lelbow = a(1.0, 0, 0),
 			waist = a(-0.25, 0, 0.45),
 			neck = a(-0.12, 0, 0.1),
+			rhip = a(0.16, 0, 0),
+			lhip = a(-0.1, 0, 0),
+			rknee = a(0.06, 0, 0),
+			lknee = a(0.28, 0, 0),
 		},
 	},
 	Chop = {
 		windup = {
+			root = a(0.14, 0, 0), -- arch back, axe overhead
 			rshoulder = a(2.85, 0.1, 0),
 			relbow = a(0.35, 0, 0),
 			lshoulder = a(1.9, -0.25, 0),
 			lelbow = a(0.85, 0, 0),
 			waist = a(0.22, 0, 0),
 			neck = a(0.05, 0, 0),
+			rhip = a(-0.1, 0, 0),
+			lhip = a(-0.06, 0, 0),
+			rknee = a(0.18, 0, 0),
+			lknee = a(0.14, 0, 0),
 		},
 		strike = {
+			root = a(-0.2, 0, 0), -- slam the whole torso down with the swing
 			rshoulder = a(0.75, 0.05, 0),
 			relbow = a(0.12, 0, 0),
 			lshoulder = a(1.15, -0.15, 0),
 			lelbow = a(0.45, 0, 0),
 			waist = a(-0.55, 0, 0),
 			neck = a(-0.18, 0, 0),
+			rhip = a(0.2, 0, 0),
+			lhip = a(0.14, 0, 0),
+			rknee = a(0.3, 0, 0),
+			lknee = a(0.34, 0, 0),
 		},
 	},
 	Mine = {
 		windup = {
+			root = a(0.15, 0, 0), -- pick raised behind the shoulder
 			rshoulder = a(2.95, 0.18, 0),
 			relbow = a(0.5, 0, 0),
 			lshoulder = a(1.95, -0.28, 0),
 			lelbow = a(1.0, 0, 0),
 			waist = a(0.25, 0, 0),
 			neck = a(0.05, 0, 0),
+			rhip = a(-0.1, 0, 0),
+			lhip = a(-0.06, 0, 0),
+			rknee = a(0.2, 0, 0),
+			lknee = a(0.14, 0, 0),
 		},
 		strike = {
+			root = a(-0.22, 0, 0), -- drive down into the rock
 			rshoulder = a(0.65, 0.0, 0),
 			relbow = a(0.18, 0, 0),
 			lshoulder = a(1.15, -0.18, 0),
 			lelbow = a(0.5, 0, 0),
 			waist = a(-0.65, 0, 0),
 			neck = a(-0.22, 0, 0),
+			rhip = a(0.22, 0, 0),
+			lhip = a(0.15, 0, 0),
+			rknee = a(0.34, 0, 0),
+			lknee = a(0.36, 0, 0),
 		},
 	},
 	Thrust = {
 		windup = {
+			root = a(-0.1, 0, 0.06), -- weight back, spear drawn in
 			rshoulder = a(0.8, 0.3, -0.2),
 			relbow = a(1.9, 0, 0),
 			lshoulder = a(1.05, -0.2, 0),
 			lelbow = a(0.45, 0, 0),
 			waist = a(0.05, 0, -0.4),
+			neck = a(-0.04, 0, -0.08),
+			rhip = a(-0.18, 0, 0),
+			lhip = a(0.12, 0, 0),
+			rknee = a(0.3, 0, 0),
+			lknee = a(0.1, 0, 0),
 		},
 		strike = {
+			root = a(0.18, 0, -0.08), -- lunge off the back leg
 			rshoulder = a(1.45, 0.05, 0.1),
 			relbow = a(0.05, 0, 0),
 			lshoulder = a(1.25, -0.1, 0),
 			lelbow = a(0.2, 0, 0),
 			waist = a(-0.25, 0, 0.35),
 			neck = a(-0.08, 0, 0),
+			rhip = a(0.24, 0, 0),
+			lhip = a(-0.16, 0, 0),
+			rknee = a(0.08, 0, 0),
+			lknee = a(0.3, 0, 0),
+		},
+	},
+	-- Hunting bow: windup = nock and draw to the cheek (left arm locked on the grip), strike =
+	-- the release (string hand snaps forward, body stays open toward the aim).
+	Draw = {
+		windup = {
+			root = a(-0.04, 0, 0.05),
+			rshoulder = a(1.0, -0.35, -0.15),
+			relbow = a(2.3, 0, 0),
+			lshoulder = a(1.5, 0.12, 0),
+			lelbow = a(0.08, 0, 0),
+			waist = a(0.03, 0, -0.25),
+			neck = a(-0.02, -0.1, 0),
+			rhip = a(0.1, 0, 0),
+			lhip = a(-0.12, 0, 0),
+			rknee = a(0.14, 0, 0),
+			lknee = a(0.1, 0, 0),
+		},
+		strike = {
+			root = a(-0.02, 0, 0.02),
+			rshoulder = a(1.18, -0.15, -0.1),
+			relbow = a(1.5, 0, 0),
+			lshoulder = a(1.5, 0.1, 0),
+			lelbow = a(0.06, 0, 0),
+			waist = a(-0.03, 0, -0.1),
+			neck = a(-0.03, -0.04, 0),
+			rhip = a(0.05, 0, 0),
+			lhip = a(-0.06, 0, 0),
+			rknee = a(0.08, 0, 0),
+			lknee = a(0.06, 0, 0),
 		},
 	},
 }
@@ -1275,6 +1437,36 @@ local function updateMonsters()
 	end
 end
 
+-- Thin bright line along the path the server resolved for a ranged shot, fading out fast.
+-- Presentation only: the hit was already decided before this remote fired.
+local function drawTracer(origin: Vector3, endPos: Vector3)
+	local delta = endPos - origin
+	local length = delta.Magnitude
+	if length < 1 then
+		return
+	end
+	local beam = Instance.new("Part")
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.CanTouch = false
+	beam.CastShadow = false
+	beam.Material = Enum.Material.Neon
+	beam.Color = Color3.fromRGB(255, 236, 170)
+	beam.Size = Vector3.new(0.1, 0.1, length)
+	beam.CFrame = CFrame.lookAt(origin + delta * 0.5, endPos)
+	beam.Parent = workspace
+	local tween = TweenService:Create(
+		beam,
+		TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Transparency = 1 }
+	)
+	tween:Play()
+	tween.Completed:Connect(function()
+		beam:Destroy()
+	end)
+end
+
 function CombatAnim.Start()
 	-- A respawn loses the welded tool with the old character: rebuild it on the new one.
 	Players.LocalPlayer.CharacterAdded:Connect(function(character: Model)
@@ -1300,6 +1492,12 @@ function CombatAnim.Start()
 		:Connect(function(attacker: unknown, weaponId: unknown)
 			if typeof(attacker) == "Instance" and attacker:IsA("Player") then
 				swingAction(attacker, if type(weaponId) == "string" then weaponId else nil)
+			end
+		end)
+	Remotes.get("RangedShot").OnClientEvent
+		:Connect(function(_shooter: unknown, origin: unknown, endPos: unknown)
+			if typeof(origin) == "Vector3" and typeof(endPos) == "Vector3" then
+				drawTracer(origin :: Vector3, endPos :: Vector3)
 			end
 		end)
 	Remotes.get("ActionAnimation").OnClientEvent:Connect(function(payload: unknown)

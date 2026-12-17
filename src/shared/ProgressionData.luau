@@ -30,6 +30,13 @@ export type MissionState = {
 	rerollUsedDay: number?,
 }
 
+-- L13 / GDD P3-14: the daily login reward streak (same shape as DailyRewardMath.DailyRewardState).
+export type DailyRewardState = {
+	lastClaimDay: number, -- WIB day key of the last claim, 0 = never
+	streak: number, -- day number (1..CycleLength) of the last claim, 0 = none
+	lastClaimAt: number, -- os.time() of the last claim, 0 = never
+}
+
 export type PlayerProgression = {
 	schemaVersion: number,
 	level: number,
@@ -44,6 +51,7 @@ export type PlayerProgression = {
 	classes: { [string]: number }, -- L12: classId -> level 1..3 (absent = locked)
 	activeClass: string?,
 	classReceipts: { [string]: number }, -- L12: Robux class receipts, never pruned with the reward ids
+	dailyReward: DailyRewardState, -- L13: last daily login reward claim and streak
 }
 
 -- What the owning client may see: everything except the idempotency bookkeeping.
@@ -55,6 +63,7 @@ export type ClientProgression = {
 	tutorialDone: boolean,
 	achievements: { [string]: number },
 	missions: MissionState,
+	dailyReward: DailyRewardState,
 }
 
 -- S->C payload (remote ProgressionUpdated). available=false: the data could not be loaded, so
@@ -180,6 +189,16 @@ local function cleanClasses(raw: any): { [string]: number }
 	return out
 end
 
+-- L13: daily login reward streak; old records default to "never claimed".
+local function cleanDailyReward(raw: any): DailyRewardState
+	local source: any = if type(raw) == "table" then raw else {}
+	return {
+		lastClaimDay = cleanInt(source.lastClaimDay, 0, MAX_NUMBER, 0),
+		streak = cleanInt(source.streak, 0, MAX_NUMBER, 0),
+		lastClaimAt = cleanInt(source.lastClaimAt, 0, MAX_NUMBER, 0),
+	}
+end
+
 -- A brand-new player (also the shape every field falls back to).
 function ProgressionData.Default(): PlayerProgression
 	return {
@@ -195,6 +214,7 @@ function ProgressionData.Default(): PlayerProgression
 		appliedRewardIds = {},
 		classes = {},
 		classReceipts = {},
+		dailyReward = cleanDailyReward(nil),
 	}
 end
 
@@ -218,6 +238,7 @@ function ProgressionData.Migrate(raw: any): PlayerProgression
 		classes = cleanClasses(source.classes),
 		activeClass = if isId(source.activeClass) then source.activeClass else nil,
 		classReceipts = cleanTimestampMap(source.classReceipts),
+		dailyReward = cleanDailyReward(source.dailyReward),
 	}
 end
 
@@ -249,6 +270,15 @@ function ProgressionData.IsValid(data: any): boolean
 		and type(source.appliedRewardIds) == "table"
 		and type(source.classes) == "table"
 		and type(source.classReceipts) == "table"
+		and type(source.dailyReward) == "table"
+		and isFinite(source.dailyReward.lastClaimDay)
+		and source.dailyReward.lastClaimDay >= 0
+		and source.dailyReward.lastClaimDay == math.floor(source.dailyReward.lastClaimDay)
+		and isFinite(source.dailyReward.streak)
+		and source.dailyReward.streak >= 0
+		and source.dailyReward.streak == math.floor(source.dailyReward.streak)
+		and isFinite(source.dailyReward.lastClaimAt)
+		and source.dailyReward.lastClaimAt >= 0
 end
 
 function ProgressionData.Clone(data: PlayerProgression): PlayerProgression
@@ -264,6 +294,7 @@ function ProgressionData.ClientView(data: PlayerProgression): ClientProgression
 		tutorialDone = data.tutorialDone,
 		achievements = deepClone(data.achievements),
 		missions = deepClone(data.missions),
+		dailyReward = deepClone(data.dailyReward),
 	}
 end
 
