@@ -64,7 +64,9 @@ local RIVER_POINTS: { Vector2 } = {
 }
 local LAKE_CENTER = Vector2.new(-150, -20)
 local LAKE_RADIUS = 46
-local LAKE_SURFACE = 6.4
+-- Surface must sit > VOXEL + 2 above the bowl floor, or no voxel layer lands in the
+-- water band and the lake/river come out dry (the original river bug: 2.3 above bed).
+local LAKE_SURFACE = 8.6
 
 local function riverDist(x: number, z: number): number
 	local best = math.huge
@@ -82,6 +84,15 @@ local function riverDist(x: number, z: number): number
 		end
 	end
 	return best
+end
+
+-- How much the river carve lowers the ground at an XZ position (0 outside the channel).
+local function riverCarveDepth(x: number, z: number): number
+	local rd = riverDist(x, z)
+	if rd >= 30 then
+		return 0
+	end
+	return 8 * (1 - smoothstep(8, 30, rd))
 end
 
 -- Ground height in studs at an XZ position (sea level = WorldConfig.SeaLevel).
@@ -117,20 +128,17 @@ local function heightAt(x: number, z: number): number
 		local rn = math.noise(x / 135, z / 135, SEED + 5.3)
 		h += inland * inland * 10 * math.max(0, rn) ^ 2
 
-		-- Forest lake bowl.
+		-- Forest lake bowl (floor pulled well below LAKE_SURFACE; see waterLevelAt).
 		local ldx = x - LAKE_CENTER.X
 		local ldz = z - LAKE_CENTER.Y
 		local ld = math.sqrt(ldx * ldx + ldz * ldz)
 		if ld < LAKE_RADIUS then
 			local w = 1 - smoothstep(LAKE_RADIUS * 0.55, LAKE_RADIUS, ld)
-			h += (4.5 - h) * w * 0.92
+			h += (1.2 - h) * w * 0.92
 		end
 
 		-- River channel carve (the water surface follows it in waterLevelAt).
-		local rd = riverDist(x, z)
-		if rd < 30 then
-			h -= 8 * (1 - smoothstep(8, 30, rd))
-		end
+		h -= riverCarveDepth(x, z)
 	end
 
 	for _, zone in WorldConfig.Zones do
@@ -156,14 +164,25 @@ end
 
 -- Water surface height for a column: the sea, the river ribbon following its carved
 -- channel, or the forest lake surface inside its bowl.
+--
+-- Voxel warning: terrain resolution is VOXEL (4) studs and buildChunk only writes a
+-- Water voxel where a voxel CENTRE is below the surface but above the ground. A water
+-- depth under ~6 studs therefore lands on no layer most of the time (the river was dry:
+-- depth 2.3). The river surface is pinned to the PRE-CARVE bank height minus 1.8, so
+-- depth is 6.2 at the channel centre and tapers to 0 at the shoreline (carve = 1.8,
+-- rd ~22), which guarantees a water layer along the middle of the channel.
 local function waterLevelAt(x: number, z: number): number
 	local level = WorldConfig.SeaLevel
-	if riverDist(x, z) < 13 then
-		level = math.max(level, heightAt(x, z) + 2.3)
+	if riverDist(x, z) < 30 then
+		local h = heightAt(x, z)
+		local surface = h + riverCarveDepth(x, z) - 1.8
+		if surface > level and h < surface then
+			level = surface
+		end
 	end
 	local ldx = x - LAKE_CENTER.X
 	local ldz = z - LAKE_CENTER.Y
-	if ldx * ldx + ldz * ldz < 34 * 34 then
+	if ldx * ldx + ldz * ldz < 52 * 52 then
 		level = math.max(level, LAKE_SURFACE)
 	end
 	return level
