@@ -1,0 +1,39 @@
+{
+  "creatorUserId": 11577025626,
+  "placeId": 89124847812496,
+  "uploaded": {
+    "StoneAxe": "123920630187550",
+    "StonePickaxe": "138279079928661",
+    "IronAxe": "135712776691040",
+    "IronPickaxe": "137325455028224",
+    "Machete": "105595591545913",
+    "WoodenSpear": "77438886054508",
+    "HuntingBow": "124959321442539",
+    "Arrow": "94321654945465",
+    "WoodLog": "121041586374017",
+    "StoneChunk": "116766346091040",
+    "FiberBundle": "86596006924100",
+    "FoodMeat": "129548250560087",
+    "BerryCluster": "132463548825334",
+    "WaterFlask": "98315799064021",
+    "ScrapChunk": "111907962770746",
+    "FuelCan": "102692452852082",
+    "RadioPart": "93057909518114",
+    "MedKit": "128405606455948",
+    "Bandage": "81968741949551"
+  },
+  "pendingUpload": [
+    "SignalFlare", "Phone", "Campfire", "Workbench", "ClaimFlag",
+    "Tree", "PineTree", "RockBoulder", "Bush",
+    "BerryBush", "ScrapPile", "FuelDrum", "RadioCrate", "MedCrate", "WaterSpring",
+    "Foundation", "Wall", "Door", "Roof",
+    "Stairs", "Ramp", "Fence", "Window", "Ladder", "SpikeTrap", "TorchPost",
+    "Watchtower", "Turret", "StorageChest",
+    "IronIngot", "IronOre", "PlankStack", "Barrel", "LootBag", "Lantern"
+  ],
+  "needsDuplicateCheck": [
+    "SignalFlare", "Phone", "Campfire", "Workbench", "ClaimFlag",
+    "Tree", "PineTree", "RockBoulder", "Bush"
+  ],
+  "notes": "Batch C attempt 2 was aborted mid-upload (Studio disconnected); some of needsDuplicateCheck may already be uploaded. Search by name before re-uploading those. All 19 uploaded so far are moderation Approved."
+}
