@@ -46,6 +46,19 @@ hasilnya hitam (error GPU Metal intermiten) otomatis di-retry oleh builder.
 Tanpa template terinstall, game tetap jalan persis seperti sekarang (semua service punya
 fallback graybox) — jadi aman diinstall per-asset, tidak harus sekaligus.
 
+**Status install (17 Des 2026, sudah diverifikasi di Studio):** semua 54 GLB sudah di-upload
+sebagai Model (ID di `art/out/uploads.json`), di-insert ke `ServerStorage/PropMeshes/<Id>`, dan
+di-install dengan `installAll()`: BuildingModels 14, ResourceModels 10, StationModels 3,
+ItemModels 17, PropModels 2, WeaponModels 8. Playtest Studio mengonfirmasi BuildingService
+(Foundation/Wall/Door/Roof, Door berpart Frame+Panel), BaseService (ClaimFlag Pole+Cloth),
+StationService (Campfire + Glow Neon + PointLight), ResourceService (node memakai template
+dengan atribut `Solid` dan WaterSpring Glass), serta StarterKit. `RockBoulder` di-install
+sebagai template bernama `Rock` (`SPECS.RockBoulder.TemplateName`) karena
+`ResourceConfig.NodeType` memakai `"Rock"`.
+Catatan: `PivotTo` di Studio menempatkan template tanpa `PrimaryPart` berdasarkan WorldPivot
+(yang di-set ke origin oleh installer), sedangkan `Model:ScaleTo` berskala sekitar origin itu;
+`PropModelInstaller` sudah dibetulkan untuk impor GLB yang berputar 90° + skala.
+
 ## Status per model
 
 Sudah terhubung ke kode (template dicari otomatis, graybox bila tidak ada):
@@ -53,7 +66,7 @@ Sudah terhubung ke kode (template dicari otomatis, graybox bila tidak ada):
 | Model | Dipakai oleh | Catatan |
 |---|---|---|
 | Foundation, Wall, Door, Roof | BuildingService | pivot authored sesuai frame slot; Door berpart `Frame` + `Panel` (panel berayun dari hinge) |
-| Tree, PineTree, RockBoulder, Bush, BerryBush, ScrapPile, FuelDrum, RadioCrate, MedCrate, WaterSpring | ResourceService | part `Water` pada WaterSpring; `Solid` mengikuti graybox; Tree/Pine di-scale acak seperti graybox |
+| Tree, PineTree, RockBoulder, Bush, BerryBush, ScrapPile, FuelDrum, RadioCrate, MedCrate, WaterSpring | ResourceService | part `Water` pada WaterSpring; `Solid` mengikuti graybox; Tree/Pine di-scale acak seperti graybox; `RockBoulder` di-install sebagai `ResourceModels.Rock` (nama NodeType) |
 | Campfire, Workbench | StationService | Campfire tetap dapat PointLight dari kode |
 | ClaimFlag | BaseService | part wajib bernama `Pole` + `Cloth` (prompt CaptureFlag di Pole, Cloth disembunyikan saat flag pergi) |
 | LootBag | LootService | prompt di part utama |

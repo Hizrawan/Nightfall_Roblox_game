@@ -499,3 +499,14 @@ reconnect in the same session never gets a second copy); `GameConfig.Dev.GrantSt
 `CombatAnim.SWING_POSES` carry hips and legs (root lean + stance) for every style, plus a `Draw` pose (nock, draw to the
 cheek, release) and a hitmarker flash in `CombatHUD`. Not verified in Studio: click-to-aim feel, bow balance, the
 `StarterKit` on a real session, and whether left-click collides with any future interaction.
+Art integration (17 Dec 2026, verified in Studio): all 54 Blender GLBs uploaded as Open Cloud Model assets
+(ids in `art/out/uploads.json`), inserted under `ServerStorage/PropMeshes/<Id>`, and installed by
+`src/tools/PropModelInstaller.luau` (`installAll`): BuildingModels 14, ResourceModels 10, StationModels 3,
+ItemModels 17, PropModels 2, WeaponModels 8. Installer fixed to clone parts out of imports, re-express them in
+the authored frame (origin at import pivot, world-aligned axes), scale about the origin, and leave templates
+without a PrimaryPart (WorldPivot at origin; `clone:PivotTo(frame)` is the positioning contract). LootService
+template branch no longer needs a PrimaryPart. `RockBoulder` installs as `ResourceModels.Rock`
+(`TemplateName`), matching `ResourceConfig.NodeType`. Playtest confirmed templates used by BuildingService
+(Foundation/Wall/Door/Roof), BaseService ClaimFlag (Pole+Cloth), StationService Campfire (Glow Neon+PointLight),
+ResourceService nodes (`Solid`, WaterSpring Glass) and StarterKit. `stylua`/`selene` clean on touched files;
+`lune run tests/run` 117 passed, 1 pre-existing failure. Details/checklist in `assets/README.md`.

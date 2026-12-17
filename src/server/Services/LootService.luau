@@ -149,14 +149,16 @@ function LootService.Drop(position: Vector3, items: { Types.ItemStack })
 	end
 
 	nextId += 1
-	-- A template in ServerStorage.ItemModels.LootBag (PropModelInstaller; pivot at its bottom)
-	-- wins over the plain Part bag; the graybox bag's bottom also sits exactly at `position`.
+	-- A template in ServerStorage.ItemModels.LootBag (PropModelInstaller; no PrimaryPart, WorldPivot
+	-- at the bottom-centre, so clone:PivotTo puts the bag's bottom exactly on `position`) wins over
+	-- the plain Part bag; the graybox bag's bottom also sits exactly at `position`.
 	local part: BasePart
 	local root: Instance
 	local itemFolder = ServerStorage:FindFirstChild("ItemModels")
 	local template = itemFolder and itemFolder:FindFirstChild("LootBag")
-	if template and template:IsA("Model") and template.PrimaryPart then
-		local clone = template:Clone()
+	local clone = if template and template:IsA("Model") then template:Clone() else nil
+	local anchor = if clone then clone:FindFirstChildWhichIsA("BasePart", true) else nil
+	if clone and anchor then
 		clone.Name = `LootBag{nextId}`
 		for _, descendant in clone:GetDescendants() do
 			if descendant:IsA("BasePart") then
@@ -167,9 +169,12 @@ function LootService.Drop(position: Vector3, items: { Types.ItemStack })
 			end
 		end
 		clone:PivotTo(CFrame.new(position))
-		part = clone.PrimaryPart
+		part = anchor
 		root = clone
 	else
+		if clone then
+			clone:Destroy()
+		end
 		local grayPart = Instance.new("Part")
 		grayPart.Name = `LootBag{nextId}`
 		grayPart.Size = Vector3.new(2, 1.5, 2)

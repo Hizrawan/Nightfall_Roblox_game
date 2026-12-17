@@ -13,14 +13,18 @@
 --   require(game.ServerStorage.Tools.PropModelInstaller).install("StoneAxe")
 --   require(game.ServerStorage.Tools.PropModelInstaller).installAll()
 --
--- install() normalizes each import (Import 3D often lands at 1cm=1stud or with an arbitrary yaw):
--- uniform scale so the spec Axis measures TargetLen studs, then a pivot shift -- "Bottom" puts the
--- pivot at the bottom-centre of the combined bounds, "Authored" trusts the Blender origin (building
--- frames and tool grips). Parts named *Glow*/*Screen* become Neon, *Water* becomes Glass, and
--- resource parts get the `Solid` attribute ResourceService.setDepletedVisual relies on. Verify the
--- result in Studio (screenshot + the checklist in assets/README.md): if an import arrives turned,
--- set that spec's Yaw (degrees, around Y) here and re-run; re-running replaces the template (the old
--- one is kept under <Folder>_Backup).
+-- install() clones the parts out of the import (the PropMeshes source is left intact, so install()
+-- can be re-run) and normalizes them: Import 3D lands a model at an arbitrary position and yawed
+-- around Y, so the parts are first re-expressed in the authored frame (origin at the import pivot,
+-- world-aligned axes), then uniformly scaled so the spec Axis measures TargetLen studs, then the
+-- pivot is fixed -- "Bottom" puts the bottom-centre of the combined bounds at the origin,
+-- "Authored" trusts the Blender origin (building frames and tool grips). Parts named
+-- *Glow*/*Screen* become Neon, *Water* becomes Glass, and resource parts get the `Solid` attribute
+-- ResourceService.setDepletedVisual relies on. Templates have NO PrimaryPart: their pivot is the
+-- model WorldPivot at the origin, which is what clone:PivotTo(frame) moves (services rely on it).
+-- Verify the result in Studio (screenshot + the checklist in assets/README.md): if an import still
+-- arrives turned, set that spec's Yaw (degrees, around Y) here and re-run; re-running replaces the
+-- template (the old one is kept under <Folder>_Backup).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -32,8 +36,8 @@ type Spec = {
 	TargetLen: number,
 	Pivot: string, -- "Bottom" | "Authored"
 	Yaw: number?, -- extra yaw correction in degrees (default 0)
-	Solid: { [string]: boolean }?, -- part name -> Solid attr (resources); default: PrimaryName only
-	PrimaryName: string?,
+	Solid: { [string]: boolean }?, -- part name -> Solid attr (resources)
+	TemplateName: string?, -- install under this name when it differs from the asset id
 }
 
 type FolderInfo = { Replicated: boolean, Name: string }
@@ -81,21 +85,18 @@ local SPECS: { [string]: Spec } = {
 		Axis = "X",
 		TargetLen = 3.9,
 		Pivot = "Bottom",
-		PrimaryName = "Main",
 	},
 	Workbench = {
 		Folder = "Station",
 		Axis = "X",
 		TargetLen = 5.2,
 		Pivot = "Bottom",
-		PrimaryName = "Main",
 	},
 	ClaimFlag = {
 		Folder = "Station",
 		Axis = "Y",
 		TargetLen = 15.2,
 		Pivot = "Bottom",
-		PrimaryName = "Pole",
 	},
 	-- Resource nodes (`Solid` mirrors the graybox collision: canopy/foliage/water stay non-solid).
 	Tree = {
@@ -118,6 +119,7 @@ local SPECS: { [string]: Spec } = {
 		TargetLen = 5,
 		Pivot = "Bottom",
 		Solid = { Main = true },
+		TemplateName = "Rock", -- ResourceConfig.NodeType; ResourceService looks up the template by it
 	},
 	Bush = {
 		Folder = "Resource",
@@ -175,28 +177,24 @@ local SPECS: { [string]: Spec } = {
 		Axis = "X",
 		TargetLen = 8,
 		Pivot = "Authored",
-		PrimaryName = "Main",
 	},
 	Wall = {
 		Folder = "Building",
 		Axis = "X",
 		TargetLen = 8,
 		Pivot = "Authored",
-		PrimaryName = "Main",
 	},
 	Door = {
 		Folder = "Building",
 		Axis = "X",
 		TargetLen = 8,
 		Pivot = "Authored",
-		PrimaryName = "Frame",
 	},
 	Roof = {
 		Folder = "Building",
 		Axis = "X",
 		TargetLen = 8,
 		Pivot = "Authored",
-		PrimaryName = "Main",
 	},
 	Stairs = { Folder = "Building", Axis = "Z", TargetLen = 8, Pivot = "Bottom" },
 	Ramp = { Folder = "Building", Axis = "Z", TargetLen = 8, Pivot = "Bottom" },
@@ -211,7 +209,6 @@ local SPECS: { [string]: Spec } = {
 		Axis = "Z",
 		TargetLen = 7.0,
 		Pivot = "Bottom",
-		PrimaryName = "Base",
 	},
 	StorageChest = { Folder = "Building", Axis = "X", TargetLen = 3.3, Pivot = "Bottom" },
 	-- Dressing props.
@@ -286,8 +283,19 @@ function PropModelInstaller.install(id: string): boolean
 	local modelsFolder = getOrCreateFolder(targetParent, folderInfo.Name)
 	local backupFolder = getOrCreateFolder(targetParent, folderInfo.Name .. "_Backup")
 
+	-- No PrimaryPart on templates: the pivot is the model WorldPivot at the origin, so
+	-- clone:PivotTo(frame) puts the authored origin (or bottom-centre) exactly on `frame`.
+	local templateName = spec.TemplateName or id
 	local model = Instance.new("Model")
-	model.Name = id
+	model.Name = templateName
+	model.WorldPivot = CFrame.new()
+
+	-- Import 3D places a model at an arbitrary position and yawed around Y, with parts nested
+	-- under <Part>_Node models. Clone the BaseParts (the PropMeshes source stays untouched) and
+	-- re-express them in the authored frame: origin at the import pivot, axes world-aligned.
+	local look = sourcePivot.LookVector
+	local importYaw = if math.abs(look.Y) < 0.99 then math.atan2(-look.X, -look.Z) else 0
+	local toAuthored = CFrame.Angles(0, -importYaw, 0) * CFrame.new(-sourcePivot.Position)
 	local parts: { BasePart } = {}
 	local candidates: { Instance } = { source }
 	for _, descendant in source:GetDescendants() do
@@ -295,10 +303,11 @@ function PropModelInstaller.install(id: string): boolean
 	end
 	for _, descendant in candidates do
 		if descendant:IsA("BasePart") then
-			local part = descendant :: BasePart
+			local part = (descendant :: BasePart):Clone()
 			part.Anchored = true
 			part.Massless = true
 			part.CanTouch = false
+			part.CFrame = toAuthored * part.CFrame
 			part.Parent = model
 			table.insert(parts, part)
 		end
@@ -308,9 +317,8 @@ function PropModelInstaller.install(id: string): boolean
 		error(`[PropModelInstaller] no mesh parts found in PropMeshes.{id}; nothing installed`)
 	end
 
-	-- Normalize scale on the spec axis, then the pivot. ScaleTo scales about the model pivot
-	-- (the origin here), so an authored import pivot moves by the accumulated factor too.
-	local totalFactor = 1
+	-- Normalize scale on the spec axis. ScaleTo scales about the model pivot, which is the origin
+	-- here (the model is still parented nowhere and has no PrimaryPart; WorldPivot is identity).
 	for _ = 1, 3 do
 		local _, sizeNow = combinedBounds(parts)
 		local f = spec.TargetLen / axisOf(sizeNow, spec.Axis)
@@ -318,17 +326,17 @@ function PropModelInstaller.install(id: string): boolean
 			break
 		end
 		model:ScaleTo(model:GetScale() * f)
-		totalFactor *= f
 	end
+	-- Authored already sits on the origin (the Blender origin = building frame / tool grip);
+	-- Bottom moves the bottom-centre of the combined bounds to the origin.
 	local center, sizeFinal = combinedBounds(parts)
 	local pivotPoint = if spec.Pivot == "Authored"
-		then sourcePivot.Position * totalFactor
+		then Vector3.new(0, 0, 0)
 		else Vector3.new(center.X, center.Y - sizeFinal.Y / 2, center.Z)
-	local shift = -pivotPoint
 	local yaw = math.rad(spec.Yaw or 0)
+	local place = if yaw ~= 0 then CFrame.Angles(0, yaw, 0) else CFrame.new()
 	for _, part in parts do
-		part.CFrame = (if yaw ~= 0 then CFrame.Angles(0, yaw, 0) else CFrame.new())
-			* (part.CFrame + shift)
+		part.CFrame = place * (part.CFrame - pivotPoint)
 	end
 
 	-- Import 3D sometimes renames mesh parts; the services look Door/ClaimFlag parts up by name,
@@ -357,8 +365,7 @@ function PropModelInstaller.install(id: string): boolean
 		parts[2].Name = "Cloth"
 	end
 
-	-- Part roles: glow/screen/water materials, resource solidity, primary part.
-	local primary: BasePart? = nil
+	-- Part roles: glow/screen/water materials and resource solidity.
 	for _, part in parts do
 		if string.find(part.Name, "Glow", 1, true) or string.find(part.Name, "Screen", 1, true) then
 			part.Material = Enum.Material.Neon
@@ -372,25 +379,11 @@ function PropModelInstaller.install(id: string): boolean
 			part:SetAttribute("Solid", solidFlag)
 			part.CanCollide = solidFlag
 		end
-		if spec.PrimaryName and part.Name == spec.PrimaryName then
-			primary = part
-		end
 	end
-	if not primary then
-		local bestVolume = -1
-		for _, part in parts do
-			local v = part.Size.X * part.Size.Y * part.Size.Z
-			if v > bestVolume then
-				bestVolume = v
-				primary = part
-			end
-		end
-	end
-	model.PrimaryPart = primary
 
-	local old = modelsFolder:FindFirstChild(id)
+	local old = modelsFolder:FindFirstChild(templateName)
 	if old then
-		local oldBackup = backupFolder:FindFirstChild(id)
+		local oldBackup = backupFolder:FindFirstChild(templateName)
 		if oldBackup then
 			oldBackup:Destroy()
 		end
@@ -398,7 +391,7 @@ function PropModelInstaller.install(id: string): boolean
 	end
 	model.Parent = modelsFolder
 	print(
-		`[PropModelInstaller] {id} ready in {folderInfo.Name} ({#parts} parts, {spec.Axis}={axisOf(
+		`[PropModelInstaller] {templateName} ready in {folderInfo.Name} ({#parts} parts, {spec.Axis}={axisOf(
 			sizeFinal,
 			spec.Axis
 		)}). Save the place (Ctrl+S).`
