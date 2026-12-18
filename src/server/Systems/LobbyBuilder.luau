@@ -66,60 +66,60 @@ local function findZone(): BasePart?
 	return nil
 end
 
--- Creates the Gathering Point box, or re-syncs size/position of an existing one with the config.
+-- Re-syncs (or creates) the Gathering Point box, its floor plate and sign from the config.
 local function ensureZone(folder: Folder)
 	local config = WorldConfig.Lobby
 	local size = config.ZoneSize
+	local centerCFrame = CFrame.new(zoneCenter())
 	local zone = findZone()
 	if zone then
 		zone.Size = size
-		zone.CFrame = CFrame.new(zoneCenter())
-		return
+		zone.CFrame = centerCFrame
+	else
+		zone = newPart("LobbyZone", size, centerCFrame, folder)
+		zone.Material = Enum.Material.Neon
+		zone.Color = Color3.fromRGB(70, 130, 220)
+		zone.Transparency = 0.85
+		zone.CanCollide = false
+		zone.CanTouch = false
+		zone.CanQuery = false
+		CollectionService:AddTag(zone, "LobbyZone")
+
+		-- "Gathering Point" is the same in every language, so the sign needs no localization.
+		local sign = Instance.new("BillboardGui")
+		sign.Name = "Sign"
+		sign.Adornee = zone
+		sign.Size = UDim2.fromOffset(260, 44)
+		sign.StudsOffsetWorldSpace = Vector3.new(0, size.Y / 2 + 3, 0)
+		sign.AlwaysOnTop = true
+		sign.MaxDistance = 250
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Text = "Gathering Point"
+		label.TextScaled = true
+		label.Font = Enum.Font.GothamBold
+		label.TextColor3 = Color3.fromRGB(235, 238, 245)
+		label.TextStrokeTransparency = 0.5
+		label.Parent = sign
+		sign.Parent = zone
 	end
 
-	zone = newPart("LobbyZone", size, CFrame.new(zoneCenter()), folder)
-	if not zone then
-		return
+	local floorCframe = CFrame.new(config.Center + config.ZoneOffset + Vector3.new(0, 0.1, 0))
+	local floorSize = Vector3.new(size.X, 0.2, size.Z)
+	local floorPlate = folder:FindFirstChild("LobbyZoneFloor")
+	if floorPlate and floorPlate:IsA("BasePart") then
+		floorPlate.Size = floorSize
+		floorPlate.CFrame = floorCframe
+	else
+		floorPlate = newPart("LobbyZoneFloor", floorSize, floorCframe, folder)
+		floorPlate.Material = Enum.Material.Neon
+		floorPlate.Color = Color3.fromRGB(70, 130, 220)
+		floorPlate.Transparency = 0.4
+		floorPlate.CanCollide = false
+		floorPlate.CanTouch = false
+		floorPlate.CanQuery = false
 	end
-	zone.Material = Enum.Material.Neon
-	zone.Color = Color3.fromRGB(70, 130, 220)
-	zone.Transparency = 0.85
-	zone.CanCollide = false
-	zone.CanTouch = false
-	zone.CanQuery = false
-	CollectionService:AddTag(zone, "LobbyZone")
-
-	local floorPlate = newPart(
-		"LobbyZoneFloor",
-		Vector3.new(size.X, 0.2, size.Z),
-		CFrame.new(config.Center + config.ZoneOffset + Vector3.new(0, 0.1, 0)),
-		folder
-	)
-	floorPlate.Material = Enum.Material.Neon
-	floorPlate.Color = Color3.fromRGB(70, 130, 220)
-	floorPlate.Transparency = 0.4
-	floorPlate.CanCollide = false
-	floorPlate.CanTouch = false
-	floorPlate.CanQuery = false
-
-	-- "Gathering Point" is the same in every language, so the sign needs no localization.
-	local sign = Instance.new("BillboardGui")
-	sign.Name = "Sign"
-	sign.Adornee = zone
-	sign.Size = UDim2.fromOffset(260, 44)
-	sign.StudsOffsetWorldSpace = Vector3.new(0, size.Y / 2 + 3, 0)
-	sign.AlwaysOnTop = true
-	sign.MaxDistance = 250
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Text = "Gathering Point"
-	label.TextScaled = true
-	label.Font = Enum.Font.GothamBold
-	label.TextColor3 = Color3.fromRGB(235, 238, 245)
-	label.TextStrokeTransparency = 0.5
-	label.Parent = sign
-	sign.Parent = zone
 end
 
 -- Phase 2 Bab 9: one docking part per station under Lobby/Stations (reused when it exists, so it is safe to run
@@ -149,24 +149,26 @@ local function ensureStations(folder: Folder)
 	local config = WorldConfig.Lobby
 	local stations = getOrCreateFolder(folder, "Stations")
 	for _, spec in config.Stations do
+		local yaw = spec.Yaw or 0
+		local stationCFrame = CFrame.new(config.Center + spec.Offset + Vector3.new(0, 3, 0))
+			* CFrame.Angles(0, math.rad(yaw), 0)
 		local found = stations:FindFirstChild(spec.Id)
 		local part: Part
 		if found and found:IsA("Part") then
 			part = found
+			part.Size = Vector3.new(8, 6, 2)
+			part.CFrame = stationCFrame
 		else
-			local created = newPart(
-				spec.Id,
-				Vector3.new(8, 6, 2),
-				CFrame.new(config.Center + spec.Offset + Vector3.new(0, 3, 0)),
-				stations
-			)
+			local created = newPart(spec.Id, Vector3.new(8, 6, 2), stationCFrame, stations)
 			created.Material = Enum.Material.SmoothPlastic
 			created.Color = Color3.fromRGB(44, 50, 64)
 			created.CanQuery = true
 			part = created
+		end
+		if not part:FindFirstChild("Sign") then
 			local sign = Instance.new("BillboardGui")
 			sign.Name = "Sign"
-			sign.Adornee = created
+			sign.Adornee = part
 			sign.Size = UDim2.fromOffset(160, 32)
 			sign.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
 			sign.MaxDistance = 80
@@ -179,7 +181,7 @@ local function ensureStations(folder: Folder)
 			label.TextColor3 = Color3.fromRGB(235, 238, 245)
 			label.TextStrokeTransparency = 0.5
 			label.Parent = sign
-			sign.Parent = created
+			sign.Parent = part
 		end
 		local style = STATION_STYLE[spec.Id]
 		if style then
@@ -1845,35 +1847,27 @@ local function ensureDecor(folder: Folder)
 	buildDecor(folder)
 end
 
--- Returns the lobby SpawnLocation, building the platform first if it does not exist.
-function LobbyBuilder.ensure(): SpawnLocation
+-- Re-syncs (or creates) the platform slab and its four glass edge walls from the config, so an
+-- already-saved lobby can be resized (e.g. the 120 -> 180 lobby for 30 players) by running ensure().
+local function ensurePlatform(folder: Folder)
 	local config = WorldConfig.Lobby
 	local center = config.Center
-	retireStraySpawns(center)
-
-	local existing = findLobbySpawn(center)
-	if existing then
-		local folder = lobbyFolder()
-		-- Spawn pad on the south edge facing the plaza (re-synced like the zone box).
-		existing.CFrame = CFrame.new(center + Vector3.new(0, 0.5, 44))
-		ensureZone(folder)
-		ensureStations(folder)
-		ensureDecor(folder)
-		return existing
-	end
-
-	local folder = lobbyFolder()
 	local size = config.PlatformSize
-
-	local platform = newPart(
-		"LobbyPlatform",
-		Vector3.new(size, 2, size),
-		CFrame.new(center - Vector3.new(0, 1, 0)),
-		folder
-	)
-	platform.Material = Enum.Material.Concrete
-	platform.Color = Color3.fromRGB(150, 155, 170)
-	CollectionService:AddTag(platform, "LobbyPlatform")
+	local platform = folder:FindFirstChild("LobbyPlatform")
+	if platform and platform:IsA("BasePart") then
+		platform.Size = Vector3.new(size, 2, size)
+		platform.CFrame = CFrame.new(center - Vector3.new(0, 1, 0))
+	else
+		platform = newPart(
+			"LobbyPlatform",
+			Vector3.new(size, 2, size),
+			CFrame.new(center - Vector3.new(0, 1, 0)),
+			folder
+		)
+		platform.Material = Enum.Material.Concrete
+		platform.Color = Color3.fromRGB(150, 155, 170)
+		CollectionService:AddTag(platform, "LobbyPlatform")
+	end
 
 	-- Invisible-ish walls so nobody walks off the edge of a platform floating in the sky.
 	local wallHeight = config.WallHeight
@@ -1901,23 +1895,50 @@ function LobbyBuilder.ensure(): SpawnLocation
 		},
 	}
 	for _, spec in wallSpecs do
-		local wall = newPart(spec.name, spec.size, CFrame.new(center + spec.offset), folder)
-		wall.Transparency = 0.85
-		wall.Material = Enum.Material.Glass
-		wall.Color = Color3.fromRGB(190, 200, 230)
-		wall.CanQuery = false
+		local wall = folder:FindFirstChild(spec.name)
+		if wall and wall:IsA("BasePart") then
+			wall.Size = spec.size
+			wall.CFrame = CFrame.new(center + spec.offset)
+		else
+			wall = newPart(spec.name, spec.size, CFrame.new(center + spec.offset), folder)
+			wall.Transparency = 0.85
+			wall.Material = Enum.Material.Glass
+			wall.Color = Color3.fromRGB(190, 200, 230)
+			wall.CanQuery = false
+		end
 	end
+end
 
+-- Re-syncs the spawn pad on the south edge facing the plaza.
+local function ensureSpawn(folder: Folder, existing: SpawnLocation?): SpawnLocation
+	local config = WorldConfig.Lobby
+	local spawnCFrame = CFrame.new(config.Center + config.SpawnOffset + Vector3.new(0, 0.5, 0))
+	if existing then
+		existing.Size = config.SpawnSize
+		existing.CFrame = spawnCFrame
+		return existing
+	end
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "LobbySpawn"
 	spawn.Anchored = true
 	spawn.Neutral = true
 	spawn.Duration = 0
-	spawn.Size = Vector3.new(14, 1, 14)
-	spawn.CFrame = CFrame.new(center + Vector3.new(0, 0.5, 44))
+	spawn.Size = config.SpawnSize
+	spawn.CFrame = spawnCFrame
 	spawn.Transparency = 0.5
 	CollectionService:AddTag(spawn, "LobbySpawn")
 	spawn.Parent = folder
+	return spawn
+end
+
+-- Returns the lobby SpawnLocation, building (or re-syncing) the platform, walls, zone box,
+-- stations and spawn pad from WorldConfig.Lobby.
+function LobbyBuilder.ensure(): SpawnLocation
+	local config = WorldConfig.Lobby
+	retireStraySpawns(config.Center)
+	local folder = lobbyFolder()
+	ensurePlatform(folder)
+	local spawn = ensureSpawn(folder, findLobbySpawn(config.Center))
 	ensureZone(folder)
 	ensureStations(folder)
 	ensureDecor(folder)

@@ -45,38 +45,66 @@ WorldConfig.SeaLevel = 0
 -- Gathering Point zone. Built by LobbyBuilder (WorldBuilder.buildLobby or at server start).
 WorldConfig.Lobby = table.freeze({
 	Center = Vector3.new(3000, 300, 0), -- centre of the platform surface
-	PlatformSize = 120, -- studs per side
-	WallHeight = 14,
+	PlatformSize = 180, -- studs per side: room for up to 30 players (open plaza, wide paths, large Gathering Point)
+	WallHeight = 16,
 	-- The Gathering Point box: the lobby GUI (Solo/Team, Start) only opens while the player stands
 	-- inside it. Offset is from Center on the platform surface; the box sits on the floor.
-	ZoneOffset = Vector3.new(0, 0, -34),
-	ZoneSize = Vector3.new(26, 12, 26),
+	-- Enlarged north court in front of the keep gate, wide enough for a full 30-player server.
+	ZoneOffset = Vector3.new(0, 0, -58),
+	ZoneSize = Vector3.new(34, 12, 34),
 	ZoneExitMargin = 6, -- studs in front of the box (towards the spawn pad) where Close/Leave drop you
-	-- Phase 2 Bab 9: docking points ("titik tempel") for the meta-game stations, in a row behind the spawn pad.
-	-- LobbyBuilder makes one tagged part per entry now, even if the feature does not exist yet, so the lobby never
-	-- has to be rebuilt. Offsets are from Center. Only stations whose milestone exists get a ProximityPrompt.
+	-- Spawn pad on the south edge facing the plaza (16x16 so 30 players do not stack on one tile).
+	SpawnOffset = Vector3.new(0, 0, 74),
+	SpawnSize = Vector3.new(16, 1, 16),
+	-- Phase 2 Bab 9: docking points ("titik tempel") for the meta-game stations. Since the market
+	-- square restyle they stand in a ring around the central plaza (radius 38 around local 0, +20)
+	-- instead of a row. LobbyBuilder makes one tagged part per entry now, even if the feature does
+	-- not exist yet, so the lobby never has to be rebuilt. Offsets are from Center; Yaw (degrees)
+	-- turns each station's front (local +Z) toward the market square centre. Only stations whose
+	-- milestone exists get a ProximityPrompt.
 	Stations = table.freeze({
 		{
 			Id = "MissionBoard",
 			Name = "Mission Board",
-			Offset = Vector3.new(-42, 0, 30),
+			Offset = Vector3.new(-24, 0, -10),
+			Yaw = 38.66,
 			Milestone = "L5",
 		},
 		{
 			Id = "LeaderboardWall",
 			Name = "Leaderboard",
-			Offset = Vector3.new(-28, 0, 30),
+			Offset = Vector3.new(24, 0, -10),
+			Yaw = -38.66,
 			Milestone = "L6",
 		},
-		{ Id = "Locker", Name = "Locker", Offset = Vector3.new(-14, 0, 30), Milestone = "L7" },
-		{ Id = "ShopKiosk", Name = "Shop", Offset = Vector3.new(0, 0, 30), Milestone = "L8" },
+		{
+			Id = "Locker",
+			Name = "Locker",
+			Offset = Vector3.new(-38, 0, 20),
+			Yaw = 90,
+			Milestone = "L7",
+		},
+		{
+			Id = "ShopKiosk",
+			Name = "Shop",
+			Offset = Vector3.new(38, 0, 20),
+			Yaw = -90,
+			Milestone = "L8",
+		},
 		{
 			Id = "TutorialPortal",
 			Name = "Tutorial",
-			Offset = Vector3.new(14, 0, 30),
+			Offset = Vector3.new(-24, 0, 50),
+			Yaw = 141.34,
 			Milestone = "L9",
 		},
-		{ Id = "ClassStation", Name = "Class", Offset = Vector3.new(28, 0, 30), Milestone = "L12" },
+		{
+			Id = "ClassStation",
+			Name = "Class",
+			Offset = Vector3.new(24, 0, 50),
+			Yaw = -141.34,
+			Milestone = "L12",
+		},
 	}),
 })
 
