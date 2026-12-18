@@ -389,8 +389,9 @@ local function spawnMonster(def: MonsterDef, position: Vector3, pinned: boolean?
 	local y = if ground then ground.Position.Y else position.Y
 	-- Rest the model's own bottom on the ground: def.Size is the graybox body, a designer rig
 	-- (MonsterModels) can be much taller and would otherwise spawn buried or floating.
-	local _, bounds = model:GetBoundingBox()
-	model:PivotTo(CFrame.new(position.X, y + bounds.Size.Y / 2 + 0.5, position.Z))
+	-- GetBoundingBox returns (CFrame, Vector3): the second value IS the size, there is no .Size.
+	local _, size = model:GetBoundingBox()
+	model:PivotTo(CFrame.new(position.X, y + size.Y / 2 + 0.5, position.Z))
 	-- A designer rig must be physics-driven: MoveTo cannot move an anchored root, and the
 	-- monster would stand frozen forever. Force it (template authors: leave Anchored false).
 	if root.Anchored then
