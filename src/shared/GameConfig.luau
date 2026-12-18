@@ -560,9 +560,15 @@ local GameConfig = {
 		MinRecordSeconds = 60, -- nothing shorter is written to a session board
 		-- Anti-boosting (Bab 7.1 / 7.3): session records only count when this many players took part.
 		MinSessionPlayers = 4, -- PROPOSED leaderboard eligibility; independent of Lobby.MinPlayers
-		-- Lobby Leaderboard Wall (SurfaceGui on the LobbyStation part "LeaderboardWall").
-		WallRows = 8,
-		WallRotateSeconds = 12,
+		-- Lobby leaderboard relic (stepped stone wall beside the north-east approach, see
+		-- LobbyBuilder ensureLeaderboardMonument + WorldConfig.Lobby.LeaderboardMonument). Boards
+		-- listed here are the ones physically built, in this order (left to right from the
+		-- plaza): ids from LeaderboardConfig. Four boards fit the stone relic and keep the text
+		-- readable; the other categories are still tracked server-side, so showing one is just
+		-- adding its id here. To swap: e.g. add "FastestSoloFlee" / "SuccessfulEscapes" /
+		-- "CtfVictories".
+		MonumentBoards = { "RankXp", "NightsSurvived", "WeeklyXp", "FastestGroupFlee" },
+		MonumentRows = 12, -- rows shown on each board
 		-- Accounts removed from every board (admin tool L10 will manage this list at runtime through Exclude()).
 		ExcludedUserIds = {},
 	},

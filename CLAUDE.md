@@ -573,3 +573,49 @@ watchtower volume, ladders, ramps/stairs, blockers, limits). `docs/P3_5_STUDIO_T
 Studio checklist/report template (multi-level traversal, collapse, defense, UI/perf, known notes).
 Not in P3.5: StorageChest (needs StorageService), repair tool/remote, Watchtower interior floors/climb
 path, mobile audit/touch Q/E rotate, per-base turret cap, Locale doc-comment cleanup outside touched files.
+
+Shop + leaderboard presentation pass (18 Dec 2026; stylua + selene clean on touched files, luau-lsp no
+new diagnostics in touched files (globalTypes.d.luau absent here, so only pre-existing noise in untouched
+LobbyBuilder decor remains), `lune run tests/leaderboard_service` 69, `moderation_service` 155,
+`tests/run` 120 passed; `tests/shop_service` still 156 passed / 4 pre-existing rotation-push failures;
+NOT run in Studio): `ShopUI` rewritten after the reference mock: a CanvasGroup panel anchored right
+(47% x 94% of the screen) slides/fades in from the right edge (0.4 s Quad Out), closing reverses it;
+a dim gradient keeps the lobby readable on the left where the ShopPreview clone (transparent bg,
+spinning) stands on a stage that slides in with the panel; cards stagger in (GroupTransparency + rise,
+0.05 s apart, capped). Featured tab: hero card spans 2 columns with a gold FEATURED ribbon; other tabs
+a uniform manual 3-column grid (offsets from the list width, re-rendered only when AbsoluteSize changes
+by > 4 px). Card art is rarity-tinted colour-block skin / title / trail-comet / emote compositions (no
+per-card ViewportFrames); the price pill is the buy button (gold-gradient Coins with the two-tap
+"YAKIN?" kept, crimson Robux, grey DIMILIKI / SEGERA HADIR), COBA + clicking the art previews on the
+stage. `LeaderboardUI` is DELETED (out of `CONTROLLER_ORDER`): the boards are physical now.
+`LobbyBuilder.ensureLeaderboardMonument` builds the compact stepped stone relic in the old
+north-east leaderboard pocket (market-centre offset local (31, -12), turned toward the fountain,
+Scale 0.68): plinth steps (2 east of the wall centreline) + amber glow strip, back wall, top beam
+with gold trim, a "PAPAN LEGENDA" signboard mounted above the beam/pilaster caps (local y 16.75),
+end pillars with lanterns, pilasters, and one permanent board for each id in
+`GameConfig.Leaderboard.MonumentBoards` = { RankXp, NightsSurvived, WeeklyXp, FastestGroupFlee }
+(4 boards of 11 x 13.5 studs, north to south; order = that list; the other 4 LeaderboardConfig
+categories stay tracked server-side and appear just by adding their id): stone frame, gold inner
+trim proud of the panel, dark panel tagged `LeaderboardBoard` (attribute BoardId) carrying a
+SurfaceGui skeleton (Title/Hint/divider/12 rows/Footer, PixelsPerStud 45/scale, Face Right =
+local +X facing the fountain) whose texts `LeaderboardService` owns. `GameConfig.Leaderboard.MonumentRows = 12` replaces
+`WallRows`/`WallRotateSeconds`; stale monument parts (boards dropped from the list) and station
+parts no longer in `WorldConfig.Lobby.Stations` are destroyed on ensure. The leaderboard STATION
+is gone: `LeaderboardWall` was removed from `WorldConfig.Lobby.Stations`, LobbyBuilder
+STATION_STYLE/LIVE_STATIONS/buildDecor and the guild-plaza map builder (`STATIONS`, the "Hall of
+Champions" landmark + decor blocks, its sign and radial path); the service's prompt-teleport
+handler is deleted. The service's old rotating single wall is replaced by collectBoards/
+updateBoard/updateMonument (top-3 rank colours), called after each board Refresh, after Exclude,
+and by a 30 s safety loop; the `LeaderboardRequest`/`LeaderboardData` remotes and `GetPayload`
+stay (tests/admin compat) but no client consumes them. Guild-plaza map changes (skill build.luau,
+rebuilt and saved in Studio, place version 186): five station buildings remain, the NE stall is
+replaced by the `PathLeaderboard` radial footpath from the market disc along the old stall axis,
+the three NE scatter trees ((31,-19),(17,-22),(31,0)) and the NE route lamp at (17,3) that sat on
+the sightline are removed (11 lamps now). Runtime only: LobbyBuilder hides small (<= 16 stud)
+`Map_guild-plaza` prop models in the rotated relic footprint (`hideClashingProps`). `ShopUI` now
+uses `ZIndexBehavior.Sibling` + `DisplayOrder = 12` (a CanvasGroup panel at Z2 hid Z1 children
+under Global), lays cards out in UIScale logical width (2 columns when logical width < 460,
+hero full width in 2-col; compact portrait panel 94%x92% hides the preview stage). Verified in
+Studio Play (narrow desktop viewport 572x504: panel, tabs, hero/3rd card, preview and close all
+render; no console errors); portrait phone emulation still unverified. Shop Studio checklist:
+`docs/UI_SHOP_LEADERBOARD_STUDIO_TEST.md`.

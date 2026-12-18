@@ -6,7 +6,10 @@
 -- tags and prompts. The Guild Plaza map (Workspace/Map_guild-plaza, saved in the place file)
 -- dresses the platform and carries the physical station signboards; buildDecor (below) is only the
 -- old graybox fallback used while that map is absent. No floating station name GUIs are created here
--- (legacy ones are removed on ensure).
+-- (legacy ones are removed on ensure). The leaderboard is NOT a station panel: a stepped stone
+-- wall relic (ensureLeaderboardMonument, in the old north-east stall pocket and facing the
+-- market square) carries the boards listed in GameConfig.Leaderboard.MonumentBoards;
+-- LeaderboardService only writes the rows into it.
 -- Safe to call repeatedly: it reuses an existing lobby. SpawnService calls it at server start
 -- as a fallback; WorldBuilder.buildLobby() calls it in edit mode so the lobby is saved in the
 -- place file. Any LobbySpawn left over from the old in-world lobby is removed (edit mode) or
@@ -19,6 +22,8 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local LeaderboardConfig = require(ReplicatedStorage.Shared.LeaderboardConfig)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 
 local LOBBY_RADIUS = 200 -- a LobbySpawn farther than this from the lobby centre is a stray
@@ -132,7 +137,6 @@ end
 -- frames each part as its fantasy prop).
 local STATION_STYLE: { [string]: { Material: Enum.Material, Color: Color3 } } = {
 	MissionBoard = { Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(122, 84, 50) },
-	LeaderboardWall = { Material = Enum.Material.Slate, Color = Color3.fromRGB(128, 130, 138) },
 	Locker = { Material = Enum.Material.Wood, Color = Color3.fromRGB(140, 102, 64) },
 	ShopKiosk = { Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(150, 108, 68) },
 	TutorialPortal = { Material = Enum.Material.Slate, Color = Color3.fromRGB(96, 92, 120) },
@@ -142,7 +146,6 @@ local STATION_STYLE: { [string]: { Material: Enum.Material, Color: Color3 } } = 
 local LIVE_STATIONS: { [string]: string } = {
 	MissionBoard = "Buka misi",
 	ClassStation = "Pilih class",
-	LeaderboardWall = "Lihat papan",
 	Locker = "Buka locker",
 	ShopKiosk = "Buka shop",
 	TutorialPortal = "Buka panduan",
@@ -151,7 +154,9 @@ local LIVE_STATIONS: { [string]: string } = {
 local function ensureStations(folder: Folder)
 	local config = WorldConfig.Lobby
 	local stations = getOrCreateFolder(folder, "Stations")
+	local valid: { [string]: boolean } = {}
 	for _, spec in config.Stations do
+		valid[spec.Id] = true
 		local yaw = spec.Yaw or 0
 		local stationCFrame = CFrame.new(config.Center + spec.Offset + Vector3.new(0, 3, 0))
 			* CFrame.Angles(0, math.rad(yaw), 0)
@@ -192,6 +197,13 @@ local function ensureStations(folder: Folder)
 			prompt.MaxActivationDistance = 12
 			prompt.RequiresLineOfSight = false
 			prompt.Parent = part
+		end
+	end
+	-- Remove station parts that are no longer in the config (the retired LeaderboardWall stall;
+	-- the leaderboard now lives on the stone monument, so its saved part and prompt must go).
+	for _, child in stations:GetChildren() do
+		if child:IsA("BasePart") and not valid[child.Name] then
+			child:Destroy()
 		end
 	end
 end
@@ -1189,32 +1201,6 @@ local function buildDecor(folder: Folder)
 		{ Collide = false, Transparency = 0.15, Shadow = false }
 	)
 
-	-- LeaderboardWall: centre stone tablet (the sensor) flanked by two more.
-	for _, dx in { -6.2, 6.2 } do
-		box("TabletStone", 3.6, 7.5, 1.1, at(-28 + dx, 4.4, 30.6), MAT.Slate, COL.stone)
-		box(
-			"TabletFace",
-			2.6,
-			5.4,
-			0.2,
-			at(-28 + dx, 4.2, 30.0),
-			MAT.SmoothPlastic,
-			COL.paper,
-			{ Collide = false }
-		)
-		box(
-			"TabletCrest",
-			2.6,
-			0.5,
-			0.24,
-			at(-28 + dx, 7.5, 30.0),
-			MAT.Neon,
-			COL.amber,
-			{ Collide = false, Shadow = false }
-		)
-	end
-	box("TabletBeam", 16, 0.9, 1.2, at(-28, 8.6, 30.6), MAT.Wood, COL.woodDark)
-
 	-- Locker: stall with bench, crates and a barrel.
 	stationPosts(-14)
 	stationCanopy(-14, COL.canvas)
@@ -1839,6 +1825,511 @@ local function ensureDecor(folder: Folder)
 	buildDecor(folder)
 end
 
+-- Leaderboard monument (the "Papan Legenda"): a stepped stone wall relic standing in the
+-- north-east pocket where the old LeaderboardWall stall used to be, set back from the market
+-- square and turned to face the fountain. Its world footprint is compact (WorldConfig
+-- LeaderboardMonument.Scale) so it stays clear of the north avenue, the market disc and the
+-- Shop. Carries one permanent board for each category listed in
+-- GameConfig.Leaderboard.MonumentBoards (3-5 boards; more would make the text too small).
+-- Each board is a dark slate panel (tag `LeaderboardBoard`, attribute BoardId) in a stone frame
+-- with gold trim, carrying a SurfaceGui skeleton (Title / Hint / Row1..RowN Rank+Name+Value /
+-- Footer) whose TEXT is owned by LeaderboardService; this builder owns the geometry so the
+-- monument can be built once in edit mode (WorldBuilder.buildLobby) and saved into the place.
+-- At runtime small map props whose pivots fall inside the terrace or the viewing apron in front
+-- are hidden (small prop models only), so the relic never grows through a bush if the saved map
+-- predates a rebuild; in edit mode nothing is hidden.
+
+local keptParts: { [string]: boolean } = {}
+
+local function monoPart(
+	folder: Folder,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	material: Enum.Material,
+	color: Color3,
+	opts: DecorOpts?
+): Part
+	keptParts[name] = true
+	local found = folder:FindFirstChild(name)
+	if found and found:IsA("Part") then
+		found.Size = size
+		found.CFrame = cframe
+		styleDecorPart(found, material, color, opts)
+		return found
+	end
+	local part = newPart(name, size, cframe, folder)
+	styleDecorPart(part, material, color, opts)
+	return part
+end
+
+local function UIKitSizeConstraint(label: TextLabel, maxText: number)
+	local constraint = Instance.new("UITextSizeConstraint")
+	constraint.MaxTextSize = maxText
+	constraint.MinTextSize = 8
+	constraint.Parent = label
+end
+
+local function buildBoardGui(
+	panel: BasePart,
+	def: LeaderboardConfig.Board,
+	rows: number,
+	pixelsPerStud: number
+)
+	local existing = panel:FindFirstChild("Board")
+	if existing and existing:IsA("SurfaceGui") then
+		existing.PixelsPerStud = pixelsPerStud
+		return
+	end
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Board"
+	gui.Face = Enum.NormalId.Right -- boards face local +X, turned toward the fountain by the part CFrame
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = pixelsPerStud
+	gui.LightInfluence = 0
+	gui.Adornee = panel
+
+	local background = Instance.new("Frame")
+	background.Name = "Background"
+	background.Size = UDim2.fromScale(1, 1)
+	background.BackgroundColor3 = Color3.fromRGB(18, 24, 33)
+	background.BorderSizePixel = 0
+	background.Parent = gui
+
+	local function textLabel(
+		name: string,
+		text: string,
+		position: UDim2,
+		size: UDim2,
+		font: Enum.Font,
+		color: Color3,
+		align: Enum.TextXAlignment,
+		maxText: number
+	): TextLabel
+		local label = Instance.new("TextLabel")
+		label.Name = name
+		label.BackgroundTransparency = 1
+		label.Position = position
+		label.Size = size
+		label.Font = font
+		label.TextScaled = true
+		label.TextColor3 = color
+		label.TextXAlignment = align
+		label.TextYAlignment = Enum.TextYAlignment.Center
+		label.Text = text
+		UIKitSizeConstraint(label, maxText)
+		label.Parent = background
+		return label
+	end
+
+	textLabel(
+		"Title",
+		def.Title,
+		UDim2.fromScale(0.03, 0.012),
+		UDim2.fromScale(0.94, 0.07),
+		Enum.Font.Garamond,
+		Color3.fromRGB(245, 220, 164),
+		Enum.TextXAlignment.Center,
+		30
+	)
+	textLabel(
+		"Hint",
+		def.Hint,
+		UDim2.fromScale(0.03, 0.082),
+		UDim2.fromScale(0.94, 0.038),
+		Enum.Font.Gotham,
+		Color3.fromRGB(150, 164, 170),
+		Enum.TextXAlignment.Center,
+		15
+	)
+	local divider = Instance.new("Frame")
+	divider.Name = "Divider"
+	divider.Position = UDim2.fromScale(0.06, 0.128)
+	divider.Size = UDim2.fromScale(0.88, 0.006)
+	divider.BackgroundColor3 = Color3.fromRGB(196, 159, 92)
+	divider.BackgroundTransparency = 0.35
+	divider.BorderSizePixel = 0
+	divider.Parent = background
+
+	local top = 0.142
+	local rowHeight = 0.8 / rows
+	for index = 1, rows do
+		local y = top + (index - 1) * rowHeight
+		if index % 2 == 0 then
+			local stripe = Instance.new("Frame")
+			stripe.Name = "RowBg" .. index
+			stripe.Position = UDim2.fromScale(0.035, y + 0.004)
+			stripe.Size = UDim2.fromScale(0.93, rowHeight - 0.008)
+			stripe.BackgroundColor3 = Color3.fromRGB(235, 238, 245)
+			stripe.BackgroundTransparency = 0.93
+			stripe.BorderSizePixel = 0
+			stripe.Parent = background
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0, 6)
+			corner.Parent = stripe
+		end
+		textLabel(
+			"Row" .. index .. "Rank",
+			"",
+			UDim2.fromScale(0.045, y),
+			UDim2.fromScale(0.11, rowHeight),
+			Enum.Font.GothamBold,
+			Color3.fromRGB(150, 164, 170),
+			Enum.TextXAlignment.Center,
+			20
+		)
+		local rowName = textLabel(
+			"Row" .. index .. "Name",
+			if index == 1 then "Memuat..." else "",
+			UDim2.fromScale(0.165, y),
+			UDim2.fromScale(0.55, rowHeight),
+			Enum.Font.Gotham,
+			Color3.fromRGB(238, 231, 214),
+			Enum.TextXAlignment.Left,
+			21
+		)
+		rowName.TextTruncate = Enum.TextTruncate.AtEnd
+		textLabel(
+			"Row" .. index .. "Value",
+			"",
+			UDim2.fromScale(0.73, y),
+			UDim2.fromScale(0.225, rowHeight),
+			Enum.Font.GothamBold,
+			Color3.fromRGB(245, 220, 164),
+			Enum.TextXAlignment.Right,
+			20
+		)
+	end
+	textLabel(
+		"Footer",
+		"Memuat...",
+		UDim2.fromScale(0.03, 0.95),
+		UDim2.fromScale(0.94, 0.04),
+		Enum.Font.Gotham,
+		Color3.fromRGB(150, 164, 170),
+		Enum.TextXAlignment.Center,
+		14
+	)
+	gui.Parent = panel
+end
+
+local function hideClashingProps(anchorCF: CFrame, scale: number, length: number)
+	-- Runtime only (see the section comment): hide small prop models of the saved map whose pivot
+	-- falls inside the rotated terrace footprint or its front viewing apron, never a whole
+	-- building (those are far bigger than 16 studs).
+	if not RunService:IsRunning() then
+		return
+	end
+	local map = workspace:FindFirstChild("Map_guild-plaza")
+	if not map then
+		return
+	end
+	-- Local X runs from behind the wall (-8) to the front apron (+20), Z along the wall.
+	local minX, maxX = -9 * scale, 20 * scale
+	local maxZ = length / 2 + 5 * scale
+	for _, descendant in map:GetDescendants() do
+		if descendant:IsA("Model") then
+			local localPos = anchorCF:PointToObjectSpace(descendant:GetPivot().Position)
+			if localPos.X >= minX and localPos.X <= maxX and math.abs(localPos.Z) <= maxZ then
+				local _, size = descendant:GetBoundingBox()
+				if size.X <= 16 and size.Z <= 16 then
+					for _, part in descendant:GetDescendants() do
+						if part:IsA("BasePart") then
+							part.Transparency = 1
+							part.CanCollide = false
+							part.CanQuery = false
+						elseif part:IsA("PointLight") then
+							part.Enabled = false
+						end
+					end
+				end
+			end
+		end
+	end
+end
+
+local function ensureLeaderboardMonument(folder: Folder)
+	local config = WorldConfig.Lobby
+	local mono = config.LeaderboardMonument
+	local centre = config.Center + mono.Offset
+	local boards: { LeaderboardConfig.Board } = {}
+	for _, boardId in GameConfig.Leaderboard.MonumentBoards do
+		local def = LeaderboardConfig.ById[boardId]
+		if def then
+			table.insert(boards, def)
+		else
+			warn(`[LobbyBuilder] unknown leaderboard id in MonumentBoards: {boardId}`)
+		end
+	end
+	if #boards == 0 then
+		table.insert(boards, LeaderboardConfig.Boards[1])
+	end
+	local anchor = centre
+	local lookX = config.Center.X + mono.LookAt.X
+	local lookZ = config.Center.Z + mono.LookAt.Z
+	local yaw = math.atan2(-(lookZ - anchor.Z), lookX - anchor.X) -- local +X faces LookAt
+	local scale = mono.Scale
+	local anchorCF = CFrame.new(anchor.X, anchor.Y, anchor.Z) * CFrame.Angles(0, yaw, 0)
+	local count = #boards
+	local boardWidth = mono.BoardWidth
+	local boardHeight = mono.BoardHeight
+	local gap = mono.BoardGap
+	local length = count * boardWidth + (count - 1) * gap
+	local baseY = 1.5 -- top of the third plinth step
+
+	local monoFolder = getOrCreateFolder(folder, "LeaderboardMonument")
+	keptParts = {}
+	local function cf(x: number, y: number, z: number): CFrame
+		return anchorCF * CFrame.new(x, y, z)
+	end
+
+	local stone = Color3.fromRGB(128, 130, 138)
+	local stoneDark = Color3.fromRGB(86, 88, 96)
+	local stoneLight = Color3.fromRGB(164, 166, 172)
+	local gold = Color3.fromRGB(196, 159, 92)
+	local woodDark = Color3.fromRGB(92, 62, 38)
+	local panelDark = Color3.fromRGB(18, 24, 33)
+
+	-- Stepped plinth the wall stands on (front = +X, facing LookAt). Centres sit 2 studs
+	-- forward of the wall centreline; the end of the north-east footpath meets the front step.
+	local steps = {
+		{ depth = 20, len = length + 10, y = 0.25, h = 0.5, col = stoneDark },
+		{ depth = 16, len = length + 6, y = 0.75, h = 0.5, col = stone },
+		{ depth = 12, len = length + 2, y = 1.25, h = 0.5, col = stoneDark },
+	}
+	for index, step in steps do
+		monoPart(
+			monoFolder,
+			"Step" .. index,
+			Vector3.new(step.depth, step.h, step.len),
+			cf(2, step.y, 0),
+			Enum.Material.Slate,
+			step.col
+		)
+	end
+	-- Amber glow line along the front edge of the top step (the warm accent of the reference,
+	-- toned to the plaza palette).
+	monoPart(
+		monoFolder,
+		"StepGlow",
+		Vector3.new(0.2, 0.25, length + 2),
+		cf(8.05, 1.35, 0),
+		Enum.Material.Neon,
+		Color3.fromRGB(255, 170, 80),
+		{ Collide = false, Transparency = 0.3, Shadow = false }
+	)
+
+	-- Back wall, top beam, gold trim and the painted title sign.
+	monoPart(
+		monoFolder,
+		"BackWall",
+		Vector3.new(2.5, 12.5, length + 1),
+		cf(-2.2, baseY + 6.25, 0),
+		Enum.Material.Slate,
+		stoneDark
+	)
+	monoPart(
+		monoFolder,
+		"TopBeam",
+		Vector3.new(3.4, 1.4, length + 5),
+		cf(-2.2, 15.6, 0),
+		Enum.Material.Slate,
+		stone
+	)
+	monoPart(
+		monoFolder,
+		"BeamTrim",
+		Vector3.new(0.3, 0.35, length + 5),
+		cf(-0.35, 15.0, 0),
+		Enum.Material.Metal,
+		gold,
+		{ Collide = false }
+	)
+	local sign = monoPart(
+		monoFolder,
+		"TitleSign",
+		Vector3.new(0.35, 2.1, 17),
+		cf(0.2, 16.75, 0), -- mounted above the beam/pilaster caps so the name reads whole
+		Enum.Material.Wood,
+		woodDark,
+		{ Collide = false }
+	)
+	if not sign:FindFirstChild("TitleGui") then
+		local gui = Instance.new("SurfaceGui")
+		gui.Name = "TitleGui"
+		gui.Face = Enum.NormalId.Right
+		gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		gui.PixelsPerStud = 50 / scale
+		gui.LightInfluence = 0
+		gui.Adornee = sign
+		local bg = Instance.new("Frame")
+		bg.Size = UDim2.fromScale(1, 1)
+		bg.BackgroundColor3 = Color3.fromRGB(62, 44, 32)
+		bg.BorderSizePixel = 0
+		bg.Parent = gui
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.Garamond
+		label.TextScaled = true
+		label.TextColor3 = gold
+		label.Text = "PAPAN LEGENDA"
+		label.Parent = bg
+		local constraint = Instance.new("UITextSizeConstraint")
+		constraint.MaxTextSize = 70
+		constraint.MinTextSize = 10
+		constraint.Parent = label
+		gui.Parent = sign
+	else
+		local gui = sign:FindFirstChild("TitleGui")
+		if gui and gui:IsA("SurfaceGui") then
+			gui.PixelsPerStud = 50 / scale
+		end
+	end
+	for _, side in { -1, 1 } do
+		monoPart(
+			monoFolder,
+			"BeamDiamond" .. side,
+			Vector3.new(0.5, 1.6, 1.6),
+			cf(-0.2, 15.6, 10.5 * side) * CFrame.Angles(math.rad(45), 0, 0),
+			Enum.Material.Metal,
+			gold,
+			{ Collide = false }
+		)
+	end
+
+	-- End pillars with caps and amber lanterns (two point lights for the whole monument).
+	local startZ = length / 2 - boardWidth / 2 -- +Z is the viewer's left seen from the plaza
+	for index, side in { -1, 1 } do
+		local pz = side * (length / 2 + 2.1)
+		monoPart(
+			monoFolder,
+			"Pillar" .. index,
+			Vector3.new(4.5, 13.8, 3.4),
+			cf(-1, baseY + 6.9, pz),
+			Enum.Material.Slate,
+			stone
+		)
+		monoPart(
+			monoFolder,
+			"PillarCap" .. index,
+			Vector3.new(5.3, 0.7, 4.3),
+			cf(-1, baseY + 14.15, pz),
+			Enum.Material.Slate,
+			stoneLight
+		)
+		local lantern = monoPart(
+			monoFolder,
+			"PillarLantern" .. index,
+			Vector3.new(0.9, 1.3, 0.9),
+			cf(1.6, 4.5, pz),
+			Enum.Material.Neon,
+			Color3.fromRGB(255, 186, 92),
+			{ Collide = false, Transparency = 0.1, Shadow = false }
+		)
+		if not lantern:FindFirstChildOfClass("PointLight") then
+			addPointLight(lantern, Color3.fromRGB(255, 186, 92), 18 * scale, 1.2)
+		end
+	end
+
+	-- Pilasters between the boards.
+	for index = 1, count - 1 do
+		local pz = startZ - (index - 0.5) * (boardWidth + gap)
+		monoPart(
+			monoFolder,
+			"Pilaster" .. index,
+			Vector3.new(1.4, boardHeight, 1.2),
+			cf(0.55, baseY + boardHeight / 2, pz),
+			Enum.Material.Slate,
+			stoneLight
+		)
+		monoPart(
+			monoFolder,
+			"PilasterCap" .. index,
+			Vector3.new(1.7, 0.6, 1.7),
+			cf(0.55, baseY + boardHeight + 0.3, pz),
+			Enum.Material.Metal,
+			gold,
+			{ Collide = false }
+		)
+	end
+
+	-- One board per category, in LeaderboardConfig order (north to south).
+	for index, def in boards do
+		local pz = startZ - (index - 1) * (boardWidth + gap)
+		local cy = baseY + boardHeight / 2
+		monoPart(
+			monoFolder,
+			"Frame_" .. def.Id,
+			Vector3.new(0.9, boardHeight + 0.9, boardWidth + 0.9),
+			cf(0.15, cy, pz),
+			Enum.Material.Slate,
+			stone
+		)
+		monoPart(
+			monoFolder,
+			"TrimT_" .. def.Id,
+			Vector3.new(0.18, 0.22, boardWidth + 0.4),
+			cf(0.85, baseY + boardHeight - 0.18, pz),
+			Enum.Material.Metal,
+			gold,
+			{ Collide = false }
+		)
+		monoPart(
+			monoFolder,
+			"TrimB_" .. def.Id,
+			Vector3.new(0.18, 0.22, boardWidth + 0.4),
+			cf(0.85, baseY + 0.18, pz),
+			Enum.Material.Metal,
+			gold,
+			{ Collide = false }
+		)
+		for _, side in { -1, 1 } do
+			monoPart(
+				monoFolder,
+				(if side < 0 then "TrimL_" else "TrimR_") .. def.Id,
+				Vector3.new(0.18, boardHeight, 0.22),
+				cf(0.85, cy, pz + side * (boardWidth / 2 - 0.18)),
+				Enum.Material.Metal,
+				gold,
+				{ Collide = false }
+			)
+		end
+		local panel = monoPart(
+			monoFolder,
+			"Board_" .. def.Id,
+			Vector3.new(0.7, boardHeight, boardWidth),
+			cf(0.45, cy, pz),
+			Enum.Material.SmoothPlastic,
+			panelDark
+		)
+		panel:SetAttribute("BoardId", def.Id)
+		CollectionService:AddTag(panel, "LeaderboardBoard")
+		buildBoardGui(panel, def, GameConfig.Leaderboard.MonumentRows, 45 / scale)
+	end
+
+	-- Drop parts of boards/categories that are no longer in MonumentBoards from an older save.
+	for _, child in monoFolder:GetChildren() do
+		if not keptParts[child.Name] then
+			child:Destroy()
+		end
+	end
+
+	-- Scale the whole build about the anchor (sizes and local offsets) so the geometry above stays
+	-- authored in intuitive unscaled studs while the placed relic fits the compact stall pocket.
+	if scale ~= 1 then
+		for _, child in monoFolder:GetChildren() do
+			if child:IsA("BasePart") and keptParts[child.Name] then
+				local localCF = anchorCF:ToObjectSpace(child.CFrame)
+				child.Size = child.Size * scale
+				child.CFrame = anchorCF * CFrame.new(localCF.Position * scale) * localCF.Rotation
+			end
+		end
+	end
+
+	hideClashingProps(anchorCF, scale, length)
+end
+
 -- Re-syncs (or creates) the platform slab and its four glass edge walls from the config, so an
 -- already-saved lobby can be resized (e.g. the 120 -> 180 lobby for 30 players) by running ensure().
 local function ensurePlatform(folder: Folder)
@@ -1933,6 +2424,7 @@ function LobbyBuilder.ensure(): SpawnLocation
 	local spawn = ensureSpawn(folder, findLobbySpawn(config.Center))
 	ensureZone(folder)
 	ensureStations(folder)
+	ensureLeaderboardMonument(folder)
 	ensureDecor(folder)
 	return spawn
 end

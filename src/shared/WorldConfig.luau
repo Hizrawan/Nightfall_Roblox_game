@@ -71,13 +71,6 @@ WorldConfig.Lobby = table.freeze({
 			Milestone = "L5",
 		},
 		{
-			Id = "LeaderboardWall",
-			Name = "Leaderboard",
-			Offset = Vector3.new(24, 0, -10),
-			Yaw = -38.66,
-			Milestone = "L6",
-		},
-		{
 			Id = "Locker",
 			Name = "Locker",
 			Offset = Vector3.new(-38, 0, 20),
@@ -105,6 +98,25 @@ WorldConfig.Lobby = table.freeze({
 			Yaw = -141.34,
 			Milestone = "L12",
 		},
+	}),
+	-- Grand leaderboard monument (the "Papan Legenda"): a stepped stone wall relic that moved
+	-- back into the pocket where the old LeaderboardWall stall stood (there is no leaderboard
+	-- station any more). It carries the categories listed in GameConfig.Leaderboard.MonumentBoards
+	-- in order (left to right seen from the plaza). Offset is the wall centreline from the
+	-- platform centre (market square centre is local (0, +20)); LookAt is the local point the
+	-- boards face (the market fountain), so the relic is turned as one piece. Scale fits the
+	-- single-row wall into the stall pocket without touching the north avenue, market disc or
+	-- Shop; it is applied to all geometry and to the board GUI pixel density. Built by
+	-- LobbyBuilder.ensureLeaderboardMonument; LeaderboardService writes the rows into the
+	-- boards' SurfaceGuis (parts tagged `LeaderboardBoard`, attribute BoardId). BoardWidth/Height
+	-- are unscaled studs; BoardGap is the pilaster space between boards.
+	LeaderboardMonument = table.freeze({
+		Offset = Vector3.new(31, 0, -12),
+		LookAt = Vector3.new(0, 0, 20),
+		Scale = 0.68,
+		BoardWidth = 11,
+		BoardHeight = 13.5,
+		BoardGap = 1.6,
 	}),
 })
 

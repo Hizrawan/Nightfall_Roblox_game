@@ -103,6 +103,7 @@ local entriesStore: DataStore? = nil
 local entriesTried = false
 
 local tops: { [string]: Top } = {} -- board id -> cached list
+local monumentUpdateBoard: (boardId: string) -> () = function(_boardId: string) end -- assigned beside the monument code below
 local refreshing: { [string]: boolean } = {}
 local nameCache: { [number]: { name: string, at: number } } = {}
 local detailCache: { [string]: DetailEntry } = {} -- entry key -> details loaded for that score
@@ -799,6 +800,7 @@ function LeaderboardService.Refresh(boardId: string): boolean
 		tops[boardId] = { scope = scope, available = false, updatedAt = 0, rows = {} }
 	end
 	refreshing[boardId] = false
+	monumentUpdateBoard(boardId) -- keep the west-terrace board for this category fresh
 	return success
 end
 
@@ -923,6 +925,9 @@ function LeaderboardService.Exclude(userId: number, alreadyRemoved: boolean?)
 		top.rows = kept
 		tops[boardId] = top
 	end
+	for _, def in BOARDS do
+		monumentUpdateBoard(def.Id) -- the excluded account leaves the stone boards at once too
+	end
 end
 
 function LeaderboardService.IsExcluded(userId: number): boolean
@@ -943,95 +948,120 @@ function LeaderboardService.Include(userId: number): boolean
 	return true
 end
 
--- Lobby wall ---------------------------------------------------------------------------------------------------------
+-- Lobby monument -----------------------------------------------------------------------------------------------------
+-- The boards live on the stone terrace monument built by LobbyBuilder
+-- (ensureLeaderboardMonument): one permanent SurfaceGui board for each category listed in
+-- GameConfig.Leaderboard.MonumentBoards, tagged `LeaderboardBoard` with a BoardId attribute.
+-- LobbyBuilder owns the geometry and the label skeleton; this section only writes texts into
+-- it. There is no leaderboard UI panel and no leaderboard station (the old Hall of Champions
+-- stall and its teleport prompt are gone); a player walks to the terrace to read the boards.
 
-local wallTitle: TextLabel? = nil
-local wallHint: TextLabel? = nil
-local wallRows: { { name: TextLabel, value: TextLabel } } = {}
-local wallIndex = 0
+type BoardDisplay = {
+	title: TextLabel?,
+	hint: TextLabel?,
+	footer: TextLabel?,
+	rows: { { rank: TextLabel?, name: TextLabel?, value: TextLabel? } },
+}
 
-local function buildWall(part: BasePart)
-	local gui = Instance.new("SurfaceGui")
-	gui.Name = "LeaderboardBoard"
-	gui.Face = Enum.NormalId.Front
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 50
-	gui.LightInfluence = 0
-	gui.Adornee = part
+local boardDisplays: { [string]: BoardDisplay } = {}
 
-	local background = Instance.new("Frame")
-	background.Size = UDim2.fromScale(1, 1)
-	background.BackgroundColor3 = Color3.fromRGB(20, 24, 32)
-	background.BorderSizePixel = 0
-	background.Parent = gui
-
-	local function label(
-		text: string,
-		y: number,
-		height: number,
-		size: number,
-		bold: boolean
-	): TextLabel
-		local item = Instance.new("TextLabel")
-		item.BackgroundTransparency = 1
-		item.Position = UDim2.fromOffset(12, y)
-		item.Size = UDim2.new(1, -24, 0, height)
-		item.Font = if bold then Enum.Font.GothamBold else Enum.Font.Gotham
-		item.TextSize = size
-		item.TextColor3 = Color3.fromRGB(235, 238, 245)
-		item.TextXAlignment = Enum.TextXAlignment.Left
-		item.Text = text
-		item.Parent = background
-		return item
+local function collectBoards(): number
+	boardDisplays = {}
+	local count = 0
+	for _, instance in CollectionService:GetTagged("LeaderboardBoard") do
+		if instance:IsA("BasePart") then
+			local boardId = instance:GetAttribute("BoardId")
+			local gui = instance:FindFirstChild("Board")
+			if type(boardId) == "string" and gui then
+				local display: BoardDisplay = {
+					title = gui:FindFirstChild("Title", true) :: TextLabel?,
+					hint = gui:FindFirstChild("Hint", true) :: TextLabel?,
+					footer = gui:FindFirstChild("Footer", true) :: TextLabel?,
+					rows = {},
+				}
+				for index = 1, CONFIG.MonumentRows do
+					display.rows[index] = {
+						rank = gui:FindFirstChild(`Row{index}Rank`, true) :: TextLabel?,
+						name = gui:FindFirstChild(`Row{index}Name`, true) :: TextLabel?,
+						value = gui:FindFirstChild(`Row{index}Value`, true) :: TextLabel?,
+					}
+				end
+				boardDisplays[boardId] = display
+				count += 1
+			end
+		end
 	end
-
-	wallTitle = label("Leaderboard", 4, 30, 24, true)
-	local hint = label("", 32, 18, 13, false)
-	hint.TextColor3 = Color3.fromRGB(150, 158, 175)
-	wallHint = hint
-	for index = 1, CONFIG.WallRows do
-		local y = 54 + (index - 1) * 29
-		local name = label("", y, 26, 18, false)
-		local value = label("", y, 26, 18, true)
-		value.TextXAlignment = Enum.TextXAlignment.Right
-		table.insert(wallRows, { name = name, value = value })
-	end
-	gui.Parent = part
+	return count
 end
 
-local function updateWall()
-	local title, hint = wallTitle, wallHint
-	if not title or not hint or #BOARDS == 0 then
+local function updateBoard(boardId: string)
+	local def = BY_ID[boardId]
+	local display = boardDisplays[boardId]
+	if not def or not display then
 		return
 	end
-	local def = BOARDS[wallIndex % #BOARDS + 1]
-	local top = tops[def.Id]
-	title.Text = def.Title
-	hint.Text = def.Hint
-	for index, row in wallRows do
-		local data = if top and top.scope == scopeOf(def) then top.rows[index] else nil
-		if data then
-			row.name.Text = `{data.rank}. {data.name}`
-			row.value.Text = LeaderboardMath.FormatValue(def.Unit, data.value)
-		elseif index == 1 then
-			row.name.Text = if top and top.available
-				then "Belum ada data"
-				else "Papan belum tersedia"
-			row.value.Text = ""
+	local rankColors = {
+		Color3.fromRGB(245, 220, 164), -- 1: gold
+		Color3.fromRGB(214, 219, 228), -- 2: silver
+		Color3.fromRGB(224, 173, 120), -- 3: bronze
+	}
+	local muted = Color3.fromRGB(150, 164, 170)
+	if display.title then
+		display.title.Text = def.Title
+	end
+	if display.hint then
+		display.hint.Text = def.Hint
+	end
+	local top = tops[boardId]
+	local scoped = top ~= nil and top.scope == scopeOf(def)
+	for index, rowLabels in display.rows do
+		local data = if scoped then top.rows[index] else nil
+		if rowLabels.rank then
+			rowLabels.rank.Text = if data then "#" .. tostring(data.rank) else ""
+			rowLabels.rank.TextColor3 = if data then (rankColors[data.rank] or muted) else muted
+		end
+		if rowLabels.name then
+			if data then
+				local name = data.name
+				if type(data.members) == "table" and #data.members > 0 then
+					name ..= ` ({table.concat(data.members, ", ")})`
+				end
+				rowLabels.name.Text = name
+			elseif index == 1 then
+				rowLabels.name.Text = if top and top.available
+					then "Belum ada data"
+					else "Papan belum tersedia"
+			else
+				rowLabels.name.Text = ""
+			end
+		end
+		if rowLabels.value then
+			rowLabels.value.Text = if data
+				then LeaderboardMath.FormatValue(def.Unit, data.value)
+				else ""
+		end
+	end
+	if display.footer then
+		if not (top and top.available) then
+			display.footer.Text = "Papan belum tersedia"
+		elseif top.updatedAt > 0 then
+			local minutes = math.floor(math.max(0, os.time() - top.updatedAt) / 60)
+			display.footer.Text = if minutes <= 0
+				then "Diperbarui baru saja"
+				else `Diperbarui {minutes} menit lalu`
 		else
-			row.name.Text = ""
-			row.value.Text = ""
+			display.footer.Text = "Memuat..."
 		end
 	end
 end
 
-local function findWallPart(): BasePart?
-	for _, instance in CollectionService:GetTagged("LobbyStation") do
-		if instance:GetAttribute("StationId") == "LeaderboardWall" and instance:IsA("BasePart") then
-			return instance
-		end
+monumentUpdateBoard = updateBoard
+
+local function updateMonument()
+	collectBoards()
+	for boardId in boardDisplays do
+		updateBoard(boardId)
 	end
-	return nil
 end
 
 -- Lifecycle ----------------------------------------------------------------------------------------------------------
@@ -1183,26 +1213,18 @@ function LeaderboardService.Start()
 		end
 	end)
 
-	-- Lobby wall: wait for the station part (LobbyBuilder creates it), then rotate through the boards.
+	-- Lobby monument: wait for LobbyBuilder's boards, then keep every board's rows and footer
+	-- fresh (a board also updates right after its own Refresh, see monumentUpdateBoard).
 	task.spawn(function()
-		local part: BasePart? = nil
 		for _ = 1, 60 do
-			part = findWallPart()
-			if part then
+			if collectBoards() > 0 then
 				break
 			end
 			task.wait(1)
 		end
-		if not part then
-			return
-		end
-		safeLoop("wall build", function()
-			buildWall(part :: BasePart)
-		end)
 		while true do
-			safeLoop("wall", updateWall)
-			wallIndex += 1
-			task.wait(CONFIG.WallRotateSeconds)
+			safeLoop("monument", updateMonument)
+			task.wait(30)
 		end
 	end)
 end
