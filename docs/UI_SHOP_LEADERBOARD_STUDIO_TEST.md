@@ -57,7 +57,39 @@ tetap dicatat server; menampilkannya cukup menambah id-nya ke `MonumentBoards` (
       1 emas / 2 perak / 3 perunggu, nama tim + anggota di papan FastestGroupFlee.
 - [ ] Tidak ada pohon/lampu/cart yang menutupi papan atau area berdiri di forecourt;
       prop kecil yang berada di footprint relik tersembunyi (`hideClashingProps`).
-- [ ] Tidak ada sisa panel UI "Papan" (tombol Papan di menu kiri sudah hilang).
+- [ ] Relik tetap jadi papan utama; panel hanya pembaca tambahan yang bisa ditutup.
+
+### Papan Legenda panel (LeaderboardUI)
+
+- [ ] Tombol "Papan" (menu kiri kolom 3 baris 1) atau menekan E pada prompt "Lihat papan"
+      di signboard relik membuka panel tengah `PAPAN LEGENDA`; tidak dobel dengan station
+      (tidak ada station leaderboard).
+- [ ] Tab urut: Total XP, Malam Bertahan, XP Mingguan, Kabur Tercepat (Tim) (4 papan
+      monumen dulu), lalu Kabur Berhasil, Kemenangan CTF, Bertahan Terlama, Kabur
+      Tercepat (Solo) di baris kedua (grid 2x4; tinggi tab mengikuti `touchHeight`).
+- [ ] Pindah tab meminta `LeaderboardRequest(boardId)` dan hanya merender balasan untuk
+      tab terpilih: judul + hint, baris peringkat (1 emas / 2 perak / 3 perunggu, nama tim
+      + anggota untuk papan tim), baris "Kamu" sendiri disorot, footer umur data atau
+      "Reset dalam ..." untuk XP Mingguan (format hari/jam, bukan menit raksasa).
+- [ ] Panel tertutup lewat X, tombol Papan lagi (saat tidak tertutup panel), atau saat
+      panel lain dibuka (UIState "panel"); tidak menghalangi input setelah ditutup.
+- [ ] Layar sempit/portrait: panel 94% × 90%, tab 2 baris tetap terbaca, daftar bisa
+      di-scroll hingga 50 baris.
+- [ ] Saat DataStore belum siap: footer "Papan belum tersedia, coba lagi sebentar." dan
+      "Kamu: belum masuk papan" (bukan error); dengan data kosong: "Belum ada data."
+
+### Pesan "Step into the Gathering Point box" (LobbyUI)
+
+- [ ] Pil kecil di tengah-bawah (bukan banner lebar di atas): tidak menutupi RankHUD,
+      tombol menu, tombol [Z]/[X], atau panel lain; ScreenGui `RAXLobbyHint` DisplayOrder 0
+      sehingga panel/menu/HUD selalu di atasnya.
+- [ ] Bisa ditutup dengan X (28 px); setelah ditutup tidak muncul lagi untuk pesan
+      masuk/mulai/gabung sampai pemain masuk ke kotak Gathering Point (atau sesi ganti);
+      pesan countdown punya kunci dismiss sendiri dan tetap bisa ditutup.
+- [ ] Di dalam kotak, pil tidak muncul (panel Gathering Point terbuka); setelah keluar
+      kotak lagi pil muncul kembali. Saat panel Lobby ditutup (Close), pesan countdown
+      tetap memakai pil kecil yang sama.
+- [ ] Teks pendek `lobby.joinStartBox` (id + en) terbaca 2 baris di pil, tidak terpotong.
 
 ### Shop
 
@@ -99,6 +131,17 @@ tetap dicatat server; menampilkannya cukup menambah id-nya ke `MonumentBoards` (
   pratinjau tampil; tidak ada error di console. Belum dicentang: interaksi klik
   COBA/pembelian dua tap, ganti tab, Robux prompt, resize saat terbuka, dan emulator
   ponsel portrait.
+- Panel Papan Legenda dicek di Studio Play (prompt relik + tombol Papan): panel terbuka
+  dengan data nyata (Total XP: 2 baris + "Kamu: peringkat 1 · 1.300 XP", footer
+  "Diperbarui ..."); ganti tab ke XP Mingguan mengirim request dan menampilkan baris +
+  "Reset dalam ..." (formatReset hari/jam); X menutup panel dan tombol Papan membukanya
+  lagi; `Papan`/`LeaderboardPrompt` tidak dobel station. Catatan: auto-popup DailyReward
+  bisa menutup panel lewat UIState "panel" (perilaku normal).
+- Pesan Gathering Point dicek di Studio Play: pil kecil di tengah-bawah (Ukuran fisik
+  ±217×25 px di viewport 572), tidak menimpa RankHUD/tombol menu; X menutup dan
+  tetap tersembunyi; masuk kotak membuka panel Lobby dan menyembunyikan pil; keluar
+  kotak mereset dismiss dan pil muncul lagi; saat panel Papan terbuka pil berada di
+  belakang panel (tidak menghalangi).
 
 ## Catatan / perbaikan
 
@@ -108,3 +151,9 @@ tetap dicatat server; menampilkannya cukup menambah id-nya ke `MonumentBoards` (
   kartu memakai lebar logis (dibagi `UIScale.Scale`) dan mode 2 kolom/portrait.
 - Relik lama di lawn barat sudah tidak dibangun lagi; `CLAUDE.md`, `style.md`, dan
   `map.json` sudah diperbarui ke pocket timur-laut (11 lampu, 5 station, PathLeaderboard).
+- Perbaikan panel Papan: tab diurutkan MonumentBoards dulu; `UIKit.formatClock` untuk
+  reset mingguan menghasilkan "2892:11" (menit), diganti `formatReset` ("2 hari 0 jam").
+- Perbaikan pesan Gathering Point: dulu banner 90%×12% di atas (DisplayOrder 10) menimpa
+  RankHUD dan tombol menu; sekarang pil kecil di ScreenGui sendiri DisplayOrder 0,
+  bottom-centre, bisa ditutup; nudge "enter/start/join" berbagi kunci dismiss, countdown
+  kunci sendiri; teks `lobby.joinStartBox` dipendekkan (id + en).

@@ -45,8 +45,7 @@ local CONTROLLER_ORDER: { string } = {
 	"RankHUD",
 	"AchievementUI",
 	"MissionUI",
-	-- LeaderboardUI removed: the boards are physical SurfaceGuis on the lobby monument
-	-- (LobbyBuilder.ensureLeaderboardMonument, written by LeaderboardService). No client panel.
+	"LeaderboardUI", -- "Papan Legenda" full panel over the physical boards on the lobby relic
 	"CosmeticController",
 	"LockerUI",
 	"EmoteBar",

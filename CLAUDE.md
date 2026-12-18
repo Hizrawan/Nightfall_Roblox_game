@@ -607,7 +607,7 @@ Champions" landmark + decor blocks, its sign and radial path); the service's pro
 handler is deleted. The service's old rotating single wall is replaced by collectBoards/
 updateBoard/updateMonument (top-3 rank colours), called after each board Refresh, after Exclude,
 and by a 30 s safety loop; the `LeaderboardRequest`/`LeaderboardData` remotes and `GetPayload`
-stay (tests/admin compat) but no client consumes them. Guild-plaza map changes (skill build.luau,
+are consumed again by `LeaderboardUI` (below). Guild-plaza map changes (skill build.luau,
 rebuilt and saved in Studio, place version 186): five station buildings remain, the NE stall is
 replaced by the `PathLeaderboard` radial footpath from the market disc along the old stall axis,
 the three NE scatter trees ((31,-19),(17,-22),(31,0)) and the NE route lamp at (17,3) that sat on
@@ -619,3 +619,28 @@ hero full width in 2-col; compact portrait panel 94%x92% hides the preview stage
 Studio Play (narrow desktop viewport 572x504: panel, tabs, hero/3rd card, preview and close all
 render; no console errors); portrait phone emulation still unverified. Shop Studio checklist:
 `docs/UI_SHOP_LEADERBOARD_STUDIO_TEST.md`.
+
+Papan Legenda panel + lobby hint (after L13; type/style clean on touched files, `lune run tests/run`
+120 passed, verified in Studio Play): `LeaderboardUI` is back as the readable view over the
+physical boards. `LobbyBuilder` adds a server `ProximityPrompt` `LeaderboardPrompt` on the relic's
+`TitleSign` ("Lihat papan", `Panel = "Leaderboard"`, E / gamepad X, 20 studs, no LOS) plus the
+`Papan` menu button (left col 2 row 0). The centered `PAPAN LEGENDA` panel (DisplayOrder 12,
+ZIndexBehavior Sibling, applyScale) has one tab per board: `GameConfig.Leaderboard.MonumentBoards`
+first in that order, then the remaining `LeaderboardConfig.Boards` (8 tabs, 2x4 grid, tab height
+follows `UIKit.touchHeight`; compact portrait 94%x90%). Rows: rank (gold/silver/bronze), name with
+team `members`, formatted value (`FormatValue(def.Unit, value)`), own row highlighted; `mine`
+line, footer age or weekly `formatReset` (days/hours, not `UIKit.formatClock`); requests
+`LeaderboardRequest(boardId)` on open/tab/30 s and renders `LeaderboardData` only for the selected
+id; `UIState` panel "Leaderboard" closes other panels and vice versa; X closes and `Papan` / the
+prompt reopens. Verified in Play: prompt at the relic opened the panel (Total XP + XP Mingguan
+rows/mine/footer), X closed, Papan reopened; daily-reward auto-open can close it through UIState.
+`LobbyUI` hint: old top 90%x12% banner that covered RankHUD/menu buttons is gone. Now a compact
+bottom-centre pill in its OWN `RAXLobbyHint` ScreenGui with `DisplayOrder = 0` (so every panel,
+menu and HUD draws above it and it cannot block clicks), `applyScale`, 38% width min 250/max 460
+x 36, closable X (28). Only shown while the Lobby panel is closed; countdown always uses key
+"countdown", the enter/start/join nudges share key "nudge" so dismissing once hides them until the
+player steps into the box (or the session leaves Lobby); entering the box clears dismissal; the
+pill is hidden while the Lobby panel is open and stays hidden when inside the box. Locale
+`lobby.joinStartBox` shortened in id + en. Verified in Play: small pill at bottom centre (clear of
+RankHUD/menu), close hid it, entering the box opened the Lobby panel + hid it, leaving reset and
+showed the hint again. Studio status: `docs/UI_SHOP_LEADERBOARD_STUDIO_TEST.md`.

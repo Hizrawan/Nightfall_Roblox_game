@@ -45,6 +45,9 @@ local modeButtons: { solo: any, create: any, nameBox: any }
 local startImmediateButton: any
 local waitForPlayersButton: any
 local hint: any
+local hintLabel: any
+local hintKey: string? = nil
+local hintDismissedKey: string? = nil
 local zonePart: BasePart? = nil
 local inZone = false
 local dismissed = false -- Close was pressed; stays true until the player has left the box
@@ -418,31 +421,43 @@ local function isPanelOpen(): boolean
 	return PhaseController.GetSessionState() == "Lobby" and inZone and not dismissed
 end
 
--- Small banner while the panel is closed: the running countdown, or what to do next.
+-- Small, closable pill while the panel is closed: the running countdown, or what to do next.
+-- Non-countdown nudges share one dismissal key so closing "enter / start / join" keeps the pill
+-- out of the way until the player steps into the box; the countdown has its own key (still
+-- dismissible) and ticking it every second never makes a dismissed pill come back.
 local function renderHint()
 	local text: string? = nil
+	local key: string? = nil
 	if PhaseController.GetSessionState() == "Lobby" and not isPanelOpen() then
 		local lobby = GroupController.GetLobbyStatus()
 		local endsAt = lobby.countdownEndsAt
 		if endsAt then
+			key = "countdown"
 			local remaining = math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
 			if lobby.countdownMode == "Immediate" then
 				text = Locale.format("status.countdownImmediate", remaining)
 			else
 				text = Locale.format("status.countdownWait", lobby.playersInZone, remaining)
 			end
-		elseif lobby.playersInZone > 0 and not inZone then
-			text = Locale.format("lobby.joinStartBox", lobby.playersInZone, lobby.waitForPlayers)
-		elseif GroupController.GetState().mine == nil then
-			text = Locale.get("lobby.hintEnter")
-		else
-			text = Locale.get("lobby.hintStart")
+		elseif not inZone then
+			key = "nudge"
+			if lobby.playersInZone > 0 then
+				text =
+					Locale.format("lobby.joinStartBox", lobby.playersInZone, lobby.waitForPlayers)
+			elseif GroupController.GetState().mine == nil then
+				text = Locale.get("lobby.hintEnter")
+			else
+				text = Locale.get("lobby.hintStart")
+			end
 		end
 	end
-	hint.Visible = text ~= nil
-	if text then
-		hint.Text = text
+	hintKey = key
+	if text == nil or key == nil or hintDismissedKey == key then
+		hint.Visible = false
+		return
 	end
+	hintLabel.Text = text
+	hint.Visible = true
 end
 
 local function renderVisibility()
@@ -503,7 +518,9 @@ local function updateZone()
 		return
 	end
 	inZone = nowInside
-	if not nowInside then
+	if nowInside then
+		hintDismissedKey = nil
+	else
 		dismissed = false
 	end
 	renderVisibility()
@@ -674,23 +691,53 @@ local function build()
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, banner)
 	make("UITextSizeConstraint", { MaxTextSize = 22 }, banner)
 
-	-- Shown while the panel is closed (outside the box): gathering notice or countdown.
-	hint = make("TextLabel", {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0.04),
-		Size = UDim2.fromScale(0.9, 0.12),
+	-- Small, closable pill while the panel is closed (outside the box): gathering notice or
+	-- countdown. Kept compact and dismissible, and in its own LOW DisplayOrder screen so any
+	-- panel, menu or HUD renders above it instead of being covered by it.
+	local hintGui = make("ScreenGui", {
+		Name = "RAXLobbyHint",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 0,
+	}, playerGui)
+	UIKit.applyScale(hintGui)
+	hint = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -14), -- bottom centre: clear of the RankHUD and top menu buttons
+		Size = UDim2.new(0.38, 0, 0, 36),
+		BackgroundColor3 = COLOR_PANEL,
+		BackgroundTransparency = 0.12,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, hintGui)
+	UIKit.corner(hint, UIKit.RADIUS_MD)
+	UIKit.stroke(hint, UIKit.COLOR_TRIM, 1, 0.45)
+	make(
+		"UISizeConstraint",
+		{ MinSize = Vector2.new(250, 34), MaxSize = Vector2.new(460, 42) },
+		hint
+	)
+	hintLabel = make("TextLabel", {
+		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.new(1, -50, 1, 0),
 		Text = "",
 		TextScaled = true,
 		TextWrapped = true,
 		Font = Enum.Font.GothamMedium,
 		TextColor3 = COLOR_TEXT,
-		BackgroundColor3 = COLOR_PANEL,
-		BackgroundTransparency = 0.2,
-		BorderSizePixel = 0,
-		Visible = false,
-	}, gui)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, hint)
-	make("UITextSizeConstraint", { MaxTextSize = 22 }, hint)
+		BackgroundTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+	}, hint)
+	make("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 10 }, hintLabel)
+	local hintClose = UIKit.closeButton(hint, function()
+		hintDismissedKey = hintKey
+		hint.Visible = false
+	end)
+	hintClose.AnchorPoint = Vector2.new(1, 0.5)
+	hintClose.Position = UDim2.new(1, -4, 0.5, 0)
+	hintClose.Size = UDim2.fromOffset(28, 28)
+	hintClose.TextSize = 14
 
 	gui.Parent = playerGui
 end
@@ -716,6 +763,7 @@ function LobbyUI.Start()
 			-- The character leaves the lobby platform: forget where we stood.
 			inZone = false
 			dismissed = false
+			hintDismissedKey = nil
 		end
 		renderAll()
 	end)

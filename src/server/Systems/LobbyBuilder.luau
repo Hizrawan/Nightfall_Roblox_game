@@ -2186,6 +2186,27 @@ local function ensureLeaderboardMonument(folder: Folder)
 			gui.PixelsPerStud = 50 / scale
 		end
 	end
+	-- Press E on the signboard to open the readable "Papan Legenda" panel (LeaderboardUI).
+	local readPrompt = sign:FindFirstChild("LeaderboardPrompt")
+	if not readPrompt or not readPrompt:IsA("ProximityPrompt") then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "LeaderboardPrompt"
+		prompt.ActionText = "Lihat papan"
+		prompt.ObjectText = "Papan Legenda"
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = 20
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = sign
+		readPrompt = prompt
+	end
+	readPrompt.ActionText = "Lihat papan"
+	readPrompt.ObjectText = "Papan Legenda"
+	readPrompt.HoldDuration = 0
+	readPrompt.MaxActivationDistance = 20
+	readPrompt.RequiresLineOfSight = false
+	readPrompt:SetAttribute("Panel", "Leaderboard")
 	for _, side in { -1, 1 } do
 		monoPart(
 			monoFolder,
