@@ -52,7 +52,24 @@ broadcasts a prompt to other lobby players. `LobbyStartRequest` sends the select
 groups to the in-world Gathering Point ring (`GameConfig.Spawn.InitialMode`; "Beach" keeps the old arc).
 Players placed in the world respawn at the Gathering Point until M9 respawn points exist. This changes GDD
 Bab 5 (lobby was the in-world Gathering Point, spawn on the beach): record it in the GDD when confirmed.
-LobbyBuilder also builds the decorative plaza under `World/Lobby/Decor` (crystal fountain, portal arch + glowing pads at the Gathering Point box, guild house, forge pavilion, themed dressing for all six stations, hilltop with pines/rocks, floating islands; rebuilt idempotently in edit mode, once per server at runtime, `CanQuery=false` everywhere) and the spawn pad sits on the south edge (z+44) facing it; station sensor parts keep size/position/prompts and only change colour/material (`STATION_STYLE`). `GameConfig.Visual.LobbyClockTime` is 17.6 (golden hour, visual only).
+LobbyBuilder owns the platform/walls/zone/spawn/station sensor parts and prompts (180x180 at `WorldConfig.Lobby`;
+16-high glass walls at +/-90; `LobbySpawn` 16x16 at z+74 on the south edge; `LobbyZone` 34x12x34 at z-58 with
+`LobbyZoneFloor` top +0.20; station sensor parts 8x6x2 in a ring at the config offsets/yaws, all six prompts via
+`LIVE_STATIONS`). It no longer creates station name BillboardGuis
+(legacy ones are destroyed on re-ensure): names are physical gold-framed wooden signboards (title only, SurfaceGui
+on the board) built into the `guild-plaza` make-map asset by fwjelaa (FWJ STUDIOS) and saved in the place file
+(`Workspace/Map_guild-plaza`, not synced by Rojo; script outside repo in
+`~/.config/opencode/skills/make-map/maps/guild-plaza/build.luau`). Map: 180x180 platform dressed as a cobbled
+guild-town square — central fountain at (0,+20), six distinct themed station buildings on the ring (gilded bazaar
+hall, wardrobe & armoury, adventurers' board pavilion, hall of champions, wayfarer's portal, training longhouse),
+20-wide paths, lawn beds/trees, 12 lamps, 4 benches, vendor carts, Guild Hall NW, open forge NE, keep gate +
+watchtowers north behind the 34x34 Gathering Court, stepped sky-island underside; 2,967 parts, 36 local lights
+(0 shadow lights), 6 signboard SurfaceGuis; `K.qa` passes and all 12 walk routes succeed (built/saved in Studio,
+place version 169). Rebuild dressing via the map build in edit mode then Ctrl+S; run
+`require(game.ServerStorage.Tools.WorldBuilder).buildLobby()` after changing `WorldConfig.Lobby` (resizes/re-syncs
+the functional parts). `LobbyBuilder.ensure()` skips its old graybox `Decor` while `Map_guild-plaza` exists (old
+decor is stashed in `ServerStorage.MapStash`). `GameConfig.Visual.LobbyClockTime` is 17.6 (golden hour; PhaseService
+resets Lighting outside sessions; the map itself sets no Lighting preset).
 World island dressed (semi-realistic fantasy, `WorldBuilder.build` default `maxPhase` 2): fbm rolling hills + RockyHighlands massif with spires, a carved river from the highlands to the Shipwreck coast and a forest lake bowl (water via per-column `waterLevelAt`), terrain material by slope/height/noise rule, and seeded decor under `World/Island01/Decor` (1,168 parts: Gathering Point plaza + standing stones + campfire, Capture temple with amber beam, Extraction stone portal + dock + teal beam, shipwreck hull, Ruins walls/tower, ~115 trees, ~90 rocks; clearings kept free of safe/no-build cores, spawn discs, river and lake; zone markers now faint dev discs, labels 140 studs). Rebuild in Studio: `require(game.ServerStorage.Tools.WorldBuilder).build({ rebuild = true })` then Ctrl+S (terrain is saved in the place file; Rojo does not sync it). Monster meshes: Blender models built with the fwjelaa make-model pipeline (build scripts in the skill pack `~/.config/opencode/skills/make-model/build/`; outputs in `assets/monsters/`, 17,658 tris WildBoar from the user's painting + 17,805 tris NightStalker, both ROBLOX READY). To activate: File > Import 3D each FBX into `ServerStorage/MonsterMeshes/<Id>` (+ SurfaceAppearance from the PNGs), then run `require(game.ServerStorage.Tools.MonsterRigInstaller).install("<Id>")` and Ctrl+S; MonsterService then clones the mesh (HipHeight 0 for both) instead of the graybox. Not yet verified in Studio with the real meshes.
 Lobby GUI (unverified in Studio): `LobbyUI` opens only while the local character is inside the Gathering Point box
 (part tagged `LobbyZone`, built by `LobbyBuilder`, size/offset in `WorldConfig.Lobby`). Walking out, Close, or Leave hides

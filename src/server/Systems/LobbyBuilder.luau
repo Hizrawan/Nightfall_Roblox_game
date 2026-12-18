@@ -1,9 +1,12 @@
 --!strict
--- LobbyBuilder: creates the separate pre-game lobby (WorldConfig.Lobby): a walled platform far
--- from the island with the only SpawnLocation (tag `LobbySpawn`) players use before a session.
--- The spawn pad sits on the south edge facing the plaza; buildDecor (below) dresses the platform
--- as a guild-hub plaza (fountain, portal arch, forge, themed stations) without touching the
--- functional parts' positions, tags or prompts.
+-- LobbyBuilder: creates the separate pre-game lobby (WorldConfig.Lobby): a 180x180 walled platform
+-- far from the island with the only SpawnLocation (tag `LobbySpawn`) players use before a session.
+-- The spawn pad (16x16) sits on the south edge (z+74) facing the plaza; the Gathering Point box
+-- (34x34) sits in the north court (z-58). Station sensor parts keep their config offsets/yaws,
+-- tags and prompts. The Guild Plaza map (Workspace/Map_guild-plaza, saved in the place file)
+-- dresses the platform and carries the physical station signboards; buildDecor (below) is only the
+-- old graybox fallback used while that map is absent. No floating station name GUIs are created here
+-- (legacy ones are removed on ensure).
 -- Safe to call repeatedly: it reuses an existing lobby. SpawnService calls it at server start
 -- as a fallback; WorldBuilder.buildLobby() calls it in edit mode so the lobby is saved in the
 -- place file. Any LobbySpawn left over from the old in-world lobby is removed (edit mode) or
@@ -113,13 +116,13 @@ local function ensureZone(folder: Folder)
 		floorPlate.CFrame = floorCframe
 	else
 		floorPlate = newPart("LobbyZoneFloor", floorSize, floorCframe, folder)
-		floorPlate.Material = Enum.Material.Neon
-		floorPlate.Color = Color3.fromRGB(70, 130, 220)
-		floorPlate.Transparency = 0.4
 		floorPlate.CanCollide = false
 		floorPlate.CanTouch = false
 		floorPlate.CanQuery = false
 	end
+	floorPlate.Material = Enum.Material.Neon
+	floorPlate.Color = Color3.fromRGB(64, 118, 208)
+	floorPlate.Transparency = 0.5
 end
 
 -- Phase 2 Bab 9: one docking part per station under Lobby/Stations (reused when it exists, so it is safe to run
@@ -165,23 +168,12 @@ local function ensureStations(folder: Folder)
 			created.CanQuery = true
 			part = created
 		end
-		if not part:FindFirstChild("Sign") then
-			local sign = Instance.new("BillboardGui")
-			sign.Name = "Sign"
-			sign.Adornee = part
-			sign.Size = UDim2.fromOffset(160, 32)
-			sign.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
-			sign.MaxDistance = 80
-			local label = Instance.new("TextLabel")
-			label.Size = UDim2.fromScale(1, 1)
-			label.BackgroundTransparency = 1
-			label.Text = spec.Name
-			label.TextScaled = true
-			label.Font = Enum.Font.GothamBold
-			label.TextColor3 = Color3.fromRGB(235, 238, 245)
-			label.TextStrokeTransparency = 0.5
-			label.Parent = sign
-			sign.Parent = part
+		-- The station name is painted on the physical signboard in the make-map asset
+		-- (maps/guild-plaza/build.luau), so remove the old floating BillboardGui label when a
+		-- place built before that restyle is re-ensured.
+		local legacySign = part:FindFirstChild("Sign")
+		if legacySign and legacySign:IsA("BillboardGui") then
+			legacySign:Destroy()
 		end
 		local style = STATION_STYLE[spec.Id]
 		if style then

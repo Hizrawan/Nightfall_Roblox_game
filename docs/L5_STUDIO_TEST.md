@@ -3,9 +3,10 @@
 Not covered by the Lune tests (they use mocks). Run in Studio with `GameConfig.Dev` (MinPlayers 1). Enable
 Game Settings > Security > "Enable Studio Access to API Services", otherwise progression is "not available" and no mission works.
 
-1. **Lobby**: under `Workspace/World/Lobby/Stations` there are 6 parts (MissionBoard, LeaderboardWall, Locker, ShopKiosk,
-   TutorialPortal, ClassStation), each with a label. Only the Mission Board has a prompt. If the lobby was saved in the place file
-   before L5, run `WorldBuilder.buildLobby()` (or start the game: SpawnService calls `LobbyBuilder.ensure()`).
+1. **Lobby**: under `Workspace/World/Lobby/Stations` there are 6 sensor parts (MissionBoard, LeaderboardWall, Locker, ShopKiosk,
+   TutorialPortal, ClassStation), each framed by its themed building in `Workspace/Map_guild-plaza` and labelled by a physical
+   signboard on the station (no floating BillboardGui). Only the Mission Board has a prompt. If the lobby was saved in the place
+   file before L5, run `WorldBuilder.buildLobby()` (or start the game: SpawnService calls `LobbyBuilder.ensure()`).
 2. **Board**: walk to the Mission Board, press the prompt: the panel opens. The "Misi" button also opens it. Opening the Badge panel closes it.
 3. **Draw**: 3 daily (Easy/Medium/Hard) + 3 weekly cards, reset countdowns count down. Check on a phone emulator (Device Emulator):
    buttons >= 44 px, panel does not cover the lobby Start button.

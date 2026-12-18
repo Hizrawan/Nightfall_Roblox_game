@@ -52,6 +52,40 @@ in the place file and remove the old in-world lobby spawn from an existing grayb
 require(game.ServerStorage.Tools.WorldBuilder).buildLobby()
 ```
 
+### Guild Plaza layout (180x180, up to 30 players)
+
+The lobby is dressed as the **Guild Plaza** fantasy guild-town square (map method and build script
+by fwjelaa (FWJ STUDIOS), make-map kit `guild-plaza`; the build script lives outside the repo in
+`~/.config/opencode/skills/make-map/maps/guild-plaza/`). Lobby-local +Z points south toward the
+16x16 `LobbySpawn` pad at z +74. A 20-wide path crosses lawn beds to the round market plaza and
+its central fountain at (0, +20); six distinct station buildings ring the plaza at radius ~38:
+
+| Station | Offset (x, z) | Yaw | Signboard |
+|---|---|---|---|
+| `ShopKiosk` | (38, 20) | -90 | SHOP |
+| `Locker` | (-38, 20) | 90 | LOCKER |
+| `MissionBoard` | (-24, -10) | 38.66 | MISSION BOARD |
+| `LeaderboardWall` | (24, -10) | -38.66 | LEADERBOARD |
+| `TutorialPortal` | (-24, 50) | 141.34 | TUTORIAL |
+| `ClassStation` | (24, 50) | -141.34 | CLASS |
+
+A 20-wide north avenue leads to the Gathering Court and the 34x34 `LobbyZone` box at z -58, backed
+by the keep gate and two watchtowers; the Guild Hall (north-west) and open forge (north-east) frame
+the court. 16-high glass walls close the platform at +/-90. Station sensor parts stay 8x6x2 at
+`WorldConfig.Lobby.Stations`; each name is painted on a physical gold-framed wooden signboard built
+into its station building (title only, no subtitle and no floating BillboardGui label). The map
+only dresses the platform and never moves a contract: `WorldConfig.Lobby` / `LobbyBuilder` own the
+platform, walls, `LobbySpawn`, `LobbyZone` and station parts/prompts. Outside sessions Lighting is
+golden hour (`GameConfig.Visual.LobbyClockTime = 17.6`); the map adds local warm lights only (no
+Lighting preset, no shadow lights).
+
+The map is saved in the place file (Rojo does not sync it). After changing `WorldConfig.Lobby` or
+`LobbyBuilder`, run `require(game.ServerStorage.Tools.WorldBuilder).buildLobby()` in edit mode and
+save (it re-syncs platform, walls, spawn, zone and stations and removes legacy station BillboardGui
+labels). To rebuild the Guild Plaza dressing, re-run the `guild-plaza` map build in edit mode
+against the same layout contract, then save (Ctrl+S). `LobbyBuilder.ensure()` skips its old graybox
+decor while `Workspace/Map_guild-plaza` exists.
+
 ## Testing the lobby (M3)
 
 Build the graybox first (above), then Play. In Studio, pick Solo or create a team and test **Start
