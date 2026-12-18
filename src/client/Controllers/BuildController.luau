@@ -1,10 +1,15 @@
 --!strict
--- BuildController: client side of building (GDD Bab 9.3, 19.3.10). Build mode shows a ghost of the
--- selected piece at the grid slot under the cursor (green = the client thinks it fits, red = it
--- does not) and sends PlacePieceRequest / DemolishPiece on click. The ghost is only a hint: it
--- uses the same BuildingConfig.Snap as the server, but the server alone decides (ownership,
--- radius, ground, overlap, materials), so a green ghost can still be refused and the reason
--- comes back in BuildResult.
+-- BuildController: client side of building (GDD Bab 9.3, 19.3.10; Phase 3 P3.5 Advanced
+-- Building). Build mode shows a ghost of the selected piece at the grid slot under the cursor
+-- (green = the client thinks it fits, red = it does not) and sends PlacePieceRequest /
+-- DemolishPiece on click. The ghost is only a hint: it uses the same BuildingConfig.Snap /
+-- CheckRules as the server, but the server alone decides (ownership, radius, ground, overlap,
+-- materials), so a green ghost can still be refused and the reason comes back in BuildResult.
+--
+-- Multi-storey: the floor layer comes from whatever walking surface the cursor ray hits
+-- (Foundation = layer 0, Floor = its own Layer attribute, ground = layer 0). Q / E rotate
+-- directional pieces (Stairs, Ramp, Turret) by quarter turns; the chosen direction and the
+-- aimed floor layer travel with the request.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -24,10 +29,10 @@ local InventoryController = require(script.Parent.InventoryController)
 
 local TAG = "BuildingPiece"
 local AIM_DISTANCE = 140 -- studs the cursor ray reaches
-local MAX_SKIPS = 6 -- walls / roofs the cursor ray may pass through to reach the floor
+local MAX_SKIPS = 10 -- walls / roofs / fixtures the cursor ray may pass through to reach a floor
+local WALKABLE_TYPES: { [string]: boolean } = { Foundation = true, Floor = true }
 
 local config = GameConfig.Building
-local GRID = config.GridSize
 
 local GREEN = Color3.fromRGB(90, 200, 120)
 local RED = Color3.fromRGB(220, 80, 80)
@@ -35,6 +40,7 @@ local RED = Color3.fromRGB(220, 80, 80)
 local active = false
 local selected: string = "Foundation"
 local demolishMode = false
+local dir = 0 -- quarter-turn direction of directional pieces (0 = +Z, 1 = +X, 2 = -Z, 3 = -X)
 
 local occupied: { [string]: Model } = {} -- grid key -> piece model (only what has streamed in)
 local keyOf: { [Instance]: string } = {}
@@ -42,16 +48,20 @@ local ghost: Part? = nil
 local highlight: Highlight? = nil
 local renderConnection: RBXScriptConnection? = nil
 local aimPosition: Vector3? = nil
+local aimFloorLayer = 0
 local aimPieceId: string? = nil
+local hasPreview = false
+local previewValid = false
+local previewReason: string? = nil
 
 local placeRemote: RemoteEvent? = nil
 local demolishRemote: RemoteEvent? = nil
 
 local BuildController = {}
 
--- Fires () when build mode, the selected piece or the demolish toggle changes.
+-- Fires () when build mode, the selected piece, the rotation or the demolish toggle changes.
 BuildController.Changed = Signal.new()
--- Fires (payload: BuildResultPayload) for every server answer to a place / demolish / door action.
+-- Fires (payload: BuildResultPayload) for every server answer to a place / demolish / door / ammo action.
 BuildController.Result = Signal.new()
 -- Fires (payload: PieceStatePayload) when a piece of the group's base is destroyed or hit.
 BuildController.PieceState = Signal.new()
@@ -66,6 +76,28 @@ end
 
 function BuildController.IsDemolish(): boolean
 	return demolishMode
+end
+
+function BuildController.GetDir(): number
+	return dir
+end
+
+function BuildController.GetAimLayer(): number
+	return aimFloorLayer
+end
+
+function BuildController.HasPreview(): boolean
+	return active and not demolishMode and hasPreview
+end
+
+function BuildController.IsPreviewValid(): boolean
+	return previewValid
+end
+
+-- Reason code of the last ghost preview (build.err.<Code>), nil when the ghost is green or no
+-- preview is being shown. Presentation only: the server still answers every request.
+function BuildController.GetPreviewReason(): string?
+	return previewReason
 end
 
 -- How many of an item the local bag holds (display only).
@@ -96,6 +128,22 @@ function BuildController.CanAfford(pieceType: string): boolean
 		end
 	end
 	return true
+end
+
+local function numberAttr(instance: Instance?, name: string): number?
+	if not instance then
+		return nil
+	end
+	local value = instance:GetAttribute(name)
+	return if typeof(value) == "number" then value else nil
+end
+
+local function stringAttr(instance: Instance?, name: string): string?
+	if not instance then
+		return nil
+	end
+	local value = instance:GetAttribute(name)
+	return if typeof(value) == "string" then value else nil
 end
 
 local function track(instance: Instance)
@@ -170,10 +218,13 @@ local function hideVisuals()
 	end
 	aimPosition = nil
 	aimPieceId = nil
+	hasPreview = false
+	previewReason = nil
 end
 
--- Ray from the cursor into the world. While placing, walls, doors and roofs are skipped so the
--- cursor reaches the floor behind them; while demolishing, any piece can be the target.
+-- Ray from the cursor into the world. While placing, everything that is not a walking surface
+-- (walls, doors, roofs, stairs, fixtures) is skipped so the cursor reaches the floor behind them;
+-- while demolishing, any piece can be the target.
 local aimParams = RaycastParams.new() -- reused every frame (no per-frame allocation)
 aimParams.FilterType = Enum.RaycastFilterType.Exclude
 local aimExclude: { Instance } = {}
@@ -202,7 +253,11 @@ local function castAim(): RaycastResult?
 			return nil
 		end
 		local model = pieceModelOf(result.Instance)
-		if demolishMode or model == nil or model:GetAttribute("PieceType") == "Foundation" then
+		if demolishMode or model == nil then
+			return result
+		end
+		local pieceType = stringAttr(model, "PieceType")
+		if pieceType and WALKABLE_TYPES[pieceType] then
 			return result
 		end
 		table.insert(exclude, model)
@@ -211,81 +266,123 @@ local function castAim(): RaycastResult?
 	return nil
 end
 
-local function surfaceOf(key: string): number?
-	local model = occupied[key]
-	local surface = if model then model:GetAttribute("SurfaceY") else nil
-	return if typeof(surface) == "number" then surface else nil
+local function surfaceOfKey(key: string): number?
+	return numberAttr(occupied[key], "SurfaceY")
 end
 
--- Where the ghost goes and whether the client expects the server to accept it.
+local function floorSurfaceAt(layer: number, gx: number, gz: number): number?
+	if layer == 0 then
+		return surfaceOfKey(BuildingConfig.FoundationKey(gx, gz))
+	end
+	return surfaceOfKey(BuildingConfig.FloorKey(layer, gx, gz))
+end
+
+-- Occupancy view of the streamed-in models for BuildingConfig.CheckRules.
+local function occupancyQuery(): BuildingConfig.Query
+	return {
+		Foundation = function(gx: number, gz: number): boolean
+			return occupied[BuildingConfig.FoundationKey(gx, gz)] ~= nil
+		end,
+		Floor = function(layer: number, gx: number, gz: number): boolean
+			return occupied[BuildingConfig.FloorKey(layer, gx, gz)] ~= nil
+		end,
+		Edge = function(layer: number, gx: number, gz: number, axis: "X" | "Z"): boolean
+			return occupied[BuildingConfig.EdgeKey(layer, gx, gz, axis)] ~= nil
+		end,
+		Roof = function(layer: number, gx: number, gz: number): boolean
+			return occupied[BuildingConfig.RoofKey(layer, gx, gz)] ~= nil
+		end,
+		Fixture = function(layer: number, gx: number, gz: number): string?
+			return stringAttr(occupied[BuildingConfig.FixtureKey(layer, gx, gz)], "PieceType")
+		end,
+		FixtureDir = function(layer: number, gx: number, gz: number): number?
+			return numberAttr(occupied[BuildingConfig.FixtureKey(layer, gx, gz)], "Dir")
+		end,
+	}
+end
+
+local function lookDirection(): number
+	local camera = workspace.CurrentCamera
+	local look = if camera then camera.CFrame.LookVector else Vector3.new(0, 0, -1)
+	return BuildingConfig.DirFromLook(look.X, look.Z)
+end
+
+-- Where the ghost goes, whether the client expects the server to accept it, and why not.
 local function previewFor(
 	def: BuildingConfig.PieceDef,
-	slot: BuildingConfig.Slot,
-	hitY: number
-): (CFrame, Vector3, boolean)
+	aimPos: Vector3,
+	floorLayer: number
+): (CFrame, Vector3, boolean, string?, number)
+	local slot = BuildingConfig.Snap(def, aimPos, floorLayer, dir)
+	local key = BuildingConfig.Key(def, slot)
 	local cx, cz = BuildingConfig.CenterXZ(slot)
 	local valid = true
+	local reason: string? = nil
+	local function fail(code: string?)
+		if valid then
+			valid = false
+			reason = code
+		end
+	end
 
 	-- Placement estimates the server will confirm: base, permission, radius, reach, slot, support.
 	local base = BaseController.GetBase()
-	local root = Players.LocalPlayer.Character
-		and Players.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-	if not base or (base.myLevel ~= "Owner" and base.myLevel ~= "Builder") then
-		valid = false
+	if not base then
+		fail("NoBase")
+	elseif base.myLevel ~= "Owner" and base.myLevel ~= "Builder" then
+		fail("NoPermission")
 	elseif Vector3.new(base.position.X - cx, 0, base.position.Z - cz).Magnitude > base.radius then
-		valid = false
+		fail("OutsideBase")
 	end
-	if root and root:IsA("BasePart") then
-		if
-			Vector3.new(root.Position.X - cx, 0, root.Position.Z - cz).Magnitude > config.BuildReach
-		then
-			valid = false
-		end
-	end
-	if occupied[BuildingConfig.Key(def, slot)] then
-		valid = false
-	end
-	if not BuildController.CanAfford(def.Id) then
-		valid = false
+	if occupied[key] ~= nil then
+		fail("Occupied")
 	end
 
-	if def.Id == "Foundation" then
-		local top = hitY + config.FoundationRise
-		return CFrame.new(cx, top - config.FoundationThickness / 2, cz),
-			Vector3.new(GRID, config.FoundationThickness, GRID),
-			valid
-	elseif def.Id == "Roof" then
-		local floor = surfaceOf(BuildingConfig.FoundationKey(slot.Gx, slot.Gz))
-		local hasWall = false
-		for _, edge in BuildingConfig.EdgesOfCell(slot.Gx, slot.Gz) do
-			if occupied[BuildingConfig.EdgeKey(edge.Gx, edge.Gz, edge.Axis)] then
-				hasWall = true
+	local levelY: number
+	if def.KeyKind == "Foundation" then
+		-- Foundations only sit on the ground layer (the server probes the dry ground itself); an
+		-- occupied cell is already refused above, so the aim point is ground.
+		levelY = aimPos.Y + config.FoundationRise
+	else
+		local found: number? = nil
+		if def.Slot == "Edge" then
+			for _, cell in BuildingConfig.CellsOfEdge(slot) do
+				local surface = floorSurfaceAt(slot.Layer, cell.Gx, cell.Gz)
+				if surface and (found == nil or surface > found) then
+					found = surface
+				end
+			end
+		else
+			local foundationSurface = surfaceOfKey(BuildingConfig.FoundationKey(slot.Gx, slot.Gz))
+			if foundationSurface then
+				found = foundationSurface + slot.Layer * BuildingConfig.StoryHeight
 			end
 		end
-		if floor == nil or not hasWall then
-			valid = false
-		end
-		local underside = (floor or hitY) + config.WallHeight
-		return CFrame.new(cx, underside + config.RoofThickness / 2, cz),
-			Vector3.new(GRID, config.RoofThickness, GRID),
-			valid
+		levelY = found or aimPos.Y
 	end
 
-	-- Wall / Door: stands on the higher of the foundations beside the edge.
-	local floor: number? = nil
-	for _, cell in BuildingConfig.CellsOfEdge(slot) do
-		local surface = surfaceOf(BuildingConfig.FoundationKey(cell.Gx, cell.Gz))
-		if surface and (floor == nil or surface > floor) then
-			floor = surface
+	local character = Players.LocalPlayer.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if root and root:IsA("BasePart") then
+		if
+			Vector3.new(root.Position.X - cx, 0, root.Position.Z - cz).Magnitude
+				> config.BuildReach
+			or math.abs(root.Position.Y - levelY) > config.MaxVerticalReach
+		then
+			fail("TooFar")
 		end
 	end
-	if floor == nil then
-		valid = false
+
+	local allowed, ruleReason = BuildingConfig.CheckRules(def, slot, occupancyQuery())
+	if not allowed then
+		fail(ruleReason or "Unknown")
 	end
-	local baseY = floor or hitY
-	local frame = CFrame.new(cx, baseY + config.WallHeight / 2, cz)
-		* (if slot.Axis == "Z" then CFrame.Angles(0, math.pi / 2, 0) else CFrame.new())
-	return frame, Vector3.new(GRID, config.WallHeight, config.WallThickness), valid
+	if not BuildController.CanAfford(def.Id) then
+		fail("MissingMaterials")
+	end
+
+	local frame, size = BuildingConfig.GhostShape(def, slot, levelY, cx, cz)
+	return frame, size, valid, reason, levelY
 end
 
 local function update()
@@ -300,12 +397,13 @@ local function update()
 			ghost.Parent = nil
 		end
 		aimPosition = nil
+		hasPreview = false
+		previewReason = nil
 		local model = pieceModelOf(result.Instance)
 		local light = ensureHighlight()
 		if model then
 			light.Adornee = model
-			local id = model:GetAttribute("PieceId")
-			aimPieceId = if typeof(id) == "string" then id else nil
+			aimPieceId = stringAttr(model, "PieceId")
 		else
 			light.Adornee = nil
 			aimPieceId = nil
@@ -321,8 +419,15 @@ local function update()
 	if not def then
 		return
 	end
-	local slot = BuildingConfig.Snap(def, result.Position)
-	local frame, size, valid = previewFor(def, slot, result.Position.Y)
+	local hitModel = pieceModelOf(result.Instance)
+	local floorLayer = 0
+	if hitModel then
+		local layer = numberAttr(hitModel, "Layer")
+		if layer then
+			floorLayer = math.floor(layer)
+		end
+	end
+	local frame, size, valid, reason, _levelY = previewFor(def, result.Position, floorLayer)
 	local part = ensureGhost()
 	local camera = workspace.CurrentCamera
 	if part.Parent ~= camera then
@@ -339,6 +444,10 @@ local function update()
 		part.Color = color
 	end
 	aimPosition = result.Position
+	aimFloorLayer = floorLayer
+	hasPreview = true
+	previewValid = valid
+	previewReason = reason
 end
 
 local function setRendering(on: boolean)
@@ -359,6 +468,12 @@ function BuildController.SetActive(on: boolean)
 		return
 	end
 	active = on
+	if on then
+		local def = BuildingConfig.Get(selected)
+		if def and def.Directional then
+			dir = lookDirection()
+		end
+	end
 	setRendering(on)
 	BuildController.Changed:Fire()
 end
@@ -368,11 +483,15 @@ function BuildController.Toggle()
 end
 
 function BuildController.Select(pieceType: string)
-	if BuildingConfig.Get(pieceType) == nil then
+	local def = BuildingConfig.Get(pieceType)
+	if def == nil then
 		return
 	end
 	selected = pieceType
 	demolishMode = false
+	if def.Directional then
+		dir = lookDirection()
+	end
 	hideVisuals()
 	BuildController.Changed:Fire()
 end
@@ -383,6 +502,19 @@ function BuildController.SetDemolish(on: boolean)
 	end
 	demolishMode = on
 	hideVisuals()
+	BuildController.Changed:Fire()
+end
+
+-- Quarter-turn the selected piece (Q = -1, E = +1). Only directional pieces react.
+function BuildController.Rotate(step: number)
+	if not active or demolishMode then
+		return
+	end
+	local def = BuildingConfig.Get(selected)
+	if not def or not def.Directional then
+		return
+	end
+	dir = ((dir + math.floor(step)) % 4 + 4) % 4
 	BuildController.Changed:Fire()
 end
 
@@ -400,14 +532,19 @@ function BuildController.Confirm()
 	end
 	local position = aimPosition
 	if position and placeRemote then
-		placeRemote:FireServer(selected, position)
+		placeRemote:FireServer(selected, position, aimFloorLayer, dir)
 	end
 end
 
 -- Text for a BuildResult. Empty for a successful placement (the new piece is the feedback).
 function BuildController.DescribeResult(payload: Types.BuildResultPayload): string
 	if payload.ok then
-		return if payload.action == "Demolish" then Locale.get("build.demolished") else ""
+		if payload.action == "Demolish" then
+			return Locale.get("build.demolished")
+		elseif payload.action == "LoadAmmo" then
+			return Locale.get("build.ammoLoaded")
+		end
+		return ""
 	end
 	local key = "build.err." .. (payload.reason or "Unknown")
 	local text = Locale.get(key)
@@ -457,6 +594,10 @@ function BuildController.Start()
 			or input.UserInputType == Enum.UserInputType.Touch
 		then
 			BuildController.Confirm()
+		elseif input.KeyCode == Enum.KeyCode.Q then
+			BuildController.Rotate(-1)
+		elseif input.KeyCode == Enum.KeyCode.E then
+			BuildController.Rotate(1)
 		end
 	end)
 end
@@ -467,6 +608,8 @@ function BuildController.Clear()
 	demolishMode = false
 	table.clear(occupied)
 	table.clear(keyOf)
+	hasPreview = false
+	previewReason = nil
 end
 
 return BuildController

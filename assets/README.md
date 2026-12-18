@@ -77,12 +77,14 @@ Item/material kecil (`WoodLog` … `Phone`, `IronIngot`, `IronOre`, `PlankStack`
 tapi belum di-wire ke UI/loot — InventoryUI sekarang masih label teks. `Phone` adalah model
 untuk item `NavigationDevice` (device navigasi dengan layar menyala).
 
-**Belum terhubung (model siap, kode piece-nya belum ada)** — semua di `BuildingModels`:
-`Stairs`, `Ramp`, `Fence`, `Window`, `Ladder`, `SpikeTrap`, `TorchPost`, `Watchtower`,
-`Turret` (ballista), `StorageChest`. BuildingConfig mencatat Window/Stairs/Fence/Watchtower/
-Trap sebagai piece Phase 2/3; saat piece-nya dibuat, template ini tinggal diclone persis
-seperti Foundation/Wall. `IronAxe`/`IronPickaxe` juga future (resep Metal Axe/Pickaxe belum
-ada di RecipeConfig) — template-nya sudah menunggu di `WeaponModels`.
+**Terhubung pada P3.5 (belum di-verifikasi visual di Studio)** — `Stairs`, `Ramp`, `Fence`,
+`Window`, `Ladder`, `SpikeTrap`, `TorchPost`, `Watchtower`, `Turret` (ballista) di `BuildingModels`
+sudah dipakai `BuildingService` (dicari otomatis lewat `BuildingConfig.Get(id).Id`); `Floor`
+memakai template `Foundation` yang di-scale tipis. Catatan orientasi: `Stairs`/`Ramp` naik ke
++Z (sesuai arah `Dir 0`), `Turret` menghadap -Z di mesh lalu diputar 180° oleh kode agar laras
+menghadap `Dir`; cek di Studio (checklist `docs/P3_5_STUDIO_TEST.md`). `StorageChest` masih
+belum terhubung (menunggu StorageService). `IronAxe`/`IronPickaxe` juga future (resep Metal
+Axe/Pickaxe belum ada di RecipeConfig) — template-nya sudah menunggu di `WeaponModels`.
 
 ## Konvensi untuk asset baru
 

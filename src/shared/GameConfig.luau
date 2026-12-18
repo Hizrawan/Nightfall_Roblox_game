@@ -162,9 +162,12 @@ local GameConfig = {
 		MaxFoundationSpread = 2.5, -- tallest minus lowest ground sample under one foundation
 		MaxStepHeight = 2, -- height difference allowed between neighbouring foundations
 		ObstacleClearance = 2, -- studs kept free between a foundation cell and resource nodes / stations
-		WallHeight = 8,
+		WallHeight = 8, -- one storey; also the vertical spacing between grid layers (P3.5)
 		WallThickness = 0.8,
 		RoofThickness = 0.8,
+		FloorThickness = 0.8, -- upper floor deck (under the walk surface)
+		MaxLayers = 4, -- floor levels 0..3 (P3.5); stairs go up to MaxLayers-1
+		MaxVerticalReach = 16, -- studs above/below the target floor level a builder may place
 		DoorWidth = 4,
 		DoorHeight = 7,
 		RefundFraction = 0.5, -- share of the cost returned when a Builder demolishes a piece
@@ -174,6 +177,34 @@ local GameConfig = {
 		PlaceRateLimit = { Max = 8, Window = 2 },
 		DemolishRateLimit = { Max = 6, Window = 3 },
 		DoorRateLimit = { Max = 6, Window = 3 },
+	},
+
+	-- Base defense pieces (Phase 3 P3.5: SpikeTrap, Turret, TorchPost). All PROPOSED.
+	Defense = {
+		TickSeconds = 0.2,
+		Turret = {
+			Range = 42, -- studs from the turret centre to a hostile monster
+			Damage = 14, -- per shot, [PROPOSED]
+			Cooldown = 0.9, -- seconds between shots
+			MaxAmmo = 24, -- arrows the turret holds
+			AmmoItem = "Arrow",
+			StartAmmo = 0, -- loaded from the builder's bag through the prompt
+			ActiveOnlyDuringRaid = true, -- GDD P3.5 recommendation: only hostile monsters during Raid Active
+			MuzzleHeight = 4.2, -- studs above the turret base pivot
+			AimFollow = 0.6, -- share of the remaining yaw error the head turns per tick
+			LoadReach = 14, -- studs from the character to load arrows
+			LoadRateLimit = { Max = 4, Window = 2 },
+		},
+		Trap = {
+			Radius = 4.6, -- studs around the trap centre (one cell)
+			VerticalTolerance = 4.5, -- only monsters on the trap's own floor trigger it
+			Damage = 12, -- per trigger, [PROPOSED]
+			Cooldown = 1.4, -- seconds between triggers
+		},
+		Torch = {
+			LightRange = 22, -- matches the campfire light Monsters avoid
+			LightBrightness = 2,
+		},
 	},
 
 	-- Survival stats (GDD Bab 6.1). Decay intervals are the GDD starting values; restore,

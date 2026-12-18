@@ -1,8 +1,11 @@
 --!strict
--- BuildUI: build menu (V key or the Build button during a session). Lists the piece types with
--- their cost (red when the bag cannot pay), a Demolish toggle, a one-line hint, and toasts for
--- the server's answers and for attacks on the group's structures. Display only: BuildingService
--- validates every request.
+-- BuildUI: build menu (V key or the Build button during a session; Phase 3 P3.5 Advanced
+-- Building). Shows category tabs (Structure / Access / Defense / Utility), a scrollable list of
+-- the active category's pieces with their cost (red when the bag cannot pay), a Demolish toggle,
+-- a live status line (green = the ghost fits, red = the preview reason, plus the floor layer and
+-- a Q/E rotate hint for directional pieces), a short hint, and toasts for the server's answers
+-- and for attacks on the group's structures. Display only: BuildingService validates every
+-- request.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,18 +29,30 @@ local makeLabel = UIKit.makeLabel
 local SLOT_SIZE = 56 -- hotbar slot size, used for the toast offset above the hotbar
 local TOAST_DURATION = 3
 local BUTTON_HEIGHT = 46
-local DEMOLISH_HEIGHT = 34
-local LIST_HEIGHT = #BuildingConfig.Order * (BUTTON_HEIGHT + 6) + DEMOLISH_HEIGHT
-local PANEL_HEIGHT = 36 + LIST_HEIGHT + 56 -- title + list + hint
+local BUTTON_GAP = 6
+local DEMOLISH_HEIGHT = 32
+local PANEL_WIDTH = 236
+local LIST_HEIGHT = 208
+local TAB_WIDTH = 52
+local TAB_HEIGHT = 26
 
 local root: any
 local panel: any
+local list: any
 local hintLabel: any
+local statusLabel: any
 local toastLabel: any
 local toastUntil = 0
 local toggleButton: any
 local demolishButton: any
 local pieceButtons: { [string]: { button: any, name: any, cost: any } } = {}
+local tabButtons: { [string]: any } = {}
+local activeCategory: string = "Structure"
+local lastSelected: string = ""
+local lastActive = false
+local lastStatusText = ""
+local lastStatusColor: Color3? = nil
+local statusClock = 0
 
 local BuildUI = {}
 
@@ -57,11 +72,81 @@ local function showToast(text: string, isError: boolean)
 	toastUntil = os.clock() + TOAST_DURATION
 end
 
+local function pieceLayer(def: BuildingConfig.PieceDef): number
+	local aim = BuildController.GetAimLayer()
+	if def.KeyKind == "Foundation" then
+		return 0
+	elseif def.KeyKind == "Floor" then
+		return aim + 1
+	end
+	return aim
+end
+
+local function refreshStatus()
+	local text = ""
+	local color = UIKit.COLOR_MUTED
+	local active = BuildController.IsActive()
+	local demolish = BuildController.IsDemolish()
+	if active and not demolish and BaseController.GetBase() ~= nil then
+		local def = BuildingConfig.Get(BuildController.GetSelected())
+		if def and BuildController.HasPreview() then
+			if not BuildController.IsPreviewValid() then
+				local reason = BuildController.GetPreviewReason() or "Unknown"
+				local key = "build.err." .. reason
+				local message = Locale.get(key)
+				if message == key then
+					message = Locale.get("build.err.Unknown")
+				end
+				text = message
+				color = UIKit.COLOR_ERROR
+			else
+				local parts: { string } = {
+					Locale.format("build.layer", pieceLayer(def) + 1),
+					Locale.get("build.statusReady"),
+				}
+				if def.Directional then
+					table.insert(parts, Locale.get("build.rotate"))
+				end
+				text = table.concat(parts, "  -  ")
+				color = UIKit.COLOR_SUCCESS
+			end
+		end
+	end
+	if text ~= lastStatusText then
+		lastStatusText = text
+		statusLabel.Text = text
+	end
+	if color ~= lastStatusColor then
+		lastStatusColor = color
+		statusLabel.TextColor3 = color
+	end
+end
+
 -- Recolours in place (no rebuild), so a bag change never eats a click.
 local function refresh()
 	local selected = BuildController.GetSelected()
 	local demolish = BuildController.IsDemolish()
+	local active = BuildController.IsActive()
+	if selected ~= lastSelected or active ~= lastActive then
+		lastSelected = selected
+		lastActive = active
+		local def = BuildingConfig.Get(selected)
+		if def then
+			activeCategory = def.Category
+		end
+	end
+
+	for _, category in BuildingConfig.Categories do
+		local tab = tabButtons[category.Id]
+		if tab then
+			local isCurrent = category.Id == activeCategory
+			tab.BackgroundColor3 = if isCurrent then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
+			tab.TextColor3 = if isCurrent then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_MUTED
+		end
+	end
 	for pieceType, entry in pieceButtons do
+		local def = BuildingConfig.Get(pieceType)
+		entry.button.Visible = def ~= nil and def.Category == activeCategory
 		local isSelected = pieceType == selected and not demolish
 		entry.button.BackgroundColor3 = if isSelected then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
 		entry.name.TextColor3 = if isSelected
@@ -73,7 +158,7 @@ local function refresh()
 			else UIKit.COLOR_ERROR
 	end
 	demolishButton.BackgroundColor3 = if demolish then UIKit.COLOR_DANGER else UIKit.COLOR_CARD
-	local active = BuildController.IsActive()
+	demolishButton.TextColor3 = if demolish then UIKit.COLOR_TEXT else UIKit.COLOR_GOLD_BRIGHT
 	toggleButton.BackgroundColor3 = if active then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
 	toggleButton.TextColor3 = if active then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_TEXT
 
@@ -87,7 +172,8 @@ local function refresh()
 	else
 		hintLabel.Text = Locale.get("build.placeHint")
 	end
-	panel.Visible = BuildController.IsActive()
+	panel.Visible = active
+	refreshStatus()
 end
 
 local function renderVisibility()
@@ -112,9 +198,9 @@ local function makePieceButton(pieceType: string, order: number)
 		AutoButtonColor = false,
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, BUTTON_HEIGHT),
+		Size = UDim2.new(1, -BUTTON_GAP, 0, BUTTON_HEIGHT),
 		LayoutOrder = order,
-	}, panel.List)
+	}, list)
 	UIKit.corner(button, UIKit.RADIUS_MD)
 	UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
 	UIKit.hover(button)
@@ -177,7 +263,7 @@ local function build()
 	panel = make("Frame", {
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 132, 1, -12), -- right of the bottom-left action column (12 + 108 + 12)
-		Size = UDim2.fromOffset(210, PANEL_HEIGHT),
+		Size = UDim2.fromOffset(PANEL_WIDTH, 396),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
@@ -185,20 +271,57 @@ local function build()
 	}, root)
 	UIKit.panelChrome(panel)
 	makeLabel(string.upper(Locale.get("build.title")), panel, {
-		Position = UDim2.fromOffset(12, 6),
-		Size = UDim2.new(1, -24, 0, 26),
+		Position = UDim2.fromOffset(4, 0),
+		Size = UDim2.new(1, -16, 0, 24),
 		Font = UIKit.FONT_DISPLAY,
 		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
-	local list = make("Frame", {
-		Name = "List",
-		-- Offsets compensate for the 8px panelChrome padding so the inner layout keeps its
-		-- original position (title 30px tall, hint pinned to the bottom edge).
-		Position = UDim2.fromOffset(6, 30),
-		Size = UDim2.new(1, -12, 0, LIST_HEIGHT),
+
+	-- Category tabs.
+	local tabs = make("Frame", {
+		Position = UDim2.fromOffset(4, 28),
+		Size = UDim2.new(1, -16, 0, TAB_HEIGHT),
 		BackgroundTransparency = 1,
 	}, panel)
-	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+	for index, category in BuildingConfig.Categories do
+		local tab = make("TextButton", {
+			Text = Locale.get(category.NameKey),
+			Font = UIKit.FONT_TITLE,
+			TextSize = 12,
+			TextScaled = true,
+			TextColor3 = UIKit.COLOR_MUTED,
+			BackgroundColor3 = UIKit.COLOR_CARD,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Position = UDim2.fromOffset((index - 1) * (TAB_WIDTH + 4), 0),
+			Size = UDim2.fromOffset(TAB_WIDTH, TAB_HEIGHT),
+		}, tabs)
+		UIKit.corner(tab, UIKit.RADIUS_MD)
+		UIKit.stroke(tab, nil, UIKit.STROKE, 0.45)
+		UIKit.hover(tab)
+		make("UITextSizeConstraint", { MaxTextSize = 12, MinTextSize = 8 }, tab)
+		tab.Activated:Connect(function()
+			activeCategory = category.Id
+			refresh()
+		end)
+		tabButtons[category.Id] = tab
+	end
+
+	-- Scrollable piece list for the active category.
+	list = make("ScrollingFrame", {
+		Position = UDim2.fromOffset(4, 60),
+		Size = UDim2.new(1, -16, 0, LIST_HEIGHT),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 4,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+	}, panel)
+	make("UIListLayout", {
+		Padding = UDim.new(0, BUTTON_GAP),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, list)
 
 	for order, pieceType in BuildingConfig.Order do
 		makePieceButton(pieceType, order)
@@ -209,13 +332,13 @@ local function build()
 		TextScaled = true,
 		Font = UIKit.FONT_TITLE,
 		TextSize = 15,
-		TextColor3 = UIKit.COLOR_TEXT,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, DEMOLISH_HEIGHT),
-		LayoutOrder = 100,
-	}, list)
+		Position = UDim2.fromOffset(4, 60 + LIST_HEIGHT + 6),
+		Size = UDim2.new(1, -16, 0, DEMOLISH_HEIGHT),
+	}, panel)
 	UIKit.corner(demolishButton, UIKit.RADIUS_MD)
 	UIKit.stroke(demolishButton, nil, UIKit.STROKE, 0.45)
 	UIKit.hover(demolishButton)
@@ -224,16 +347,23 @@ local function build()
 		BuildController.SetDemolish(not BuildController.IsDemolish())
 	end)
 
+	statusLabel = makeLabel("", panel, {
+		Position = UDim2.fromOffset(4, 60 + LIST_HEIGHT + DEMOLISH_HEIGHT + 10),
+		Size = UDim2.new(1, -16, 0, 18),
+		Font = UIKit.FONT_TITLE,
+		TextSize = 12,
+		TextColor3 = UIKit.COLOR_MUTED,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	})
+
 	hintLabel = makeLabel("", panel, {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 4, 1, 0), -- + padding = the original 12 / 8 from the panel edge
-		Size = UDim2.new(1, -24, 0, 44),
+		Position = UDim2.fromOffset(4, 60 + LIST_HEIGHT + DEMOLISH_HEIGHT + 30),
+		Size = UDim2.new(1, -16, 0, 40),
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		TextColor3 = UIKit.COLOR_MUTED,
+		TextSize = 12,
 	})
-	hintLabel.TextScaled = false
-	hintLabel.TextSize = 13
 
 	toastLabel = makeLabel("", root, {
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -279,9 +409,16 @@ function BuildUI.Start()
 		end
 	end)
 
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(function(dt: number)
 		if toastLabel.Visible and os.clock() >= toastUntil then
 			toastLabel.Visible = false
+		end
+		statusClock += dt
+		if statusClock >= 0.1 then
+			statusClock = 0
+			if panel.Visible then
+				refreshStatus()
+			end
 		end
 	end)
 

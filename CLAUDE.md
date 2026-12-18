@@ -510,3 +510,49 @@ template branch no longer needs a PrimaryPart. `RockBoulder` installs as `Resour
 (Foundation/Wall/Door/Roof), BaseService ClaimFlag (Pole+Cloth), StationService Campfire (Glow Neon+PointLight),
 ResourceService nodes (`Solid`, WaterSpring Glass) and StarterKit. `stylua`/`selene` clean on touched files;
 `lune run tests/run` 117 passed, 1 pre-existing failure. Details/checklist in `assets/README.md`.
+
+P3.5 Advanced Building (written 18 Dec 2026; type-checked with luau-lsp with no new diagnostics in the
+P3.5 files, stylua + selene clean on touched files, `lune run tests/building_config` 293 passed,
+`lune run tests/run` 120 passed, `scripts/release_check.py` passes; NOT run in Studio):
+multi-storey building grid with layer-qualified slots. `BuildingConfig` now holds 14 pieces
+(Foundation, Floor, Wall, Roof, Door, Window, Ladder, Stairs, Ramp, Fence, SpikeTrap, Turret,
+Watchtower, TorchPost), categories/order, `LayerFor`, `DirVector/DirYaw/DirFromLook`, `Snap`, keys
+(`F:0:gx:gz`, `U:layer:gx:gz`, `R:layer:gx:gz`, `E:layer:gx:gz:axis`, `X:layer:gx:gz`), pure
+`CheckRules` (shared by server + client ghost), `PlacementCFrame` and `GhostShape`. Rules: Floor layer
+L>=2 needs Floor L-1; Floor/Roof need an edge on the layer below and no roof/stairwell blocking;
+Stairs/Ramp occupy their cell fixture, need open space above + landing Floor at L+1 in `Dir` + free
+landing edge, and block any edge piece on the landing edge; Ladder is an edge piece needing walkable
+L and L+1 beside it; Watchtower blocks Floor 1..2 / Roof 0..1 / Fixture 1..2 of its cell; MaxLayers 4,
+MaxVerticalReach 16. New tunables in `GameConfig.Building` (`FloorThickness`, `MaxLayers`,
+`MaxVerticalReach`) and `GameConfig.Defense` (all [PROPOSED]): Turret (Range 42, Damage 14, Cooldown
+0.9, MaxAmmo 24, AmmoItem Arrow, StartAmmo 0, ActiveOnlyDuringRaid, MuzzleHeight 4.2, AimFollow 0.6,
+LoadReach 14, LoadRateLimit 4/2), Trap (Radius 4.6, VerticalTolerance 4.5, Damage 12, Cooldown 1.4),
+Torch (LightRange 22, LightBrightness 2). `BuildingService` rewritten on the layered tables:
+occupancy `Query` incl. `FixtureDir`, support/cascade `isSupported`/`DestroyPiece` (fixpoint over the
+base's pieces), demolish refund of actually paid cost, door prompt, turret load prompt (server
+ProximityPrompt, consumes Arrow from bag, Access+ on active base, rate limited, answers
+`BuildResult` action `LoadAmmo`), template scaling (Floor from Foundation, Ramp Y x2) and invisible
+`WalkCollider` for Stairs/Ramp, invisible TrussPart `Climb` for Ladder, PointLight for TorchPost, tags
+`BuildingPiece`/`TorchPost`, attributes incl. `Layer`, `SurfaceY`, `Dir`, `Ammo`. Door remotes stay
+server-prompt based; `PlacePieceRequest(pieceType, position, layer?, dir?)`; one remote per action.
+Client `BuildController` picks aim layer from the hit model (`Layer` attr), skips non-walkable pieces,
+Q/E rotates directional pieces, ghost uses `CheckRules`, sends target layer + dir; `BuildUI` is now
+categorized tabs + scroll list + cost colours + live status/reason + Demolish + toast.
+`DefenseService` (new, after RaidService in SERVICE_ORDER; Reset called from SessionService.Wipe):
+5 Hz pcall-protected tick; Turret only targets `MonsterService.FindHostilesNear` (Kind "Monster",
+never players/wildlife), only during Raid Active (`ActiveOnlyDuringRaid`), checks LOS through
+`Sight.ClearIgnoring(muzzle, target, ownModel)` (new `Sight.ClearIgnoring`), consumes ammo BEFORE shot,
+rotates head parts toward target (template `Head` or graybox `Head`/`Barrel`) around turret centre,
+fires `TurretShot(origin, target)` S->C only after accepted hit; SpikeTrap triggers on hostiles on its
+own floor band; TorchPost now lights `MonsterService.isLit` (torches cached with campfires, cleared in
+`clearAll`); `MonsterService.FindHostilesNear(position, radius)` exported. `CombatAnim` draws
+`TurretShot` with `drawTracer`. `Types.BuildResultPayload.action` includes `LoadAmmo`, reason doc
+updated, `Remotes` has `TurretShot`, Locale id/en has all build/piece/category/error/turret.load keys.
+Templates already in `ServerStorage.BuildingModels` are reused: Stairs/Ramp rise toward +Z (matching
+Dir 0 + collider), Turret template faces -Z and is rotated 180° to point along Dir; verify orientation
+in Studio. Tests: `tests/building_config.luau` (293 pure checks across all 14 defs, layers/keys/
+snapping/directions/geometry, CheckRules for every piece incl. third storey, stair landing edges,
+watchtower volume, ladders, ramps/stairs, blockers, limits). `docs/P3_5_STUDIO_TEST.md` is the
+Studio checklist/report template (multi-level traversal, collapse, defense, UI/perf, known notes).
+Not in P3.5: StorageChest (needs StorageService), repair tool/remote, Watchtower interior floors/climb
+path, mobile audit/touch Q/E rotate, per-base turret cap, Locale doc-comment cleanup outside touched files.

@@ -37,6 +37,7 @@ local SERVICE_ORDER: { string } = {
 	"MonsterService", -- uses Phase, Group, Base and Loot; combat registers itself as its damage bridge
 	"CombatService", -- uses Group, Inventory, Loot, Base, Building, Spawn and Survival
 	"RaidService", -- uses Phase
+	"DefenseService", -- P3.5: turrets and spike traps; uses Building, Monster and Phase
 	"AllianceService", -- uses Group; registers the relation resolver
 	"VictoryService",
 	"ExtractionService", -- uses Group, Inventory, Loot, Spawn and Victory

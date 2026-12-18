@@ -1380,6 +1380,12 @@ function CombatAnim.Start()
 				drawTracer(origin :: Vector3, endPos :: Vector3)
 			end
 		end)
+	-- P3.5: turret shots are server-resolved; the client only draws the tracer.
+	Remotes.get("TurretShot").OnClientEvent:Connect(function(origin: unknown, target: unknown)
+		if typeof(origin) == "Vector3" and typeof(target) == "Vector3" then
+			drawTracer(origin :: Vector3, target :: Vector3)
+		end
+	end)
 	Remotes.get("ActionAnimation").OnClientEvent:Connect(function(payload: unknown)
 		onAction(payload :: Types.ActionAnimationPayload)
 	end)

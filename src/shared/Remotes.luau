@@ -37,6 +37,7 @@ export type RemoteName =
 	| "DemolishPiece"
 	| "BuildResult"
 	| "PieceStateChanged"
+	| "TurretShot"
 	| "ConsumeItem"
 	| "BandageAlly"
 	| "SprintRequest"
@@ -186,10 +187,11 @@ local REMOTE_NAMES: { RemoteName } = {
 	"SetBasePermission", -- C->S: (userId: number, level: "Builder" | "Access" | "None") owner only
 	"BaseUpdated", -- S->C: BaseUpdatedPayload to the owning group's members
 	"BaseResult", -- S->C: BaseResultPayload
-	"PlacePieceRequest", -- C->S: (pieceType: string, position: Vector3) build a piece; the server snaps and validates
+	"PlacePieceRequest", -- C->S: (pieceType: string, position: Vector3, layer: number?, dir: number?) build a piece; server snaps and validates
 	"DemolishPiece", -- C->S: (pieceId: string) Builder+ removes a piece of their base
 	"BuildResult", -- S->C: BuildResultPayload
 	"PieceStateChanged", -- S->C: PieceStatePayload to the owning group (destroyed / decayed / under attack)
+	"TurretShot", -- S->C: (origin: Vector3, target: Vector3) tracer presentation for an accepted turret shot (P3.5)
 	"BandageAlly", -- C->S: (userId) Medic L2 bandages a teammate
 	"SprintRequest", -- C->S: (active: boolean) hold/release sprint; the server owns stamina and WalkSpeed (P3.6)
 	"HotbarSelect", -- C->S: (index: number) equip the hotbar slot (1..HotbarSlots); 0 unequips

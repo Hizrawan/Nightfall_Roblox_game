@@ -114,6 +114,7 @@ local bridge: Bridge? = nil
 local snapshot: { PlayerInfo } = {}
 local playerById: { [number]: PlayerInfo } = {}
 local campfires: { Vector3 } = {}
+local torches: { Vector3 } = {} -- P3.5 TorchPost pieces (also light monsters avoid)
 local campfiresAt = 0
 local nextHostileSpawn = 0
 local nextAnimalSpawn = 0
@@ -177,6 +178,12 @@ local function isLit(position: Vector3): boolean
 			return true
 		end
 	end
+	local torchRadius = GameConfig.Defense.Torch.LightRange
+	for _, torch in torches do
+		if (torch - position).Magnitude <= torchRadius then
+			return true
+		end
+	end
 	return false
 end
 
@@ -189,6 +196,12 @@ local function refreshCampfires(t: number)
 	for _, station in CollectionService:GetTagged("CraftingStation") do
 		if station:GetAttribute("StationType") == "Campfire" and station:IsA("Model") then
 			table.insert(campfires, station:GetPivot().Position)
+		end
+	end
+	table.clear(torches)
+	for _, torch in CollectionService:GetTagged("TorchPost") do
+		if torch:IsA("Model") then
+			table.insert(torches, torch:GetPivot().Position)
 		end
 	end
 end
@@ -1315,6 +1328,7 @@ local function clearAll()
 	table.clear(snapshot)
 	table.clear(playerById)
 	table.clear(campfires)
+	table.clear(torches)
 	campfiresAt = 0
 end
 
@@ -1426,6 +1440,40 @@ end
 
 function MonsterService.GetCounts(): { hostile: number, animals: number }
 	return { hostile = counts.Monster, animals = counts.Animal }
+end
+
+export type Hostile = {
+	id: number,
+	defId: string,
+	position: Vector3,
+	distance: number,
+}
+
+-- Alive hostile monsters (Kind "Monster", not walking away) within `radius` of `position`,
+-- sorted nearest first. Used by DefenseService turrets and traps; wildlife is never returned.
+function MonsterService.FindHostilesNear(position: Vector3, radius: number): { Hostile }
+	local out: { Hostile } = {}
+	if not open or radius ~= radius or radius <= 0 then
+		return out
+	end
+	for _, m in monsters do
+		if m.alive and m.def.Kind == "Monster" and m.state ~= "Despawn" then
+			local p = m.root.Position
+			local distance = (p - position).Magnitude
+			if distance <= radius then
+				table.insert(out, {
+					id = m.id,
+					defId = m.def.Id,
+					position = p,
+					distance = distance,
+				})
+			end
+		end
+	end
+	table.sort(out, function(a: Hostile, b: Hostile): boolean
+		return a.distance < b.distance
+	end)
+	return out
 end
 
 -- Studio-only: spawns an archetype at `position` (default: 25 studs in front of the first player),

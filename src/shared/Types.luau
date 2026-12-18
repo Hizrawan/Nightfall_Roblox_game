@@ -201,9 +201,10 @@ export type BaseResultPayload = {
 
 -- Payload of the BuildResult remote. `reason` maps to build.err.<Code>: NotInSession, NoGroup, NoCharacter,
 -- UnknownPiece, InvalidPosition, TooFar, NoBuildZone, NoBase, NoPermission, OutsideBase, LimitReached,
--- Occupied, NoGround, TooUneven, Blocked, NeedFoundation, NeedWall, MissingMaterials, NotFound.
+-- Occupied, NoGround, TooUneven, Blocked, NeedFoundation, NeedFloor, NeedUpperFloor, NeedWall, TooHigh,
+-- MissingMaterials, AmmoFull, NotFound.
 export type BuildResultPayload = {
-	action: "Place" | "Demolish" | "Door",
+	action: "Place" | "Demolish" | "Door" | "LoadAmmo",
 	ok: boolean,
 	pieceType: string?,
 	reason: string?,

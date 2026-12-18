@@ -1,28 +1,39 @@
 --!strict
--- BuildingService (GDD Bab 9.2, 9.3, 12.3, 19.3.10): modular base building. Server-authoritative:
--- the client sends a piece type and the world position the player is aiming at; the server snaps
--- it to the 8x8 grid (BuildingConfig.Snap, the same function the ghost preview uses) and checks
--- everything below with no yields between the checks and the changes, so two simultaneous
--- placements cannot both take the same slot or the same materials.
--- Pieces (M7 MVP): Foundation, Wall, Door, Roof. Storage needs StorageService (later); Campfire and
--- Workbench are still placed by StationService (see its header). Window/Stairs/Fence are Phase 2.
--- Placement rules: session running, player has a group and a living character within BuildReach,
--- the group's base is Active and the player is Builder or Owner on it, the piece centre is inside
--- the claim radius and outside Safe / NoBuild zones, the slot is free, the base is under
--- MaxPiecesPerBase, the materials are in the bag, and the piece is supported:
+-- BuildingService (GDD Bab 9.2, 9.3, 12.3, 19.3.10; Phase 3 P3.5 Advanced Building):
+-- modular, multi-storey base building. Server-authoritative: the client sends a piece type, the
+-- world position it is aiming at, the target layer and (for directional pieces) a direction; the
+-- server snaps it with BuildingConfig.Snap (the same function the ghost preview uses) and checks
+-- every rule with no yields between the checks and the changes, so two simultaneous placements
+-- cannot both take the same slot or the same materials.
+-- Pieces: Foundation, Floor (upper storey), Wall, Door, Window, Roof, Stairs, Ramp, Ladder, Fence,
+-- SpikeTrap, TorchPost, Turret, Watchtower (StorageChest needs StorageService, not included).
+-- Placement rules: session running, player has a group and a living character within BuildReach
+-- and within MaxVerticalReach of the target floor, the group's base is Active and the player is
+-- Builder or Owner on it, the piece centre is inside the claim radius and outside Safe / NoBuild
+-- zones, the slot is free, the base is under MaxPiecesPerBase, the materials are in the bag, and
+-- BuildingConfig.CheckRules accepts the slot (support, layer limits, stair landings, tower volume).
 --   Foundation: dry ground, a flat enough 8x8 patch, no resource node / station on the cell, and
 --               not more than MaxStepHeight higher or lower than a neighbouring foundation.
---   Wall, Door: at least one of the two cells beside the edge has a foundation.
---   Roof:       a foundation under the cell and at least one wall or door on its edges.
--- Destruction: a destroyed piece takes down what depended on it (foundation -> walls and roof,
--- wall -> roofs left without walls); collapsed pieces refund nothing. Demolish refunds
--- RefundFraction of the cost. Damage only lands during Raid Active (GDD 12.3) via DamagePiece,
--- which CombatService (M9) and the raid (M11) will call. Release (BaseService.Released) decays
--- every piece of the base by ReleaseDecayFraction of its max HP (GDD 8.5); whoever claims the
--- spot next adopts the standing pieces inside their claim radius (BaseService.Claimed).
+--   Floor:      layer >= 1 on a foundation cell, needs a wall/edge piece at the layer below and
+--               no roof / stairwell below it.
+--   Wall/Window/Door/Fence/Ladder: on an edge of a cell that has a floor at that layer; Ladder
+--               also needs the upper floor on one side of the edge (it climbs to it).
+--   Roof:       on top of the walls of its layer; needs that layer's floor and an edge piece.
+--   Stairs/Ramp: sit on a floor cell and rise one storey to a Floor on the adjacent landing cell;
+--               the landing edge must be free and the cell above the stairs open.
+--   Fixtures (SpikeTrap, TorchPost, Turret, Watchtower): stand on a floor cell; one fixture per
+--               cell per layer. A Watchtower fills layers 0..2 of its cell.
+-- Destruction: a destroyed piece takes down everything that loses its support (cascade to a
+-- fixpoint over the base); collapsed pieces refund nothing. Demolish refunds RefundFraction of
+-- the paid cost. Damage only lands during Raid Active (GDD 12.3) via DamagePiece. Release
+-- (BaseService.Released) decays every piece by ReleaseDecayFraction; whoever claims the spot next
+-- adopts the standing pieces inside their claim radius (BaseService.Claimed).
 -- Instances live under Workspace/Runtime/Structures, tagged `BuildingPiece`, with attributes
--- PieceId, PieceType, BaseId, OwnerGroupId, IslandId, GridKey, SurfaceY, Health, MaxHealth
--- (+ Open on doors). SessionService commands this service (SetOpen / Reset).
+-- PieceId, PieceType, BaseId, OwnerGroupId, IslandId, GridKey, Layer, SurfaceY, Health, MaxHealth
+-- (+ Open on doors, Dir on directional pieces, Ammo on turrets). TorchPost models are also tagged
+-- `TorchPost` (MonsterService reads them as light sources). SessionService commands this service
+-- (SetOpen / Reset). DefenseService reads Turret/SpikeTrap pieces through GetDefensePieces and
+-- SetPieceAmmo.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -47,10 +58,16 @@ local InventoryService = require(ServerScriptService.Services.InventoryService)
 local PhaseService = require(ServerScriptService.Services.PhaseService)
 
 local TAG = "BuildingPiece"
+local TORCH_TAG = "TorchPost"
 local OBSTACLE_TAGS: { string } = { "ResourceNode", "CraftingStation" }
 
 local config = GameConfig.Building
+local defenseConfig = GameConfig.Defense
 local GRID = config.GridSize
+local STORY = config.WallHeight
+local FOUNDATION_THICKNESS = config.FoundationThickness
+local FLOOR_THICKNESS = config.FloorThickness
+local ROOF_THICKNESS = config.RoofThickness
 
 type Piece = {
 	id: string,
@@ -63,12 +80,17 @@ type Piece = {
 	health: number,
 	maxHealth: number,
 	paid: { [string]: number },
-	surfaceY: number, -- Foundation: top of the slab. Wall / Door: where the wall starts. Roof: its underside.
+	layer: number,
+	dir: number?,
+	surfaceY: number, -- walking surface (floor top) of this piece's layer
+	centerX: number,
+	centerZ: number,
 	model: Model,
+	ammo: number, -- Turret only
 	doorOpen: boolean,
 	doorClosedCFrame: CFrame?,
 	doorOpenCFrame: CFrame?,
-	doorHinge: Vector3?, -- template doors: world point on the hinge axis (open = rotate closed about it)
+	doorHinge: Vector3?,
 }
 
 type Plan = {
@@ -78,9 +100,23 @@ type Plan = {
 	key: string,
 	group: Types.GroupData,
 	base: Types.BaseData,
-	surfaceY: number,
+	surfaceY: number, -- levelY: floor top of the piece's layer
+	layer: number,
+	dir: number?,
 	centerX: number,
 	centerZ: number,
+}
+
+export type DefensePiece = {
+	id: string,
+	pieceType: string,
+	baseId: string,
+	groupId: string,
+	model: Model,
+	center: Vector3, -- cell centre on the walking surface of the piece's layer
+	surfaceY: number,
+	layer: number,
+	dir: number,
 }
 
 local pieces: { [string]: Piece } = {}
@@ -94,6 +130,10 @@ local placeLimiter = RateLimiter.new(config.PlaceRateLimit.Max, config.PlaceRate
 local demolishLimiter =
 	RateLimiter.new(config.DemolishRateLimit.Max, config.DemolishRateLimit.Window)
 local doorLimiter = RateLimiter.new(config.DoorRateLimit.Max, config.DoorRateLimit.Window)
+local turretLoadLimiter = RateLimiter.new(
+	defenseConfig.Turret.LoadRateLimit.Max,
+	defenseConfig.Turret.LoadRateLimit.Window
+)
 local resultRemote: RemoteEvent
 local stateRemote: RemoteEvent
 
@@ -105,9 +145,11 @@ BuildingService.PiecePlaced = Signal.new()
 -- removed: Demolished, Damage, Collapsed. Storage (later) listens here to drop its contents.
 BuildingService.PieceDestroyed = Signal.new()
 
+type BuildAction = "Place" | "Demolish" | "Door" | "LoadAmmo"
+
 local function respond(
 	player: Player,
-	action: "Place" | "Demolish" | "Door",
+	action: BuildAction,
 	ok: boolean,
 	pieceType: string?,
 	reason: string?
@@ -153,6 +195,39 @@ end
 
 local function foundationAt(gx: number, gz: number): Piece?
 	return pieceAtKey(BuildingConfig.FoundationKey(gx, gz))
+end
+
+local function floorAt(layer: number, gx: number, gz: number): Piece?
+	if layer == 0 then
+		return foundationAt(gx, gz)
+	end
+	return pieceAtKey(BuildingConfig.FloorKey(layer, gx, gz))
+end
+
+-- Occupancy view of the internal tables for BuildingConfig.CheckRules / support checks.
+local function occupancyQuery(): BuildingConfig.Query
+	return {
+		Foundation = function(gx: number, gz: number): boolean
+			return foundationAt(gx, gz) ~= nil
+		end,
+		Floor = function(layer: number, gx: number, gz: number): boolean
+			return pieceAtKey(BuildingConfig.FloorKey(layer, gx, gz)) ~= nil
+		end,
+		Edge = function(layer: number, gx: number, gz: number, axis: "X" | "Z"): boolean
+			return pieceAtKey(BuildingConfig.EdgeKey(layer, gx, gz, axis)) ~= nil
+		end,
+		Roof = function(layer: number, gx: number, gz: number): boolean
+			return pieceAtKey(BuildingConfig.RoofKey(layer, gx, gz)) ~= nil
+		end,
+		Fixture = function(layer: number, gx: number, gz: number): string?
+			local piece = pieceAtKey(BuildingConfig.FixtureKey(layer, gx, gz))
+			return if piece then piece.pieceType else nil
+		end,
+		FixtureDir = function(layer: number, gx: number, gz: number): number?
+			local piece = pieceAtKey(BuildingConfig.FixtureKey(layer, gx, gz))
+			return if piece then piece.dir else nil
+		end,
+	}
 end
 
 local function livingCharacter(player: Player): (Humanoid?, BasePart?)
@@ -232,11 +307,39 @@ local function foundationSurface(
 	return surfaceY, nil
 end
 
+-- Walking surface height of a validated slot (the top of the floor the piece stands on).
+local function slotLevelY(def: BuildingConfig.PieceDef, slot: BuildingConfig.Slot): number?
+	local layer = slot.Layer
+	if def.KeyKind == "Foundation" then
+		return nil -- computed by the ground probe in ValidatePlacement
+	end
+	if def.Slot == "Edge" then
+		local best: number? = nil
+		for _, cell in BuildingConfig.CellsOfEdge(slot) do
+			local floor = floorAt(layer, cell.Gx, cell.Gz)
+			if floor then
+				local y = floor.surfaceY
+				if best == nil or y > best then
+					best = y
+				end
+			end
+		end
+		return best
+	end
+	local foundation = foundationAt(slot.Gx, slot.Gz)
+	if not foundation then
+		return nil
+	end
+	return foundation.surfaceY + layer * STORY
+end
+
 -- Every rule for one placement, without changing anything. Returns (plan, nil) or (nil, reason).
 function BuildingService.ValidatePlacement(
 	player: Player,
 	pieceType: string,
-	position: Vector3
+	position: Vector3,
+	layer: number?,
+	dir: number?
 ): (Plan?, string?)
 	if not open then
 		return nil, "NotInSession"
@@ -256,12 +359,20 @@ function BuildingService.ValidatePlacement(
 	if not (position.Magnitude < 100000) then
 		return nil, "InvalidPosition"
 	end
+	local requestedLayer = if typeof(layer) == "number" then layer else 0
+	local requestedDir = if typeof(dir) == "number" then dir else 0
+	if requestedLayer ~= requestedLayer or math.abs(requestedLayer) > 100 then
+		return nil, "InvalidPosition"
+	end
+	if requestedDir ~= requestedDir or math.abs(requestedDir) > 1000 then
+		return nil, "InvalidPosition"
+	end
 	local _, root = livingCharacter(player)
 	if not root then
 		return nil, "NoCharacter"
 	end
 
-	local slot = BuildingConfig.Snap(def, position)
+	local slot = BuildingConfig.Snap(def, position, requestedLayer, requestedDir)
 	local key = BuildingConfig.Key(def, slot)
 	if pieceByKey[key] ~= nil then
 		return nil, "Occupied"
@@ -293,41 +404,29 @@ function BuildingService.ValidatePlacement(
 		return nil, "LimitReached"
 	end
 
-	local surfaceY: number
+	local allowed, ruleReason = BuildingConfig.CheckRules(def, slot, occupancyQuery())
+	if not allowed then
+		return nil, ruleReason
+	end
+
+	local levelY: number
 	if def.Id == "Foundation" then
 		local y, reason = foundationSurface(slot, centerX, centerZ)
 		if not y then
 			return nil, reason
 		end
-		surfaceY = y
-	elseif def.Slot == "Edge" then
-		local best: number? = nil
-		for _, cell in BuildingConfig.CellsOfEdge(slot) do
-			local foundation = foundationAt(cell.Gx, cell.Gz)
-			if foundation and (best == nil or foundation.surfaceY > best) then
-				best = foundation.surfaceY
-			end
+		levelY = y
+	else
+		local y = slotLevelY(def, slot)
+		if y == nil then
+			return nil,
+				if def.Slot == "Edge" and slot.Layer > 0 then "NeedFloor" else "NeedFoundation"
 		end
-		if best == nil then
-			return nil, "NeedFoundation"
-		end
-		surfaceY = best
-	else -- Roof
-		local foundation = foundationAt(slot.Gx, slot.Gz)
-		if not foundation then
-			return nil, "NeedFoundation"
-		end
-		local hasWall = false
-		for _, edge in BuildingConfig.EdgesOfCell(slot.Gx, slot.Gz) do
-			if pieceAtKey(BuildingConfig.EdgeKey(edge.Gx, edge.Gz, edge.Axis)) then
-				hasWall = true
-				break
-			end
-		end
-		if not hasWall then
-			return nil, "NeedWall"
-		end
-		surfaceY = foundation.surfaceY + config.WallHeight
+		levelY = y :: number
+	end
+	-- P3.5: a builder can reach the target floor level, not only horizontally.
+	if math.abs(root.Position.Y - levelY) > config.MaxVerticalReach then
+		return nil, "TooFar"
 	end
 
 	local cost = ClassMath.Discount(def.Cost, ClassModifiers.Get(player, "BuildCostReduction"))
@@ -341,7 +440,9 @@ function BuildingService.ValidatePlacement(
 		key = key,
 		group = group,
 		base = base,
-		surfaceY = surfaceY,
+		surfaceY = levelY,
+		layer = slot.Layer,
+		dir = slot.Dir,
 		centerX = centerX,
 		centerZ = centerZ,
 	},
@@ -369,13 +470,27 @@ local function addPart(
 	return part
 end
 
+local function addVisual(
+	model: Model,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material
+): Part
+	local part = addPart(model, name, size, cframe, color, material)
+	part.CanCollide = false
+	return part
+end
+
 local WOOD = Color3.fromRGB(150, 110, 70)
 local DARK_WOOD = Color3.fromRGB(105, 74, 48)
 local STONE = Color3.fromRGB(122, 118, 110)
+local IRON = Color3.fromRGB(96, 100, 108)
+local CLOTH = Color3.fromRGB(150, 52, 44)
+local GLOW = Color3.fromRGB(255, 150, 60)
 
 -- A designer template in ServerStorage.BuildingModels (PropModelInstaller) wins over the graybox.
--- Template pivots are authored: Foundation bottom-centre, Wall/Door the foundation-top line (the
--- skirt hangs below), Roof bottom-centre -- exactly the frames used here.
 local function buildingTemplate(pieceId: string): Model?
 	local folder = ServerStorage:FindFirstChild("BuildingModels")
 	local template = folder and folder:FindFirstChild(pieceId)
@@ -385,33 +500,115 @@ local function buildingTemplate(pieceId: string): Model?
 	return nil
 end
 
--- Graybox visuals; real models replace them later (GDD Bab 18.2). Returns the model and, for
--- doors, the panel's closed and open CFrames (templates return the hinge point instead of open).
+-- Scales a template vertically about its authored bottom origin (used to turn the Foundation
+-- slab into a thin upper Floor and to double the half-height Ramp into a full-storey ramp).
+local function scaleTemplateY(clone: Model, factor: number)
+	for _, descendant in clone:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			local position = descendant.CFrame.Position
+			local size = descendant.Size
+			descendant.Size = Vector3.new(size.X, size.Y * factor, size.Z)
+			descendant.CFrame = CFrame.new(position.X, position.Y * factor, position.Z)
+				* (descendant.CFrame - position)
+		end
+	end
+end
+
+local function addTorchLight(model: Model)
+	local glow = model:FindFirstChild("Glow", true)
+	if not glow or not glow:IsA("BasePart") then
+		glow = model:FindFirstChildWhichIsA("BasePart", true)
+	end
+	if not glow or not glow:IsA("BasePart") then
+		return
+	end
+	if not glow:FindFirstChildOfClass("PointLight") then
+		local light = Instance.new("PointLight")
+		light.Color = GLOW
+		light.Range = defenseConfig.Torch.LightRange
+		light.Brightness = defenseConfig.Torch.LightBrightness
+		light.Parent = glow
+	end
+end
+
+-- A smooth, walkable sloped slab for stairs / ramps: independent of the mesh collider so
+-- traversal works the same with the Blender template or the graybox fallback.
+local function rampColliderCFrame(frame: CFrame): CFrame
+	local angle = math.atan2(STORY, GRID)
+	return frame * CFrame.new(0, STORY / 2, 0) * CFrame.Angles(-angle, 0, 0)
+end
+
+local function rampColliderSize(): Vector3
+	return Vector3.new(GRID, 0.5, math.sqrt(GRID * GRID + STORY * STORY))
+end
+
+local function addLadderClimb(model: Model, frame: CFrame)
+	local truss = Instance.new("TrussPart")
+	truss.Name = "Climb"
+	truss.Size = Vector3.new(2.2, STORY + 0.6, 1)
+	truss.CFrame = frame * CFrame.new(0, STORY / 2 + 0.3, 0)
+	truss.Anchored = true
+	truss.Transparency = 1
+	truss.CanCollide = true
+	truss.CanQuery = false
+	truss.CanTouch = false
+	truss.Parent = model
+end
+
+-- Graybox visuals; real models replace them when templates are installed (GDD Bab 18.2).
+-- Returns the model and, for doors, the panel's closed and open CFrames / hinge point.
 local function buildModel(plan: Plan): (Model, CFrame?, CFrame?, Vector3?)
 	local def = plan.def
+	local id = def.Id
 	local slot = plan.slot
-	local template = buildingTemplate(def.Id)
+	local levelY = plan.surfaceY
+	local cx, cz = plan.centerX, plan.centerZ
+	local frame = BuildingConfig.PlacementCFrame(def, slot, levelY, cx, cz)
+	local template = buildingTemplate(id)
+	if not template and id == "Floor" then
+		template = buildingTemplate("Foundation")
+	end
 	if template then
 		local clone = template:Clone()
-		clone.Name = def.Id
+		clone.Name = id
 		for _, descendant in clone:GetDescendants() do
 			if descendant:IsA("BasePart") then
 				descendant.Anchored = true
 				descendant.CanTouch = false
 			end
 		end
-		local frame: CFrame
-		if def.Id == "Foundation" then
-			frame =
-				CFrame.new(plan.centerX, plan.surfaceY - config.FoundationThickness, plan.centerZ)
-		elseif def.Id == "Roof" then
-			frame = CFrame.new(plan.centerX, plan.surfaceY, plan.centerZ)
-		else
-			frame = CFrame.new(plan.centerX, plan.surfaceY, plan.centerZ)
-				* (if slot.Axis == "Z" then CFrame.Angles(0, math.pi / 2, 0) else CFrame.new())
+		if id == "Floor" then
+			scaleTemplateY(clone, FLOOR_THICKNESS / FOUNDATION_THICKNESS)
+		elseif id == "Ramp" then
+			scaleTemplateY(clone, STORY / 4)
+		elseif id == "Ladder" or id == "Stairs" or id == "Ramp" then
+			-- Ladder climbs through its invisible TrussPart; Stairs/Ramp walk on their smooth
+			-- WalkCollider (template steps/treads stay visual only so feet never catch on them).
+			for _, descendant in clone:GetDescendants() do
+				if descendant:IsA("BasePart") then
+					descendant.CanCollide = false
+				end
+			end
 		end
-		clone:PivotTo(frame)
-		if def.Id == "Door" then
+		-- The Turret mesh was authored pointing along -Z (Blender front); turn it so its barrel
+		-- points along the piece's Dir (+Z at Dir 0) like the graybox and the ghost.
+		clone:PivotTo(if id == "Turret" then frame * CFrame.Angles(0, math.pi, 0) else frame)
+		if id == "Stairs" or id == "Ramp" then
+			local collider = addPart(
+				clone,
+				"WalkCollider",
+				rampColliderSize(),
+				rampColliderCFrame(frame),
+				WOOD,
+				Enum.Material.WoodPlanks
+			)
+			collider.Transparency = if id == "Stairs" then 1 else 0
+			collider.CanQuery = false
+		elseif id == "Ladder" then
+			addLadderClimb(clone, frame)
+		elseif id == "TorchPost" then
+			addTorchLight(clone)
+		elseif id == "Door" then
 			local panel = clone:FindFirstChild("Panel")
 			local hinge = frame * Vector3.new(-config.DoorWidth / 2, config.DoorHeight / 2, 0)
 			if panel and panel:IsA("BasePart") then
@@ -422,42 +619,54 @@ local function buildModel(plan: Plan): (Model, CFrame?, CFrame?, Vector3?)
 		end
 		return clone, nil, nil, nil
 	end
+
 	local model = Instance.new("Model")
-	model.Name = def.Id
+	model.Name = id
 	local main: Part
 	local closedCFrame: CFrame? = nil
 	local openCFrame: CFrame? = nil
 
-	if def.Id == "Foundation" then
+	if id == "Foundation" then
 		main = addPart(
 			model,
 			"Slab",
-			Vector3.new(GRID, config.FoundationThickness, GRID),
-			CFrame.new(plan.centerX, plan.surfaceY - config.FoundationThickness / 2, plan.centerZ),
+			Vector3.new(GRID, FOUNDATION_THICKNESS, GRID),
+			CFrame.new(cx, levelY - FOUNDATION_THICKNESS / 2, cz),
 			STONE,
 			Enum.Material.Slate
 		)
-	elseif def.Id == "Roof" then
+	elseif id == "Floor" then
+		main = addPart(
+			model,
+			"Deck",
+			Vector3.new(GRID, FLOOR_THICKNESS, GRID),
+			CFrame.new(cx, levelY - FLOOR_THICKNESS / 2, cz),
+			WOOD,
+			Enum.Material.WoodPlanks
+		)
+	elseif id == "Roof" then
 		main = addPart(
 			model,
 			"Roof",
-			Vector3.new(GRID, config.RoofThickness, GRID),
-			CFrame.new(plan.centerX, plan.surfaceY + config.RoofThickness / 2, plan.centerZ),
+			Vector3.new(GRID, ROOF_THICKNESS, GRID),
+			CFrame.new(cx, levelY + STORY + ROOF_THICKNESS / 2, cz),
 			DARK_WOOD,
 			Enum.Material.Wood
 		)
-	else
-		-- Walls and doors are built in a local frame (width along X, thickness along Z) and
-		-- turned a quarter for edges that run along Z. The skirt reaches down into the lower
-		-- of two neighbouring foundations so a height step never shows a gap.
-		local frame = CFrame.new(plan.centerX, plan.surfaceY, plan.centerZ)
-			* (if slot.Axis == "Z" then CFrame.Angles(0, math.pi / 2, 0) else CFrame.new())
-		local height = config.WallHeight
-		local skirt = config.MaxStepHeight
-		local thickness = config.WallThickness
+	elseif def.Slot == "Edge" then
+		-- Edge pieces are built in a local frame (width along X, thickness along Z) and turned a
+		-- quarter for edges that run along Z. Wall/Door/Window carry the skirt down into a lower
+		-- neighbouring foundation so a height step never shows a gap.
+		local skirt = if id == "Wall"
+				or id == "Door"
+				or id == "Window"
+			then config.MaxStepHeight
+			else 0
+		local height = if id == "Fence" then 4.8 else STORY
 		local totalHeight = height + skirt
 		local midY = (height - skirt) / 2
-		if def.Id == "Wall" then
+		local thickness = config.WallThickness
+		if id == "Wall" then
 			main = addPart(
 				model,
 				"Wall",
@@ -466,16 +675,18 @@ local function buildModel(plan: Plan): (Model, CFrame?, CFrame?, Vector3?)
 				WOOD,
 				Enum.Material.WoodPlanks
 			)
-		else -- Door: two pillars, a lintel and the panel that opens
+		elseif id == "Door" then
 			local doorWidth = config.DoorWidth
 			local doorHeight = config.DoorHeight
 			local pillarWidth = (GRID - doorWidth) / 2
+			local pillarHeight = STORY + skirt
+			local pillarMid = (STORY - skirt) / 2
 			for _, side in { -1, 1 } do
 				addPart(
 					model,
 					"Pillar",
-					Vector3.new(pillarWidth, totalHeight, thickness),
-					frame * CFrame.new(side * (doorWidth + pillarWidth) / 2, midY, 0),
+					Vector3.new(pillarWidth, pillarHeight, thickness),
+					frame * CFrame.new(side * (doorWidth + pillarWidth) / 2, pillarMid, 0),
 					WOOD,
 					Enum.Material.WoodPlanks
 				)
@@ -483,8 +694,8 @@ local function buildModel(plan: Plan): (Model, CFrame?, CFrame?, Vector3?)
 			addPart(
 				model,
 				"Lintel",
-				Vector3.new(doorWidth, height - doorHeight, thickness),
-				frame * CFrame.new(0, doorHeight + (height - doorHeight) / 2, 0),
+				Vector3.new(doorWidth, STORY - doorHeight, thickness),
+				frame * CFrame.new(0, doorHeight + (STORY - doorHeight) / 2, 0),
 				WOOD,
 				Enum.Material.WoodPlanks
 			)
@@ -502,10 +713,267 @@ local function buildModel(plan: Plan): (Model, CFrame?, CFrame?, Vector3?)
 				DARK_WOOD,
 				Enum.Material.Wood
 			)
+		elseif id == "Window" then
+			local opening = 3.6
+			local sill = 2.4
+			local lintelStart = sill + opening
+			local sideWidth = (GRID - 4) / 2
+			addPart(
+				model,
+				"Sill",
+				Vector3.new(GRID, sill + skirt, thickness),
+				frame * CFrame.new(0, (sill - skirt) / 2, 0),
+				WOOD,
+				Enum.Material.WoodPlanks
+			)
+			addPart(
+				model,
+				"Lintel",
+				Vector3.new(GRID, STORY - lintelStart, thickness),
+				frame * CFrame.new(0, lintelStart + (STORY - lintelStart) / 2, 0),
+				WOOD,
+				Enum.Material.WoodPlanks
+			)
+			for _, side in { -1, 1 } do
+				addPart(
+					model,
+					"Post",
+					Vector3.new(sideWidth, opening, thickness),
+					frame * CFrame.new(side * (2 + sideWidth / 2), sill + opening / 2, 0),
+					WOOD,
+					Enum.Material.WoodPlanks
+				)
+			end
+			addPart(
+				model,
+				"MullionV",
+				Vector3.new(0.3, opening, thickness * 0.6),
+				frame * CFrame.new(0, sill + opening / 2, 0),
+				DARK_WOOD,
+				Enum.Material.Wood
+			)
+			addPart(
+				model,
+				"MullionH",
+				Vector3.new(4, 0.3, thickness * 0.6),
+				frame * CFrame.new(0, sill + opening / 2, 0),
+				DARK_WOOD,
+				Enum.Material.Wood
+			)
+			main = addPart(
+				model,
+				"Glass",
+				Vector3.new(4, opening, 0.2),
+				frame * CFrame.new(0, sill + opening / 2, 0),
+				Color3.fromRGB(160, 200, 220),
+				Enum.Material.Glass
+			)
+			main.Transparency = 0.55
+		elseif id == "Fence" then
+			for _, x in { -3.6, -1.8, 0, 1.8, 3.6 } do
+				addPart(
+					model,
+					"Post",
+					Vector3.new(0.55, height, 0.55),
+					frame * CFrame.new(x, height / 2, 0),
+					DARK_WOOD,
+					Enum.Material.Wood
+				)
+			end
+			for _, y in { 1.5, 3.4 } do
+				addPart(
+					model,
+					"Rail",
+					Vector3.new(GRID, 0.3, 0.45),
+					frame * CFrame.new(0, y, 0),
+					WOOD,
+					Enum.Material.WoodPlanks
+				)
+			end
+			main = addPart(
+				model,
+				"RailMid",
+				Vector3.new(GRID, 0.3, 0.45),
+				frame * CFrame.new(0, 2.45, 0),
+				WOOD,
+				Enum.Material.WoodPlanks
+			)
+		else -- Ladder (visual only; the invisible truss does the climbing)
+			for _, x in { -0.95, 0.95 } do
+				addVisual(
+					model,
+					"Rail",
+					Vector3.new(0.22, STORY + 0.8, 0.22),
+					frame * CFrame.new(x, (STORY + 0.8) / 2, 0),
+					WOOD,
+					Enum.Material.Wood
+				)
+			end
+			for i = 0, 7 do
+				addVisual(
+					model,
+					"Rung",
+					Vector3.new(2.1, 0.18, 0.18),
+					frame * CFrame.new(0, 0.8 + i * 1.05, 0),
+					DARK_WOOD,
+					Enum.Material.Wood
+				)
+			end
+			addLadderClimb(model, frame)
+			main = addPart(
+				model,
+				"RailMain",
+				Vector3.new(0.22, STORY + 0.8, 0.22),
+				frame * CFrame.new(-0.95, (STORY + 0.8) / 2, 0),
+				WOOD,
+				Enum.Material.Wood
+			)
+			main.CanCollide = false
+		end
+	elseif id == "Stairs" or id == "Ramp" then
+		local slopeCFrame = rampColliderCFrame(frame)
+		local slopeSize = rampColliderSize()
+		if id == "Stairs" then
+			for i = 0, 7 do
+				local stepHeight = (i + 1) * STORY / 8
+				local stepZ = -GRID / 2 + (i + 0.5) * (GRID / 8)
+				addVisual(
+					model,
+					"Step",
+					Vector3.new(GRID, stepHeight, GRID / 8 + 0.05),
+					frame * CFrame.new(0, stepHeight / 2, stepZ),
+					if i % 2 == 0 then WOOD else DARK_WOOD,
+					Enum.Material.WoodPlanks
+				)
+			end
+		end
+		main =
+			addPart(model, "WalkCollider", slopeSize, slopeCFrame, WOOD, Enum.Material.WoodPlanks)
+		main.Transparency = if id == "Stairs" then 1 else 0
+		main.CanQuery = false
+		if id == "Ramp" then
+			main.CanCollide = true
+		end
+	elseif id == "SpikeTrap" then
+		main = addPart(
+			model,
+			"Base",
+			Vector3.new(GRID, 0.5, GRID),
+			frame * CFrame.new(0, 0.25, 0),
+			DARK_WOOD,
+			Enum.Material.WoodPlanks
+		)
+		for ix = -2, 2 do
+			for iz = -2, 2 do
+				if not (ix == 0 and iz == 0) then
+					addVisual(
+						model,
+						"Spike",
+						Vector3.new(0.32, 1.8, 0.32),
+						frame * CFrame.new(ix * 1.45, 1.2, iz * 1.45),
+						IRON,
+						Enum.Material.Metal
+					)
+				end
+			end
+		end
+	elseif id == "TorchPost" then
+		main = addPart(
+			model,
+			"Pole",
+			Vector3.new(0.8, 7, 0.8),
+			frame * CFrame.new(0, 3.5, 0),
+			DARK_WOOD,
+			Enum.Material.Wood
+		)
+		local glow = addVisual(
+			model,
+			"Glow",
+			Vector3.new(1, 1.6, 1),
+			frame * CFrame.new(0, 7.8, 0),
+			GLOW,
+			Enum.Material.Neon
+		)
+		glow.CastShadow = false
+		addTorchLight(model)
+	elseif id == "Turret" then
+		main = addPart(
+			model,
+			"Base",
+			Vector3.new(4.4, 1.2, 4.4),
+			frame * CFrame.new(0, 0.6, 0),
+			IRON,
+			Enum.Material.Metal
+		)
+		addPart(
+			model,
+			"Head",
+			Vector3.new(4, 2, 5),
+			frame * CFrame.new(0, 2.4, 0),
+			DARK_WOOD,
+			Enum.Material.Wood
+		)
+		addPart(
+			model,
+			"Barrel",
+			Vector3.new(0.6, 0.6, 3),
+			frame * CFrame.new(0, 2.5, 2.6),
+			IRON,
+			Enum.Material.Metal
+		)
+	elseif id == "Watchtower" then
+		for _, x in { -3, 3 } do
+			for _, z in { -3, 3 } do
+				addPart(
+					model,
+					"Post",
+					Vector3.new(0.7, 13, 0.7),
+					frame * CFrame.new(x, 6.5, z),
+					DARK_WOOD,
+					Enum.Material.Wood
+				)
+			end
+		end
+		main = addPart(
+			model,
+			"Platform",
+			Vector3.new(7.6, 0.6, 7.6),
+			frame * CFrame.new(0, 13.1, 0),
+			WOOD,
+			Enum.Material.WoodPlanks
+		)
+		addPart(
+			model,
+			"Roof",
+			Vector3.new(8.8, 0.8, 8.8),
+			frame * CFrame.new(0, 17.2, 0),
+			CLOTH,
+			Enum.Material.Fabric
+		)
+		for _, offset in
+			{
+				Vector3.new(0, 0, 3.8),
+				Vector3.new(0, 0, -3.8),
+				Vector3.new(3.8, 0, 0),
+				Vector3.new(-3.8, 0, 0),
+			}
+		do
+			addVisual(
+				model,
+				"Rail",
+				Vector3.new(
+					if offset.X ~= 0 then 0.3 else 7.6,
+					1.3,
+					if offset.Z ~= 0 then 0.3 else 7.6
+				),
+				frame * CFrame.new(offset.X, 14.05, offset.Z),
+				DARK_WOOD,
+				Enum.Material.Wood
+			)
 		end
 	end
 	model.PrimaryPart = main
-	return model, closedCFrame, openCFrame
+	return model, closedCFrame, openCFrame, nil
 end
 
 local function setHealth(piece: Piece, health: number)
@@ -515,7 +983,10 @@ end
 
 local function setDoorOpen(piece: Piece, isOpen: boolean)
 	local panel = piece.model:FindFirstChild("Panel")
-	local target = piece.doorClosedCFrame
+	if not panel or not panel:IsA("BasePart") then
+		return
+	end
+	local target: CFrame? = piece.doorClosedCFrame
 	if isOpen then
 		if piece.doorOpenCFrame then
 			target = piece.doorOpenCFrame
@@ -528,7 +999,7 @@ local function setDoorOpen(piece: Piece, isOpen: boolean)
 				* piece.doorClosedCFrame
 		end
 	end
-	if not panel or not panel:IsA("BasePart") or not target then
+	if target == nil then
 		return
 	end
 	piece.doorOpen = isOpen
@@ -587,6 +1058,76 @@ local function attachDoorPrompt(piece: Piece)
 	end)
 end
 
+local function loadTurretAmmo(player: Player, piece: Piece)
+	if not open or pieces[piece.id] ~= piece or piece.pieceType ~= "Turret" then
+		return
+	end
+	if not turretLoadLimiter:check(player) then
+		return
+	end
+	local _, root = livingCharacter(player)
+	if not root then
+		respond(player, "LoadAmmo", false, piece.pieceType, "NoCharacter")
+		return
+	end
+	local pivot = piece.model:GetPivot().Position
+	if flatDistance(root.Position, pivot.X, pivot.Z) > defenseConfig.Turret.LoadReach then
+		respond(player, "LoadAmmo", false, piece.pieceType, "TooFar")
+		return
+	end
+	local base = BaseService.GetBaseById(piece.baseId)
+	if
+		base
+		and base.state == "Active"
+		and not BaseService.HasPermission(player, base, "Access")
+	then
+		respond(player, "LoadAmmo", false, piece.pieceType, "NoPermission")
+		return
+	end
+	local need = defenseConfig.Turret.MaxAmmo - piece.ammo
+	if need <= 0 then
+		respond(player, "LoadAmmo", false, piece.pieceType, "AmmoFull")
+		return
+	end
+	local itemId = defenseConfig.Turret.AmmoItem
+	local have = InventoryService.CountItem(player, itemId)
+	if have <= 0 then
+		respond(player, "LoadAmmo", false, piece.pieceType, "MissingMaterials")
+		return
+	end
+	local take = math.min(need, have)
+	if not InventoryService.RemoveItem(player, itemId, take) then
+		respond(player, "LoadAmmo", false, piece.pieceType, "MissingMaterials")
+		return
+	end
+	piece.ammo += take
+	piece.model:SetAttribute("Ammo", piece.ammo)
+	ActionAnim.Player(player, "Interact")
+	respond(player, "LoadAmmo", true, piece.pieceType, nil)
+end
+
+local function attachTurretPrompt(piece: Piece)
+	local basePart = piece.model:FindFirstChild("Base")
+	if not basePart or not basePart:IsA("BasePart") then
+		basePart = piece.model:FindFirstChildWhichIsA("BasePart", true)
+	end
+	if not basePart or not basePart:IsA("BasePart") then
+		return
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Load arrows"
+	prompt.ObjectText = "Turret"
+	prompt:SetAttribute("ActionKey", "turret.load")
+	prompt:SetAttribute("NameKey", "piece.Turret")
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = defenseConfig.Turret.LoadReach
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = basePart
+	prompt.Triggered:Connect(function(player: Player)
+		loadTurretAmmo(player, piece)
+	end)
+end
+
 local function stampModel(piece: Piece)
 	local model = piece.model
 	model:SetAttribute("PieceId", piece.id)
@@ -595,11 +1136,17 @@ local function stampModel(piece: Piece)
 	model:SetAttribute("OwnerGroupId", piece.groupId)
 	model:SetAttribute("IslandId", WorldConfig.IslandId)
 	model:SetAttribute("GridKey", piece.key)
+	model:SetAttribute("Layer", piece.layer)
 	model:SetAttribute("SurfaceY", piece.surfaceY)
 	model:SetAttribute("Health", piece.health)
 	model:SetAttribute("MaxHealth", piece.maxHealth)
+	if piece.dir ~= nil then
+		model:SetAttribute("Dir", piece.dir)
+	end
 	if piece.pieceType == "Door" then
 		model:SetAttribute("Open", piece.doorOpen)
+	elseif piece.pieceType == "Turret" then
+		model:SetAttribute("Ammo", piece.ammo)
 	end
 end
 
@@ -624,9 +1171,11 @@ end
 function BuildingService.PlacePiece(
 	player: Player,
 	pieceType: string,
-	position: Vector3
+	position: Vector3,
+	layer: number?,
+	dir: number?
 ): (boolean, string?)
-	local plan, reason = BuildingService.ValidatePlacement(player, pieceType, position)
+	local plan, reason = BuildingService.ValidatePlacement(player, pieceType, position, layer, dir)
 	if not plan then
 		return false, reason
 	end
@@ -651,8 +1200,13 @@ function BuildingService.PlacePiece(
 		health = health,
 		maxHealth = health,
 		paid = plan.cost,
+		layer = plan.layer,
+		dir = plan.dir,
 		surfaceY = plan.surfaceY,
+		centerX = plan.centerX,
+		centerZ = plan.centerZ,
 		model = model,
+		ammo = defenseConfig.Turret.StartAmmo,
 		doorOpen = false,
 		doorClosedCFrame = closed,
 		doorOpenCFrame = openFrame,
@@ -660,11 +1214,16 @@ function BuildingService.PlacePiece(
 	}
 	stampModel(piece)
 	CollectionService:AddTag(model, TAG)
+	if piece.pieceType == "TorchPost" then
+		CollectionService:AddTag(model, TORCH_TAG)
+	end
 	pieces[piece.id] = piece
 	pieceByKey[piece.key] = piece.id
 	table.insert(plan.base.pieceIds, piece.id)
 	if piece.pieceType == "Door" then
 		attachDoorPrompt(piece)
+	elseif piece.pieceType == "Turret" then
+		attachTurretPrompt(piece)
 	end
 	model.Parent = getFolder()
 	ActionAnim.Player(player, "Build")
@@ -672,51 +1231,85 @@ function BuildingService.PlacePiece(
 	return true, nil
 end
 
--- True while the piece still has what it stands on.
+-- True while the piece still has what it stands on (P3.5 vertical support rules).
 local function isSupported(piece: Piece): boolean
+	local def = piece.def
 	local slot = piece.slot
-	if piece.pieceType == "Foundation" then
+	local layer = slot.Layer
+	local q = occupancyQuery()
+	if def.KeyKind == "Foundation" then
 		return true
-	elseif piece.def.Slot == "Edge" then
-		for _, cell in BuildingConfig.CellsOfEdge(slot) do
-			if foundationAt(cell.Gx, cell.Gz) then
+	elseif def.KeyKind == "Floor" then
+		if not q.Foundation(slot.Gx, slot.Gz) then
+			return false
+		end
+		if layer > 1 and not q.Floor(layer - 1, slot.Gx, slot.Gz) then
+			return false
+		end
+		local hasEdge = false
+		for _, edge in BuildingConfig.EdgesOfCell(slot.Gx, slot.Gz) do
+			if q.Edge(layer - 1, edge.Gx, edge.Gz, edge.Axis) then
+				hasEdge = true
+				break
+			end
+		end
+		return hasEdge
+	elseif def.KeyKind == "Roof" then
+		local hasFloor = if layer == 0
+			then q.Foundation(slot.Gx, slot.Gz)
+			else q.Floor(layer, slot.Gx, slot.Gz)
+		if not hasFloor then
+			return false
+		end
+		for _, edge in BuildingConfig.EdgesOfCell(slot.Gx, slot.Gz) do
+			if q.Edge(layer, edge.Gx, edge.Gz, edge.Axis) then
 				return true
 			end
 		end
 		return false
-	end
-	-- Roof
-	if not foundationAt(slot.Gx, slot.Gz) then
-		return false
-	end
-	for _, edge in BuildingConfig.EdgesOfCell(slot.Gx, slot.Gz) do
-		if pieceAtKey(BuildingConfig.EdgeKey(edge.Gx, edge.Gz, edge.Axis)) then
-			return true
+	elseif def.KeyKind == "Edge" then
+		local function cellWalkable(l: number, gx: number, gz: number): boolean
+			if l == 0 then
+				return q.Foundation(gx, gz)
+			end
+			return q.Floor(l, gx, gz)
 		end
-	end
-	return false
-end
-
--- Pieces that may have lost their support because `removed` is gone.
-local function dependentsOf(removed: Piece): { Piece }
-	local found: { Piece } = {}
-	local slot = removed.slot
-	local function add(piece: Piece?)
-		if piece then
-			table.insert(found, piece)
-		end
-	end
-	if removed.pieceType == "Foundation" then
-		for _, edge in BuildingConfig.EdgesOfCell(slot.Gx, slot.Gz) do
-			add(pieceAtKey(BuildingConfig.EdgeKey(edge.Gx, edge.Gz, edge.Axis)))
-		end
-		add(pieceAtKey(BuildingConfig.RoofKey(slot.Gx, slot.Gz)))
-	elseif removed.def.Slot == "Edge" then
+		local bottom, top = false, false
 		for _, cell in BuildingConfig.CellsOfEdge(slot) do
-			add(pieceAtKey(BuildingConfig.RoofKey(cell.Gx, cell.Gz)))
+			if cellWalkable(layer, cell.Gx, cell.Gz) then
+				bottom = true
+			end
+			if piece.pieceType == "Ladder" and cellWalkable(layer + 1, cell.Gx, cell.Gz) then
+				top = true
+			end
 		end
+		if piece.pieceType == "Ladder" then
+			return bottom and top
+		end
+		return bottom
+	elseif piece.pieceType == "Stairs" or piece.pieceType == "Ramp" then
+		local hasBase = if layer == 0
+			then q.Foundation(slot.Gx, slot.Gz)
+			else q.Floor(layer, slot.Gx, slot.Gz)
+		if
+			not hasBase
+			or q.Floor(layer + 1, slot.Gx, slot.Gz)
+			or q.Roof(layer, slot.Gx, slot.Gz)
+		then
+			return false
+		end
+		local dx, dz = BuildingConfig.DirVector(slot.Dir or 0)
+		if not q.Floor(layer + 1, slot.Gx + dx, slot.Gz + dz) then
+			return false
+		end
+		local edge = BuildingConfig.EdgeBetween(slot.Gx, slot.Gz, slot.Gx + dx, slot.Gz + dz)
+		return not q.Edge(layer + 1, edge.Gx, edge.Gz, edge.Axis)
 	end
-	return found
+	-- SpikeTrap / TorchPost / Turret / Watchtower
+	if layer == 0 then
+		return q.Foundation(slot.Gx, slot.Gz)
+	end
+	return q.Floor(layer, slot.Gx, slot.Gz)
 end
 
 -- Removes one piece from every table and from the world (no cascade).
@@ -744,16 +1337,23 @@ function BuildingService.DestroyPiece(pieceId: string, reason: string): boolean
 		return false
 	end
 	local groupId = first.groupId
+	local baseId = first.baseId
 	local removedList: { Piece } = { first }
 	removePiece(first, reason)
-	local index = 1
-	while index <= #removedList do
-		local gone = removedList[index]
-		index += 1
-		for _, dependent in dependentsOf(gone) do
-			if pieces[dependent.id] == dependent and not isSupported(dependent) then
-				table.insert(removedList, dependent)
-				removePiece(dependent, "Collapsed")
+	local changed = true
+	while changed do
+		changed = false
+		local base = BaseService.GetBaseById(baseId)
+		if not base then
+			break
+		end
+		local ids = table.clone(base.pieceIds)
+		for _, id in ids do
+			local candidate = pieces[id]
+			if candidate and candidate.baseId == baseId and not isSupported(candidate) then
+				table.insert(removedList, candidate)
+				removePiece(candidate, "Collapsed")
+				changed = true
 			end
 		end
 	end
@@ -839,6 +1439,9 @@ function BuildingService.Demolish(player: Player, pieceId: string): (boolean, st
 	if flatDistance(root.Position, pivot.X, pivot.Z) > config.BuildReach then
 		return false, "TooFar"
 	end
+	if math.abs(root.Position.Y - piece.surfaceY) > config.MaxVerticalReach then
+		return false, "TooFar"
+	end
 	local base = BaseService.GetBaseById(piece.baseId)
 	if not base or not BaseService.HasPermission(player, base, "Builder") then
 		return false, "NoPermission"
@@ -859,6 +1462,47 @@ end
 function BuildingService.GetPieceCount(baseId: string): number
 	local base = BaseService.GetBaseById(baseId)
 	return if base then #base.pieceIds else 0
+end
+
+-- DefenseService API: snapshot of Turret / SpikeTrap pieces (no internal tables exposed).
+function BuildingService.GetDefensePieces(): { DefensePiece }
+	local out: { DefensePiece } = {}
+	if not open then
+		return out
+	end
+	for _, piece in pieces do
+		if piece.pieceType == "Turret" or piece.pieceType == "SpikeTrap" then
+			table.insert(out, {
+				id = piece.id,
+				pieceType = piece.pieceType,
+				baseId = piece.baseId,
+				groupId = piece.groupId,
+				model = piece.model,
+				center = Vector3.new(piece.centerX, piece.surfaceY, piece.centerZ),
+				surfaceY = piece.surfaceY,
+				layer = piece.layer,
+				dir = piece.dir or 0,
+			})
+		end
+	end
+	return out
+end
+
+function BuildingService.GetPieceAmmo(pieceId: string): number?
+	local piece = pieces[pieceId]
+	if not piece or piece.pieceType ~= "Turret" then
+		return nil
+	end
+	return piece.ammo
+end
+
+function BuildingService.SetPieceAmmo(pieceId: string, ammo: number)
+	local piece = pieces[pieceId]
+	if not piece or piece.pieceType ~= "Turret" or ammo ~= ammo then
+		return
+	end
+	piece.ammo = math.clamp(math.floor(ammo), 0, defenseConfig.Turret.MaxAmmo)
+	piece.model:SetAttribute("Ammo", piece.ammo)
 end
 
 -- GDD 8.5: a Released base's structures stay up but lose ReleaseDecayFraction of their max HP.
@@ -904,7 +1548,13 @@ function BuildingService.Start()
 	local demolishRemote = Remotes.get("DemolishPiece")
 
 	placeRemote.OnServerEvent:Connect(
-		function(player: Player, pieceType: unknown, position: unknown)
+		function(
+			player: Player,
+			pieceType: unknown,
+			position: unknown,
+			layer: unknown,
+			dir: unknown
+		)
 			if
 				typeof(pieceType) ~= "string"
 				or #pieceType > 16
@@ -912,10 +1562,19 @@ function BuildingService.Start()
 			then
 				return
 			end
+			if layer ~= nil and typeof(layer) ~= "number" then
+				return
+			end
+			if dir ~= nil and typeof(dir) ~= "number" then
+				return
+			end
 			if not placeLimiter:check(player) then
 				return
 			end
-			local ok, reason = BuildingService.PlacePiece(player, pieceType, position)
+			local layerNumber = if typeof(layer) == "number" then layer else 0
+			local dirNumber = if typeof(dir) == "number" then dir else 0
+			local ok, reason =
+				BuildingService.PlacePiece(player, pieceType, position, layerNumber, dirNumber)
 			respond(player, "Place", ok, pieceType, reason)
 		end
 	)
@@ -938,6 +1597,7 @@ function BuildingService.Start()
 		placeLimiter:clear(player)
 		demolishLimiter:clear(player)
 		doorLimiter:clear(player)
+		turretLoadLimiter:clear(player)
 	end)
 end
 
