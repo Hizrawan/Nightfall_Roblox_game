@@ -387,7 +387,10 @@ local function spawnMonster(def: MonsterDef, position: Vector3, pinned: boolean?
 	model.Name = `{def.Id}{nextId}`
 	local ground = GroundProbe.Cast(position.X, position.Z)
 	local y = if ground then ground.Position.Y else position.Y
-	model:PivotTo(CFrame.new(position.X, y + def.Size.Y / 2 + 0.5, position.Z))
+	-- Rest the model's own bottom on the ground: def.Size is the graybox body, a designer rig
+	-- (MonsterModels) can be much taller and would otherwise spawn buried or floating.
+	local _, bounds = model:GetBoundingBox()
+	model:PivotTo(CFrame.new(position.X, y + bounds.Size.Y / 2 + 0.5, position.Z))
 	-- A designer rig must be physics-driven: MoveTo cannot move an anchored root, and the
 	-- monster would stand frozen forever. Force it (template authors: leave Anchored false).
 	if root.Anchored then
@@ -1048,6 +1051,11 @@ local function validSpawn(def: MonsterDef, point: Vector3): Vector3?
 		then
 			return nil
 		end
+		if distance > CONFIG.Despawn.FarDistance then
+			-- Housekeeping deletes anything beyond FarDistance within a second, so spawning here
+			-- would only burn the population target on a monster nobody ever sees.
+			return nil
+		end
 	end
 	return position
 end
@@ -1071,14 +1079,20 @@ local function trySpawnHostile(def: MonsterDef)
 	end
 end
 
--- Island-wide wild spawn: a random dry point anywhere on the island (density-weighted by
--- zone kind via validSpawn), so stalkers also haunt areas far from any player.
+-- Distant ring spawn: far enough from a player to add pressure without being in their face, but
+-- always inside Despawn.FarDistance (and past SightCheckDistance) so the monster is actually kept
+-- instead of being culled one second after it spawned.
 local function trySpawnWild(def: MonsterDef)
+	if #snapshot == 0 then
+		return
+	end
 	local rules = CONFIG.Spawn
 	for _ = 1, rules.Attempts do
+		local anchor = snapshot[rng:NextInteger(1, #snapshot)]
 		local angle = rng:NextNumber(0, math.pi * 2)
-		local radius = WorldConfig.IslandRadius * 0.94 * math.sqrt(rng:NextNumber())
-		local point = Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+		local radius = rng:NextNumber(rules.WildMinDistance, rules.WildMaxDistance)
+		local point = anchor.position
+			+ Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
 		local position = validSpawn(def, point)
 		if position then
 			spawnMonster(def, position)
@@ -1184,10 +1198,17 @@ local function populate(t: number)
 	local boar = MonsterConfig.Defs.WildBoar
 	local rules = CONFIG.Spawn
 
-	-- Monsters already walking away no longer count towards the population.
+	-- Monsters already walking away no longer count towards the population. A monster that is
+	-- farther from every player than Despawn.FarDistance does not count either: housekeeping
+	-- deletes it within a second, so letting it satisfy the target would starve the spawns the
+	-- players can actually see.
 	local activeHostile, activeAnimal = 0, 0
 	for _, m in monsters do
-		if m.state ~= "Despawn" and not m.pinned then
+		if
+			m.state ~= "Despawn"
+			and not m.pinned
+			and nearestPlayerDistance(m.root.Position) <= CONFIG.Despawn.FarDistance
+		then
 			if m.def.Kind == "Monster" then
 				activeHostile += 1
 			else
@@ -1199,7 +1220,7 @@ local function populate(t: number)
 	if activeHostile < hostileTarget and counts.Monster < CONFIG.Budget.Hostile then
 		if t >= nextHostileSpawn then
 			nextHostileSpawn = t + rules.HostileInterval
-			-- Half the pressure spawns at the island edge/wilds, half near players.
+			-- Half the pressure spawns in the outer ring (180-280 studs), half in the close ring.
 			if rng:NextNumber() < 0.5 then
 				trySpawnWild(stalker)
 			else

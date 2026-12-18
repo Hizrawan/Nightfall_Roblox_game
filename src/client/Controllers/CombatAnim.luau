@@ -11,7 +11,6 @@
 -- because the built-in Animator drives the rig instead of us writing transforms under it.
 
 local AnimationClipProvider = game:GetService("AnimationClipProvider")
-local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -20,6 +19,7 @@ local TweenService = game:GetService("TweenService")
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local MonsterAnim = require(script.Parent.MonsterAnim)
 
 type Angles = { number } -- { pitch (about character right), roll (about forward), yaw (about up) } in radians
 type Pose = { [string]: Angles }
@@ -31,14 +31,6 @@ type ActiveClip = {
 	kind: string,
 	track: AnimationTrack,
 	props: { Instance },
-}
-type DyingMonster = {
-	started: number,
-	duration: number,
-	base: CFrame,
-	drop: number,
-	pitch: number,
-	roll: number,
 }
 
 local FPS = 60
@@ -324,7 +316,6 @@ end
 
 local active: { [Model]: ActiveClip } = setmetatable({}, { __mode = "k" }) :: any
 local tokens: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
-local dyingMonsters: { [Model]: DyingMonster } = {}
 
 local function rigNameOf(character: Model): RigName?
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -1233,101 +1224,12 @@ local SIMPLE_ACTIONS: { [string]: { duration: number, pose: PoseFn } } = {
 }
 
 -- ---------------------------------------------------------------------------
--- Monster presentation (graybox body and real meshes without a jointed rig)
+-- Monster presentation: forwarded to MonsterAnim, which owns the local visual clone, the
+-- procedural gait, the attack/hurt effects and the death fall (see that module for why).
 -- ---------------------------------------------------------------------------
 
-local function findMonster(id: number): Model?
-	local runtime = workspace:FindFirstChild("Runtime")
-	local folder = if runtime then runtime:FindFirstChild("Monsters") else nil
-	if folder then
-		for _, child in folder:GetChildren() do
-			if child:IsA("Model") and child:GetAttribute("MonsterId") == id then
-				return child
-			end
-		end
-	end
-	for _, tagged in CollectionService:GetTagged("Monster") do
-		if tagged:IsA("Model") and tagged:GetAttribute("MonsterId") == id then
-			return tagged
-		end
-	end
-	return nil
-end
-
-local function monsterAttackEffect(model: Model)
-	local root = model:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") then
-		return
-	end
-	local size = root.Size
-	local reach = math.max(2.4, size.Z * 0.9)
-	local slash = Instance.new("Part")
-	slash.Name = "AttackFx"
-	slash.Anchored = true
-	slash.CanCollide = false
-	slash.CanQuery = false
-	slash.CanTouch = false
-	slash.CastShadow = false
-	slash.Material = Enum.Material.Neon
-	slash.Color = if model:GetAttribute("DefId") == "WildBoar"
-		then Color3.fromRGB(255, 190, 140)
-		else Color3.fromRGB(255, 90, 90)
-	slash.Size = Vector3.new(0.2, math.min(2.6, size.Y * 0.75), reach)
-	slash.Transparency = 0.15
-	slash.Parent = workspace:FindFirstChild("Runtime") or workspace
-	local base = root.CFrame
-		* CFrame.new(size.X * 0.5, size.Y * 0.15, -size.Z * 0.55 - reach * 0.45)
-	local started = os.clock()
-	local connection: RBXScriptConnection
-	connection = RunService.Heartbeat:Connect(function()
-		local alpha = (os.clock() - started) / 0.24
-		if alpha >= 1 or not slash.Parent then
-			connection:Disconnect()
-			slash:Destroy()
-			return
-		end
-		local sweep = (alpha - 0.5) * 2.2
-		slash.CFrame = base * CFrame.Angles(0, sweep, math.rad(-30 + alpha * 65))
-		slash.Transparency = 0.15 + alpha * 0.8
-	end)
-end
-
-local function flashMonster(model: Model, color: Color3, duration: number)
-	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") and part.Name ~= "Accent" then
-			local original = part.Color
-			part.Color = color
-			task.delay(duration, function()
-				if part.Parent then
-					part.Color = original
-				end
-			end)
-		end
-	end
-end
-
 local function monsterAction(monsterId: number, action: string)
-	local model = findMonster(monsterId)
-	if not model then
-		return
-	end
-	if action == "MonsterAttack" then
-		monsterAttackEffect(model)
-	elseif action == "MonsterHurt" then
-		flashMonster(model, Color3.fromRGB(255, 235, 235), 0.12)
-	elseif action == "MonsterDeath" then
-		flashMonster(model, Color3.fromRGB(255, 120, 120), 0.2)
-		local root = model:FindFirstChild("HumanoidRootPart")
-		local height = if root and root:IsA("BasePart") then root.Size.Y else 3
-		dyingMonsters[model] = {
-			started = os.clock(),
-			duration = 0.65,
-			base = model:GetPivot(),
-			drop = height * 0.35,
-			pitch = math.rad(-78),
-			roll = math.rad(14),
-		}
-	end
+	MonsterAnim.OnAction(monsterId, action)
 end
 
 -- ---------------------------------------------------------------------------
@@ -1386,7 +1288,7 @@ local function onAction(payload: Types.ActionAnimationPayload)
 end
 
 -- ---------------------------------------------------------------------------
--- Carry-flag loop and monster death fall (Heartbeat)
+-- Carry-flag loop (Heartbeat)
 -- ---------------------------------------------------------------------------
 
 local carryClock = 0
@@ -1410,28 +1312,6 @@ local function updateCarry(dt: number)
 				if clip and clip.kind == "CarryFlag" then
 					stopClip(character, 0.1)
 				end
-			end
-		end
-	end
-end
-
-local function updateMonsters()
-	local now = os.clock()
-	for model, info in dyingMonsters do
-		if model.Parent == nil then
-			dyingMonsters[model] = nil
-		else
-			local alpha = (now - info.started) / info.duration
-			if alpha >= 1 then
-				dyingMonsters[model] = nil
-			else
-				local eased = easeOut(alpha)
-				local cframe = info.base
-					* CFrame.new(0, -info.drop * eased, 0)
-					* CFrame.Angles(info.pitch * eased, 0, info.roll * eased)
-				pcall(function()
-					model:PivotTo(cframe)
-				end)
 			end
 		end
 	end
@@ -1505,7 +1385,6 @@ function CombatAnim.Start()
 	end)
 	RunService.Heartbeat:Connect(function(dt: number)
 		updateCarry(dt)
-		updateMonsters()
 	end)
 end
 

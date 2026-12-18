@@ -31,7 +31,10 @@ check("no players no hostiles", MonsterMath.HostileTarget(1, 0, 1, 2, 0.1, 30) =
 check("budget caps hostiles", MonsterMath.HostileTarget(1, 50, 1, 2, 0.1, 30) == 30)
 check("night 1 has no growth", MonsterMath.HostileTarget(1, 2, 1, 2, 0.5, 30) == 4)
 check("night 3 grows", MonsterMath.HostileTarget(1, 2, 3, 2, 0.5, 30) == 8)
-check("animals only by day", MonsterMath.AnimalTarget("RaidActive", 4, 2, 1, 12) == 0)
+-- Wildlife stays through the night (thinned out), and only shelters once Night Ending starts.
+check("animals thin out at night", MonsterMath.AnimalTarget("RaidActive", 4, 2, 1, 12) == 2)
+check("animals half during prep", MonsterMath.AnimalTarget("NightPreparation", 4, 2, 1, 12) == 3)
+check("animals shelter at night ending", MonsterMath.AnimalTarget("NightEnding", 4, 2, 1, 12) == 0)
 check("animals capped", MonsterMath.AnimalTarget("Day", 20, 2, 1, 12) == 12)
 check("threat pulls target", MonsterMath.TargetScore(30, 10, 2) < MonsterMath.TargetScore(20, 0, 2))
 check("weighted all zero", MonsterMath.PickWeighted({ 0, 0 }, 0.5) == nil)

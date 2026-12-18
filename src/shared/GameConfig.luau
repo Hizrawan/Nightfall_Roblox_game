@@ -541,24 +541,31 @@ local GameConfig = {
 		Batches = 2, -- each monster is updated every Batches ticks
 		Budget = {
 			Hostile = 30, -- active night monsters
-			Animals = 12, -- active wildlife
-			PerPlayerNearby = 4, -- night monsters allowed within NearbyRadius of one player
+			Animals = 16, -- active wildlife
+			PerPlayerNearby = 6, -- night monsters allowed within NearbyRadius of one player
 			NearbyRadius = 120,
 		},
 		Population = {
-			StalkersPerPlayer = 2,
+			-- [PROPOSED] raised from 2/4+2: playtest said the island felt empty. These are the
+			-- numbers a session actually sees, so they decide "how many monsters are there".
+			StalkersPerPlayer = 3,
 			NightGrowth = 0.25, -- +25% per night after the first
 			PrepFraction = 0.5, -- share of the full population reached by the end of Night Preparation
-			BoarsBase = 4,
-			BoarsPerPlayer = 2,
+			BoarsBase = 6,
+			BoarsPerPlayer = 3,
 		},
 		Spawn = {
 			HostileInterval = 1.5, -- seconds between night spawns while below the target
 			AnimalInterval = 4,
 			MinPlayerDistance = 60,
 			MaxPlayerDistance = 140, -- night monsters appear in a ring around a random player
+			-- Second ring, farther out: still inside Despawn.FarDistance, so it is never culled one
+			-- second after spawning, and past SightCheckDistance (200), so the line-of-sight
+			-- rejection does not eat every attempt.
+			WildMinDistance = 180,
+			WildMaxDistance = 280,
 			SightCheckDistance = 200, -- players farther than this are not checked for line of sight
-			Attempts = 8, -- candidate points tried per spawn
+			Attempts = 24, -- candidate points tried per spawn (validSpawn rejects a lot of them)
 			NoSpawnMargin = 40, -- studs kept free around safe zones and claimed bases
 			MinGroundHeight = 1, -- studs above sea level (keeps spawns out of the water)
 			WildernessWeight = 0.6, -- acceptance weight for points outside every zone disc

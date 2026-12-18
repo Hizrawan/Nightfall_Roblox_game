@@ -27,6 +27,7 @@ local CONTROLLER_ORDER: { string } = {
 	"SurvivalHUD",
 	"MoveController", -- sprint (Shift / touch button); needs UIKit only
 	"CombatHUD",
+	"MonsterAnim", -- monster visuals; CombatAnim forwards monster events to it
 	"CombatAnim",
 	"RaidUI",
 	"ExtractionUI",

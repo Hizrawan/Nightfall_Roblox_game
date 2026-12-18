@@ -13,6 +13,10 @@
 -- Humanoid (same settings as the graybox rig), welds mesh parts to the root so the model moves
 -- as one, and turns *Glow* parts Neon so the baked emissive colours read in-game. Idempotent:
 -- re-running replaces the template (the previous one is kept under MonsterModels_Backup).
+--
+-- Skinned imports (bones -> Motor6D) are treated differently: they are already a rig, so nothing
+-- is welded and nothing is rescaled - only the humanoid wrapper is added and the top of the
+-- joint chain is tied to a fresh HumanoidRootPart. See docs/MONSTER_ANIMATIONS.md.
 
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
@@ -74,6 +78,49 @@ local function getOrCreateFolder(parent: Instance, name: string): Folder
 	return folder
 end
 
+local function hasJoints(source: Instance): boolean
+	for _, descendant in source:GetDescendants() do
+		if descendant:IsA("Motor6D") then
+			return true
+		end
+	end
+	return false
+end
+
+-- Top of the joint chain: a part that is never the Part1 of a Motor6D (nothing drives it), and
+-- that itself drives something. An imported HumanoidRootPart wins outright.
+local function findSkeletonRoot(model: Instance): BasePart?
+	local driven: { [BasePart]: boolean } = {}
+	local drives: { [BasePart]: boolean } = {}
+	local named: BasePart? = nil
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("Motor6D") then
+			if descendant.Part1 then
+				driven[descendant.Part1] = true
+			end
+			if descendant.Part0 then
+				drives[descendant.Part0] = true
+			end
+		elseif descendant:IsA("BasePart") and descendant.Name == "HumanoidRootPart" then
+			named = descendant
+		end
+	end
+	if named then
+		return named
+	end
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BasePart") and drives[descendant] and not driven[descendant] then
+			return descendant
+		end
+	end
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("BasePart") and not driven[descendant] then
+			return descendant
+		end
+	end
+	return nil
+end
+
 function MonsterRigInstaller.install(id: string)
 	assert(not RunService:IsRunning(), "MonsterRigInstaller runs in edit mode only")
 	local spec = SPECS[id]
@@ -104,19 +151,6 @@ function MonsterRigInstaller.install(id: string)
 	local model = Instance.new("Model")
 	model.Name = id
 
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = spec.RootSize
-	root.Transparency = 1
-	-- NOT anchored: MonsterService drives the Humanoid with MoveTo/pathfinding, which can
-	-- never move an anchored root (the graybox rig leaves Anchored false for the same reason).
-	root.Anchored = false
-	root.CanCollide = true
-	root.CanTouch = false
-	root.CanQuery = false
-	root.Massless = true
-	root.Parent = model
-
 	local humanoid = Instance.new("Humanoid")
 	humanoid.RigType = Enum.HumanoidRigType.R15
 	humanoid.HipHeight = spec.HipHeight
@@ -140,7 +174,7 @@ function MonsterRigInstaller.install(id: string)
 
 	local meshCount = 0
 	for _, part in toMove do
-		part.Anchored = false -- welded to the root; the whole assembly must move as one
+		part.Anchored = false -- the assembly is physics-driven: welded to the root, or jointed
 		part.Massless = true
 		part.CanCollide = false
 		part.CanTouch = false
@@ -160,50 +194,106 @@ function MonsterRigInstaller.install(id: string)
 		error(`[MonsterRigInstaller] no mesh parts found in MonsterMeshes.{id}; nothing installed`)
 	end
 
-	-- Normalize scale: Import 3D can arrive at 1cm=1stud or far too small. Rescale so the
-	-- mesh length (Z) matches the Blender bbox, then rest the mesh on the root (same centre in
-	-- X/Z, both bottoms on one plane). Everything is done by moving the mesh part itself: the
-	-- old code PivotTo'd the whole model with a wrong delta, which parked the mesh at the world
-	-- origin while the root stayed 126 studs away, so the monster's body never followed its AI.
-	local meshPart: BasePart? = nil
-	for _, part in toMove do
-		meshPart = part
-		break
-	end
-	if meshPart then
-		for _ = 1, 3 do
-			local sizeNow = worldSizeOf(meshPart :: BasePart)
-			local f = spec.TargetLen / sizeNow.Z
-			if math.abs(f - 1) < 0.03 then
-				break
-			end
-			model:ScaleTo(model:GetScale() * f)
-		end
-		local sizeFinal, centerFinal = worldSizeOf(meshPart :: BasePart)
-		local rootBottom = root.Position.Y - root.Size.Y / 2
-		local meshBottom = centerFinal.Y - sizeFinal.Y / 2;
-		(meshPart :: BasePart).CFrame = (meshPart :: BasePart).CFrame
-			+ Vector3.new(
-				root.Position.X - centerFinal.X,
-				rootBottom - meshBottom,
-				root.Position.Z - centerFinal.Z
-			)
+	-- A skinned import already is a rig: welding it or shifting it would freeze the skeleton, so
+	-- only the humanoid wrapper is added and the joint chain is tied to a HumanoidRootPart.
+	local jointed = hasJoints(source)
+	local skeletonRoot: BasePart? = if jointed then findSkeletonRoot(model) else nil
+	if jointed and skeletonRoot == nil then
+		warn(
+			`[MonsterRigInstaller] {id} has joints but no skeleton root; wrapping it as a static mesh`
+		)
 	end
 
-	-- Welds come last: a WeldConstraint keeps the offset it was created with, so the parts must
-	-- already sit in their final relative position.
-	for _, part in toMove do
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = root
-		weld.Part1 = part
-		weld.Parent = part
+	-- NOT anchored: MonsterService drives the Humanoid with MoveTo/pathfinding, which can never
+	-- move an anchored root (the graybox rig leaves Anchored false for the same reason).
+	local root: BasePart
+	if skeletonRoot and skeletonRoot.Name == "HumanoidRootPart" then
+		root = skeletonRoot
+		root.Anchored = false
+		root.CanCollide = true
+		root.CanTouch = false
+		root.CanQuery = true
+	elseif skeletonRoot then
+		-- Invisible root that carries the humanoid and the collision, tied to the skeleton top
+		-- so the imported parts keep their authored positions and joints.
+		local shell = Instance.new("Part")
+		shell.Name = "HumanoidRootPart"
+		shell.Size = spec.RootSize
+		shell.Transparency = 1
+		shell.Anchored = false
+		shell.CanCollide = true
+		shell.CanTouch = false
+		shell.CanQuery = true
+		shell.Massless = true
+		shell.CFrame = skeletonRoot.CFrame
+		shell.Parent = model
+		local joint = Instance.new("Motor6D")
+		joint.Name = "Root"
+		joint.Part0 = shell
+		joint.Part1 = skeletonRoot
+		joint.Parent = shell
+		root = shell
+	else
+		local shell = Instance.new("Part")
+		shell.Name = "HumanoidRootPart"
+		shell.Size = spec.RootSize
+		shell.Transparency = 1
+		shell.Anchored = false
+		shell.CanCollide = true
+		shell.CanTouch = false
+		shell.CanQuery = false
+		shell.Massless = true
+		shell.Parent = model
+		root = shell
+	end
+
+	if skeletonRoot == nil then
+		-- Normalize scale: Import 3D can arrive at 1cm=1stud or far too small. Rescale so the
+		-- mesh length (Z) matches the Blender bbox, then rest the mesh on the root (same centre in
+		-- X/Z, both bottoms on one plane). Everything is done by moving the mesh part itself: the
+		-- old code PivotTo'd the whole model with a wrong delta, which parked the mesh at the world
+		-- origin while the root stayed 126 studs away, so the monster's body never followed its AI.
+		local meshPart: BasePart? = nil
+		for _, part in toMove do
+			meshPart = part
+			break
+		end
+		if meshPart then
+			for _ = 1, 3 do
+				local sizeNow = worldSizeOf(meshPart :: BasePart)
+				local f = spec.TargetLen / sizeNow.Z
+				if math.abs(f - 1) < 0.03 then
+					break
+				end
+				model:ScaleTo(model:GetScale() * f)
+			end
+			local sizeFinal, centerFinal = worldSizeOf(meshPart :: BasePart)
+			local rootBottom = root.Position.Y - root.Size.Y / 2
+			local meshBottom = centerFinal.Y - sizeFinal.Y / 2
+			(meshPart :: BasePart).CFrame = (meshPart :: BasePart).CFrame
+				+ Vector3.new(
+					root.Position.X - centerFinal.X,
+					rootBottom - meshBottom,
+					root.Position.Z - centerFinal.Z
+				)
+		end
+
+		-- Welds come last: a WeldConstraint keeps the offset it was created with, so the parts must
+		-- already sit in their final relative position.
+		for _, part in toMove do
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = root
+			weld.Part1 = part
+			weld.Parent = part
+		end
 	end
 
 	model.PrimaryPart = root
 	model.Parent = modelsFolder
 	CollectionService:AddTag(model, "MonsterModel")
+	local mode = if skeletonRoot then "skeleton kept" else `{meshCount} mesh parts welded`
 	print(
-		`[MonsterRigInstaller] {id} rig ready ({meshCount} mesh parts welded, HipHeight {spec.HipHeight}). Save the place (Ctrl+S).`
+		`[MonsterRigInstaller] {id} rig ready ({mode}, HipHeight {spec.HipHeight}). Save the place (Ctrl+S).`
 	)
 	return true
 end

@@ -14,6 +14,17 @@ export type DropSpec = {
 	Chance: number, -- 0..1
 }
 
+-- AnimationIds of a rig that has real joints (Motor6D; see tools/MonsterRigInstaller). Every id
+-- left at 0 means "not authored yet": MonsterAnim then falls back to the procedural clone, so a
+-- monster is never invisible or frozen just because its animations are missing.
+export type MonsterAnimations = {
+	Idle: number,
+	Walk: number,
+	Attack: number,
+	Hurt: number,
+	Death: number,
+}
+
 export type MonsterDef = {
 	Id: string,
 	Kind: "Animal" | "Monster", -- Animal = daytime wildlife, Monster = night monster
@@ -53,6 +64,9 @@ export type MonsterDef = {
 	AgentRadius: number,
 	AgentHeight: number,
 	AgentCanJump: boolean,
+
+	-- AnimationIds for a jointed rig; nil or all-zero = procedural fallback (MonsterAnim).
+	Animations: MonsterAnimations?,
 }
 
 local DEFS: { [string]: MonsterDef } = {
@@ -95,6 +109,8 @@ local DEFS: { [string]: MonsterDef } = {
 			GatheringPoint = 0.15,
 		},
 		Drops = { { ItemId = "Food", Min = 2, Max = 3, Chance = 1 } },
+		-- PLACEHOLDER: fill with uploaded AnimationIds once the rig is skinned (docs/MONSTER_ANIMATIONS.md).
+		Animations = { Idle = 0, Walk = 0, Attack = 0, Hurt = 0, Death = 0 },
 		Size = Vector3.new(2.4, 2.2, 4),
 		Color = Color3.fromRGB(110, 78, 52),
 		Material = Enum.Material.Fabric,
@@ -137,6 +153,8 @@ local DEFS: { [string]: MonsterDef } = {
 			CapturePoint = 0.5,
 		},
 		Drops = {},
+		-- PLACEHOLDER: fill with uploaded AnimationIds once the rig is skinned (docs/MONSTER_ANIMATIONS.md).
+		Animations = { Idle = 0, Walk = 0, Attack = 0, Hurt = 0, Death = 0 },
 		Size = Vector3.new(2.2, 5, 1.6),
 		Color = Color3.fromRGB(28, 26, 38),
 		Material = Enum.Material.Slate,
