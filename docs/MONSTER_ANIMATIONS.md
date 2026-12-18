@@ -92,7 +92,7 @@ kustom seperti ini, Animation Editor Studio adalah jalurnya.
 1. Play solo (`GameConfig.Dev.MinPlayers` 1, countdown 15 dtk).
 2. Saat siang: `GameConfig.Dev.MonsterScale` bisa dinaikkan untuk melihat lebih cepat, atau jalan
    ke arah hutan/bukit — populasi sekarang terisi 16 hewan di cincin 180-280 studs.
-3. Cek **Output**: `[MonsterRigInstaller]` di command bar, `[Nightfall]` warning kalau animasi gagal
+3. Cek **Output**: `[MonsterRigInstaller]` di command bar, `[RAX]` warning kalau animasi gagal
    dimuat (`cannot load monster animation ...`) atau visual gagal dibuat.
 4. Malam: `DebugSpawn("NightStalker")` dari command bar saat session berjalan; stalker harus jalan
    dengan langkah yang berdenyut (mode prosedural) dan mati dengan jatuh.

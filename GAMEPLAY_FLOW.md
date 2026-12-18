@@ -1,4 +1,4 @@
-# GAMEPLAY FLOW - Nightfall (Roblox)
+# GAMEPLAY FLOW - RAX (Roblox)
 
 Reconstructed from the code (not from the GDD). Static audit only: no Studio session was run, so "works"
 below means "the code path is complete and consistent by inspection", not "verified in game".

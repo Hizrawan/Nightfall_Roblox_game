@@ -342,7 +342,7 @@ end
 local function build()
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local gui = make("ScreenGui", {
-		Name = "NightfallCrafting",
+		Name = "RAXCrafting",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 5,

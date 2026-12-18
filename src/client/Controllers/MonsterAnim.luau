@@ -176,7 +176,7 @@ local function loadTrack(
 		return animator:LoadAnimation(animation)
 	end)
 	if not ok or typeof(track) ~= "AnimationTrack" then
-		warn(`[Nightfall] cannot load monster animation {animationId}: {track}`)
+		warn(`[RAX] cannot load monster animation {animationId}: {track}`)
 		return nil
 	end
 	return track
@@ -351,7 +351,7 @@ local function makeVisual(source: Model): Visual?
 		return base
 	end)
 	if not ok then
-		warn(`[Nightfall] cannot build a monster visual for {source.Name}: {result}`)
+		warn(`[RAX] cannot build a monster visual for {source.Name}: {result}`)
 		return nil
 	end
 	return result

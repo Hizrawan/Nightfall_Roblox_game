@@ -136,7 +136,7 @@ end
 
 local function build()
 	local gui = make("ScreenGui", {
-		Name = "NightfallCombat",
+		Name = "RAXCombat",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 4,

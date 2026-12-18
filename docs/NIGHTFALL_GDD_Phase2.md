@@ -1,4 +1,4 @@
-# NIGHTFALL — GDD Phase 2
+# RAX — GDD Phase 2
 
 **Meta-Game dan Live-Ops: Shop Lobby, Leaderboard, Daily Mission, Rank, dan Sistem Pendukung**
 
@@ -8,7 +8,7 @@ Dokumen induk: NIGHTFALL_GDD_v1. Dokumen ini tidak mengubah GDD v1 atau mileston
 
 ## 1. Tentang Dokumen
 
-Dokumen ini mendefinisikan fitur meta-game NIGHTFALL yang berada di luar core survival loop: progresi pemain jangka panjang (rank, achievement), reward harian (daily mission), kompetisi (leaderboard), serta ekonomi kosmetik (shop di lobby). Semua fitur ini baru dikerjakan setelah core loop stabil (M0–M18 lulus), sesuai prinsip scope control di GDD v1 Bab 22–23.
+Dokumen ini mendefinisikan fitur meta-game RAX yang berada di luar core survival loop: progresi pemain jangka panjang (rank, achievement), reward harian (daily mission), kompetisi (leaderboard), serta ekonomi kosmetik (shop di lobby). Semua fitur ini baru dikerjakan setelah core loop stabil (M0–M18 lulus), sesuai prinsip scope control di GDD v1 Bab 22–23.
 
 ### 1.1 Konvensi Status Keputusan
 

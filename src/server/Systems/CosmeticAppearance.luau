@@ -13,7 +13,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local CONFIG = GameConfig.Cosmetics
 
-local TAG_ATTRIBUTE = "NightfallCosmetic"
+local TAG_ATTRIBUTE = "RAXCosmetic"
 
 export type Resolved = {
 	skin: CosmeticConfig.Item?,

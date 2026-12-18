@@ -219,7 +219,7 @@ function DefenseService.Start()
 			end
 			local ok, err = pcall(step, os.clock())
 			if not ok then
-				warn(`[Nightfall] DefenseService tick error: {err}`)
+				warn(`[RAX] DefenseService tick error: {err}`)
 			end
 		end
 	end)

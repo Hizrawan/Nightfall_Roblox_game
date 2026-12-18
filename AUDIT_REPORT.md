@@ -1,8 +1,8 @@
-# AUDIT REPORT - Nightfall (Roblox)
+# AUDIT REPORT - RAX (Roblox)
 
 | | |
 |---|---|
-| **Project** | Nightfall - multiplayer survival, open-world PvP, base building and extraction (Rojo / strict Luau) |
+| **Project** | RAX - multiplayer survival, open-world PvP, base building and extraction (Rojo / strict Luau) |
 | **Repository** | `/home/hizrawando/Documents/Projects/roblox/Nightfall_Roblox_game` |
 | **Commit audited** | `40266dc` ("install all 54 art assets into Studio templates..."), 18 Dec 2026 |
 | **Audit date** | 18 Dec 2026 |
@@ -11,7 +11,7 @@
 | **Companion documents** | `FEATURE_INVENTORY.md` (full matrix), `TECHNICAL_DEBT.md` (findings), `GAMEPLAY_FLOW.md` (flow + gaps), `docs/AUDIT_KEAMANAN.md` (earlier security audit) |
 
 > **Naming note:** the audit brief calls the game *RAX - Raid, Acquire, Extract*. The repository, the GDD and
-> every identifier use **Nightfall**; no "RAX" string exists in `src` or `docs`. This report audits the
+> every identifier use **RAX**; no "RAX" string exists in `src` or `docs`. This report audits the
 > repository as it is. If RAX is a rename in progress, the code has not been renamed yet.
 
 ---
@@ -43,7 +43,7 @@ Therefore:
 
 ## 1. Executive Summary
 
-Nightfall is a **large, unusually disciplined codebase** with a complete server-authoritative core loop
+RAX is a **large, unusually disciplined codebase** with a complete server-authoritative core loop
 and an extensive meta-game, built in about one week (55 commits, 11-17 Dec 2026). The architecture rules
 are actually followed: no dependency cycles, lower-level services never require higher-level ones, one
 RemoteEvent per action (97, no RemoteFunctions), a single reward door, a single `ProcessReceipt`, and

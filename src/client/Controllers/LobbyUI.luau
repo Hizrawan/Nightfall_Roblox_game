@@ -526,7 +526,7 @@ end
 local function build()
 	local playerGui = localPlayer:WaitForChild("PlayerGui")
 	local gui = make("ScreenGui", {
-		Name = "NightfallLobby",
+		Name = "RAXLobby",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 10,

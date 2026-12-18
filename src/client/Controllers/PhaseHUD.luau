@@ -61,7 +61,7 @@ end
 local function build()
 	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local gui = make("ScreenGui", {
-		Name = "NightfallHUD",
+		Name = "RAXHUD",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 5, -- below the lobby screen (10)

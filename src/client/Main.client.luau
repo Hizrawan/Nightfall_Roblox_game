@@ -1,5 +1,5 @@
 --!strict
--- NIGHTFALL client entry point. Controllers only display state and request actions;
+-- RAX client entry point. Controllers only display state and request actions;
 -- the server decides every outcome.
 
 local Controllers = script.Parent:WaitForChild("Controllers")
@@ -68,7 +68,7 @@ for _, name in CONTROLLER_ORDER do
 	if moduleScript and moduleScript:IsA("ModuleScript") then
 		table.insert(loaded, { name = name, controller = require(moduleScript) :: Controller })
 	else
-		warn(`[Nightfall] controller module "{name}" not found in Controllers`)
+		warn(`[RAX] controller module "{name}" not found in Controllers`)
 	end
 end
 
@@ -86,4 +86,4 @@ for _, entry in loaded do
 	end
 end
 
-print(`[Nightfall] client started ({#loaded} controllers)`)
+print(`[RAX] client started ({#loaded} controllers)`)

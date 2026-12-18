@@ -1,4 +1,4 @@
-# Nightfall asset pack — model Blender realistic-fantasy
+# RAX asset pack — model Blender realistic-fantasy
 
 54 model di-generate dari kode di Blender (bukan file buatan tangan):
 

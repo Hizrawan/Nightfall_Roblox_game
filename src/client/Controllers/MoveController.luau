@@ -76,7 +76,7 @@ function MoveController.Start()
 	-- Touch devices get a hold-to-run button, same accent state as the keyboard key.
 	if UserInputService.TouchEnabled then
 		root = UIKit.make("ScreenGui", {
-			Name = "NightfallSprint",
+			Name = "RAXSprint",
 			ResetOnSpawn = false,
 			IgnoreGuiInset = true,
 			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,

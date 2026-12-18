@@ -1,4 +1,4 @@
-# Nightfall: checklist rilis (M19)
+# RAX: checklist rilis (M19)
 
 Status: draf pertama, belum dijalankan. Ikuti urutan ini setiap kali publish. Centang di salinan lokal.
 

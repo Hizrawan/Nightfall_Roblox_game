@@ -1,5 +1,5 @@
 --!strict
--- Shared UI kit: the Nightfall theme (tokens) plus the builders every panel uses.
+-- Shared UI kit: the RAX theme (tokens) plus the builders every panel uses.
 -- Not a controller: required by UI modules, never listed in CONTROLLER_ORDER.
 --
 -- Art direction: dark slate / navy-green panels, bronze-gold rims and corner ornaments, serif

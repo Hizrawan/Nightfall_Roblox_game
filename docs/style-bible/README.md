@@ -1,7 +1,7 @@
-# Nightfall Style Bible
+# RAX Style Bible
 
 Folder kerja untuk menyusun referensi visual yang menjadi acuan konsisten bagi
-desain 2D, UI, model 3D, dan animasi Nightfall. Folder ini masih berupa
+desain 2D, UI, model 3D, dan animasi RAX. Folder ini masih berupa
 scaffold: belum ada gambar referensi atau style final yang disetujui.
 
 ## Struktur referensi
@@ -43,7 +43,7 @@ Saat meminta AI menghasilkan konsep 2D, model 3D, atau animasi:
 1. Lampirkan hanya referensi yang relevan dan sebutkan ID `REF-*`-nya.
 2. Jelaskan atribut yang boleh dijadikan inspirasi—misalnya siluet, palet,
    material, proporsi, mood, atau pose—dan elemen yang harus berbeda.
-3. Minta desain Nightfall yang orisinal. Jangan menyalin karakter, logo,
+3. Minta desain RAX yang orisinal. Jangan menyalin karakter, logo,
    komposisi khas, atau detail unik dari satu referensi secara persis.
 4. Sertakan konteks gameplay, skala terhadap karakter Roblox, kebutuhan
    keterbacaan dari jarak kamera permainan, perangkat target, dan batas
@@ -61,13 +61,13 @@ Saat meminta AI menghasilkan konsep 2D, model 3D, atau animasi:
 ## Brief prompt yang dapat disalin
 
 ```text
-Project: Nightfall, Roblox survival game.
+Project: RAX, Roblox survival game.
 Asset type: [2D concept / UI / 3D model / animation]
 Asset and gameplay purpose: [describe]
 Reference IDs: [REF-...]
 Use as inspiration: [specific visual attributes]
 Do not copy: [specific protected or distinctive elements]
-Nightfall-specific design: [original silhouette, colors, materials, mood]
+RAX-specific design: [original silhouette, colors, materials, mood]
 Scale/camera/readability constraints: [describe]
 Rig or technical constraints: [if applicable; otherwise request proposals]
 Required outputs: [views, editable source, image/model files, animation notes]

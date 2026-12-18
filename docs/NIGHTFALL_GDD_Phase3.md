@@ -1,4 +1,4 @@
-# NIGHTFALL — GDD Phase 3
+# RAX — GDD Phase 3
 
 **Stabilisasi gameplay, kualitas produk, retensi, dan kesiapan rilis**
 
@@ -11,7 +11,7 @@ Dokumen induk: [NIGHTFALL_GDD_v1.md](./NIGHTFALL_GDD_v1.md) dan
 Phase 1 membangun survival loop dan mode permainan; Phase 2 menambahkan
 progresi akun, misi, shop, class, moderasi, serta live-ops. Phase 3 tidak
 berarti menambah sebanyak mungkin sistem. Tujuannya adalah membuktikan bahwa
-Nightfall:
+RAX:
 
 1. dapat dimainkan dari lobby sampai wipe tanpa blocker atau kehilangan state;
 2. mudah dipahami dan terasa adil bagi pemain baru maupun pemain lama;
@@ -515,7 +515,7 @@ tidak memperluas scope juga memenuhi gate jika tidak ada kandidat yang layak.
 
 ### P3.8 — Art Direction, UI Visual, dan Animasi
 
-Milestone ini khusus untuk menyatukan identitas visual Nightfall dan
+Milestone ini khusus untuk menyatukan identitas visual RAX dan
 menghasilkan aset final untuk core loop. P3.3 tetap bertanggung jawab atas
 perilaku dan kompatibilitas UI di touch/controller; P3.8 bertanggung jawab
 atas gaya visual, aset, dan animasi yang digunakan UI serta gameplay.

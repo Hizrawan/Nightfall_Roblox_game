@@ -198,7 +198,7 @@ end
 function SpawnService.Start()
 	refreshZones()
 	if #zones == 0 and not useGatheringPoint() then
-		warn("[Nightfall] no SpawnZone parts found; run WorldBuilder.build() in Studio")
+		warn("[RAX] no SpawnZone parts found; run WorldBuilder.build() in Studio")
 	end
 	Players.PlayerAdded:Connect(watchPlayer)
 	for _, player in Players:GetPlayers() do
@@ -239,7 +239,7 @@ function SpawnService.AllocateInitialSpawns(
 		refreshZones()
 	end
 	if #zones == 0 then
-		warn("[Nightfall] AllocateInitialSpawns: no spawn zones, players stay at the lobby")
+		warn("[RAX] AllocateInitialSpawns: no spawn zones, players stay at the lobby")
 		return assigned
 	end
 

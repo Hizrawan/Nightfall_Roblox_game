@@ -326,7 +326,7 @@ local function buildModel(def: MonsterDef): Model
 			return clone
 		end
 		warn(
-			`[Nightfall] MonsterModels.{def.Id} needs a Humanoid and HumanoidRootPart; using graybox`
+			`[RAX] MonsterModels.{def.Id} needs a Humanoid and HumanoidRootPart; using graybox`
 		)
 	end
 	return buildGraybox(def)
@@ -1286,7 +1286,7 @@ local function tickAll(tick: number)
 		if m and (m.id + tick) % batches == 0 then
 			local ok, err = pcall(update, m, t)
 			if not ok then
-				warn(`[Nightfall] monster {m.def.Id}#{m.id} AI error in {m.state}: {err}`)
+				warn(`[RAX] monster {m.def.Id}#{m.id} AI error in {m.state}: {err}`)
 				removeMonster(m, true)
 			end
 		end
@@ -1303,7 +1303,7 @@ local function startLoop()
 			tick += 1
 			local ok, err = pcall(tickAll, tick)
 			if not ok then
-				warn(`[Nightfall] MonsterService tick error: {err}`)
+				warn(`[RAX] MonsterService tick error: {err}`)
 			end
 		end
 	end)
@@ -1345,7 +1345,7 @@ function MonsterService.Start()
 		nextHostileSpawn = 0
 		nextDespawn = 0
 		if phase.name == "RaidActive" then
-			print(`[Nightfall] night {phase.night}: monsters active`)
+			print(`[RAX] night {phase.night}: monsters active`)
 		end
 	end)
 end
@@ -1485,7 +1485,7 @@ function MonsterService.DebugSpawn(defId: string, position: Vector3?): number?
 	end
 	local def = MonsterConfig.Get(defId)
 	if not def then
-		warn(`[Nightfall] unknown monster "{defId}"`)
+		warn(`[RAX] unknown monster "{defId}"`)
 		return nil
 	end
 	local at = position
@@ -1504,7 +1504,7 @@ function MonsterService.DebugSpawn(defId: string, position: Vector3?): number?
 		return nil
 	end
 	if not open then
-		warn("[Nightfall] DebugSpawn needs a running session (press Start in the lobby first)")
+		warn("[RAX] DebugSpawn needs a running session (press Start in the lobby first)")
 		return nil
 	end
 	return spawnMonster(def, at, true).id

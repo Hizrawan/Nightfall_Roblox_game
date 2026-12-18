@@ -1345,9 +1345,9 @@ end
 -- Use this on a place built before the lobby was split from the island.
 function WorldBuilder.buildLobby(): boolean
 	assert(not RunService:IsRunning(), "WorldBuilder runs in edit mode only")
-	ChangeHistoryService:SetWaypoint("Before Nightfall lobby")
+	ChangeHistoryService:SetWaypoint("Before RAX lobby")
 	LobbyBuilder.ensure()
-	ChangeHistoryService:SetWaypoint("Nightfall lobby built")
+	ChangeHistoryService:SetWaypoint("RAX lobby built")
 	print("[WorldBuilder] lobby ready. Save the place (Ctrl+S).")
 	return true
 end
@@ -1379,7 +1379,7 @@ function WorldBuilder.build(options: BuildOptions?): boolean
 		return false
 	end
 
-	ChangeHistoryService:SetWaypoint("Before Nightfall graybox")
+	ChangeHistoryService:SetWaypoint("Before RAX graybox")
 	WorldBuilder.clear()
 
 	local terrain = workspace.Terrain
@@ -1409,7 +1409,7 @@ function WorldBuilder.build(options: BuildOptions?): boolean
 	buildIslandDecor(island, spawnLands)
 	LobbyBuilder.ensure() -- the separate pre-game lobby (WorldConfig.Lobby)
 
-	ChangeHistoryService:SetWaypoint("Nightfall graybox built")
+	ChangeHistoryService:SetWaypoint("RAX graybox built")
 	print(
 		`[WorldBuilder] done: {zoneCount} zones, {spawnCount} spawn zones. Save the place (Ctrl+S).`
 	)

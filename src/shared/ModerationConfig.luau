@@ -40,22 +40,22 @@ ModerationConfig.Reasons = {
 	{
 		Id = "Cheating",
 		Label = "Cheat / exploit",
-		Display = "Dikeluarkan dari Nightfall: curang atau memakai exploit.",
+		Display = "Dikeluarkan dari RAX: curang atau memakai exploit.",
 	},
 	{
 		Id = "Griefing",
 		Label = "Griefing",
-		Display = "Dikeluarkan dari Nightfall: mengganggu pemain lain.",
+		Display = "Dikeluarkan dari RAX: mengganggu pemain lain.",
 	},
 	{
 		Id = "InappropriateName",
 		Label = "Nama tidak pantas",
-		Display = "Dikeluarkan dari Nightfall: nama tidak pantas.",
+		Display = "Dikeluarkan dari RAX: nama tidak pantas.",
 	},
 	{
 		Id = "Other",
 		Label = "Pelanggaran lain",
-		Display = "Dikeluarkan dari Nightfall: melanggar aturan permainan.",
+		Display = "Dikeluarkan dari RAX: melanggar aturan permainan.",
 	},
 } :: { Reason }
 

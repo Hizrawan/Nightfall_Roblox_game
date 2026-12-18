@@ -181,7 +181,7 @@ local function ensureGhost(): Part
 		return existing
 	end
 	local part = Instance.new("Part")
-	part.Name = "NightfallBuildGhost"
+	part.Name = "RAXBuildGhost"
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
@@ -200,7 +200,7 @@ local function ensureHighlight(): Highlight
 		return existing
 	end
 	local light = Instance.new("Highlight")
-	light.Name = "NightfallDemolishTarget"
+	light.Name = "RAXDemolishTarget"
 	light.FillColor = RED
 	light.OutlineColor = RED
 	light.FillTransparency = 0.5

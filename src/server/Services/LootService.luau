@@ -144,7 +144,7 @@ function LootService.Drop(position: Vector3, items: { Types.ItemStack })
 		end
 	end
 	while #bags >= CONFIG.MaxBags do
-		warn(`[Nightfall] loot bag limit reached, removing bag {bags[1].id}`)
+		warn(`[RAX] loot bag limit reached, removing bag {bags[1].id}`)
 		remove(bags[1])
 	end
 

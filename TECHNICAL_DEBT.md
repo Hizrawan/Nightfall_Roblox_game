@@ -1,4 +1,4 @@
-# TECHNICAL DEBT - Nightfall (Roblox)
+# TECHNICAL DEBT - RAX (Roblox)
 
 Findings from the static audit (commit `40266dc`, 18 Dec 2026). No source file was changed. Severity is
 about impact on the game, not effort to fix it.

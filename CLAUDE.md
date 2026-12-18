@@ -1,4 +1,4 @@
-# Nightfall: project rules
+# RAX: project rules
 
 Roblox game (Rojo, strict Luau). Design source of truth: `docs/NIGHTFALL_GDD_v1.md` and, for the meta-game
 layer after M19, `docs/NIGHTFALL_GDD_Phase2.md` (milestones L1-L12). Both Indonesian. Solo developer. Always verify Roblox API names against the Creator Hub.

@@ -1,4 +1,4 @@
-**NIGHTFALL**
+**RAX**
 
 **Game Design Document (GDD)**
 
@@ -30,7 +30,7 @@ table (atau tekan F9) di Microsoft Word.*
 
 # 1. Tentang Dokumen
 
-Dokumen ini adalah **Game Design Document (GDD)** untuk NIGHTFALL,
+Dokumen ini adalah **Game Design Document (GDD)** untuk RAX,
 sebuah multiplayer survival game di Roblox yang dikembangkan oleh satu
 orang (solo developer). GDD menjadi sumber kebenaran untuk mekanik,
 sistem, aset, arsitektur teknis, dan batasan proyek. Dokumen pendamping,
@@ -106,7 +106,7 @@ implementasi langkah demi langkah.
 # 2. Game Overview
 
   ----------------- -----------------------------------------------------
-  **Judul**         NIGHTFALL
+  **Judul**         RAX
 
   **Platform**      Roblox (PC, mobile, console; Luau). Desain kontrol
                     dan UI harus layak di mobile.
@@ -170,10 +170,10 @@ ulangi sambil mengejar salah satu kondisi kemenangan sebelum sesi
 berakhir.
 
 ![Core gameplay loop
-NIGHTFALL](media/48c8b375ff46c67ff044a056547851e417f44220.png "Core gameplay loop NIGHTFALL"){width="6.25in"
+RAX](media/48c8b375ff46c67ff044a056547851e417f44220.png "Core gameplay loop RAX"){width="6.25in"
 height="3.46875in"}
 
-*Gambar 1. Core gameplay loop NIGHTFALL*
+*Gambar 1. Core gameplay loop RAX*
 
 ## 2.3 Gambaran Pemain Siang vs Malam
 
@@ -633,7 +633,7 @@ komponen extraction. Untuk MVP, cukup field rarity di ItemConfig
 
 # 7. Inventory dan Full Loot
 
-NIGHTFALL memakai **full loot** **\[DECIDED\]**. Semua yang dibawa
+RAX memakai **full loot** **\[DECIDED\]**. Semua yang dibawa
 pemain saat mati dijatuhkan dalam Loot Bag. Yang tidak ikut jatuh: isi
 storage di base, statistik permanen, serta item premium dan kosmetik.
 
@@ -1066,7 +1066,7 @@ Alur: **Idle → Patrol → Detect → Chase → Attack → Search → Return**.
 
 # 12. PvP dan Raid
 
-NIGHTFALL memakai **open PvP** **\[DECIDED\]**: pemain bisa menyerang
+RAX memakai **open PvP** **\[DECIDED\]**: pemain bisa menyerang
 pemain lain kapan pun di luar zona aman, sesuai relasi (Bab 4). **Raid
 terhadap base hanya aktif pada malam hari** **\[DECIDED\]**, yaitu pada
 fase Raid Active.
@@ -1148,7 +1148,7 @@ fase Raid Active.
 
 # 13. Victory System
 
-NIGHTFALL memiliki **tiga jalur kemenangan** yang dapat terjadi
+RAX memiliki **tiga jalur kemenangan** yang dapat terjadi
 bersamaan untuk kelompok berbeda dalam satu sesi: Flee the Island,
 Capture the Flag, dan Surrender Victory. Tidak ada satu pun yang
 otomatis mengakhiri seluruh server **\[DECIDED\]**.
@@ -1908,7 +1908,7 @@ client, dan shared.
 
 **Struktur folder**
 
-> NIGHTFALL (DataModel)
+> RAX (DataModel)
 >
 > \|\-- Workspace
 >
@@ -2745,7 +2745,7 @@ PlayerLifetimeStats yang masuk DataStore.
 
 # 21. Server Authority dan Keamanan
 
-NIGHTFALL **server-authoritative**: client mengirim \*niat\* (mis.
+RAX **server-authoritative**: client mengirim \*niat\* (mis.
 \"saya mau craft recipe X\"), server memutuskan hasilnya. Perlakukan
 setiap argumen Remote sebagai input tidak tepercaya.
 

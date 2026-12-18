@@ -1,4 +1,4 @@
-# Nightfall
+# RAX: Raid Acquire and Extract
 
 Multiplayer survival, open-world PvP, base building and extraction game for Roblox,
 built with [Rojo](https://rojo.space). The design source of truth is

@@ -1,5 +1,5 @@
 --!strict
--- NIGHTFALL server entry point. The only server entry Script.
+-- RAX server entry point. The only server entry Script.
 -- Two-phase bootstrap (GDD Bab 19.3): Init() creates state without touching other
 -- services, then Start() connects events and begins running.
 
@@ -73,10 +73,10 @@ for _, name in SERVICE_ORDER do
 		if ok then
 			table.insert(loaded, { name = name, service = result :: Service })
 		else
-			warn(`[Nightfall] service "{name}" failed to load: {result}`)
+			warn(`[RAX] service "{name}" failed to load: {result}`)
 		end
 	else
-		warn(`[Nightfall] service module "{name}" not found in ServerScriptService.Services`)
+		warn(`[RAX] service module "{name}" not found in ServerScriptService.Services`)
 	end
 end
 
@@ -87,7 +87,7 @@ for _, entry in loaded do
 		local ok, err = pcall(init)
 		if not ok then
 			failed[entry.name] = true
-			warn(`[Nightfall] {entry.name}.Init failed (Start skipped): {err}`)
+			warn(`[RAX] {entry.name}.Init failed (Start skipped): {err}`)
 		end
 	end
 end
@@ -99,11 +99,11 @@ for _, entry in loaded do
 	end
 end
 if next(failed) then
-	warn("[Nightfall] BOOT INCOMPLETE: some services failed, see the warnings above")
+	warn("[RAX] BOOT INCOMPLETE: some services failed, see the warnings above")
 end
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 print(
-	`[Nightfall] server started ({#loaded} services) v{GameConfig.Release.Version} {GameConfig.Release.Channel}`
+	`[RAX] server started ({#loaded} services) v{GameConfig.Release.Version} {GameConfig.Release.Channel}`
 		.. (if game:GetService("RunService"):IsStudio() then " [Studio: Dev flags active]" else "")
 )

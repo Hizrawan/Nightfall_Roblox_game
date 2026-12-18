@@ -1,4 +1,4 @@
-# FEATURE INVENTORY - Nightfall (Roblox)
+# FEATURE INVENTORY - RAX (Roblox)
 
 Audit of the repository as committed at `40266dc` (18 Dec 2026). Static, read-only code audit: nothing was
 run in Roblox Studio, and `lune`, `selene`, `luau-lsp` and `rojo` were not available in the audit environment
