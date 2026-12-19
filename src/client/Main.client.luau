@@ -28,6 +28,7 @@ local CONTROLLER_ORDER: { string } = {
 	"MoveController", -- sprint (Shift / touch button); needs UIKit only
 	"CombatHUD",
 	"MonsterAnim", -- monster visuals; CombatAnim forwards monster events to it
+	"WorldHealthUI", -- overhead health bars: resource nodes, monsters, players
 	"CombatAnim",
 	"RaidUI",
 	"ExtractionUI",

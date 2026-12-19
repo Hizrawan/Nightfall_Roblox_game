@@ -24,3 +24,29 @@ art/out/meshes/
 art/sheet.png
 art/build*.log
 __pycache__/
+
+# Third-party asset packs not used by the game (keep its actual source assets)
+/assets/*/
+!/assets/Animation/
+!/assets/README.md
+!/assets/monsters/
+!/assets/Animated Characters Bundle/
+/assets/Animated Characters Bundle/*
+!/assets/Animated Characters Bundle/License.txt
+/assets/.DS_Store
+
+# Only the six retargeted clips and their Blender source files are used
+/assets/Animation/*.fbx
+/assets/Animation/Source/*.blend
+!/assets/Animation/attack.fbx
+!/assets/Animation/death.fbx
+!/assets/Animation/interactGround.fbx
+!/assets/Animation/interactStanding.fbx
+!/assets/Animation/punch.fbx
+!/assets/Animation/shoot.fbx
+!/assets/Animation/Source/attack.blend
+!/assets/Animation/Source/death.blend
+!/assets/Animation/Source/interactGround.blend
+!/assets/Animation/Source/interactStanding.blend
+!/assets/Animation/Source/punch.blend
+!/assets/Animation/Source/shoot.blend

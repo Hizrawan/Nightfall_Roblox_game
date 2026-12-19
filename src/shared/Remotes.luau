@@ -50,6 +50,13 @@ export type RemoteName =
 	| "ClassResult"
 	| "ConsumeResult"
 	| "AttackRequest"
+	| "HeavyAttackRequest"
+	| "BowDraw"
+	| "BowRelease"
+	| "BowCancel"
+	| "BowState"
+	| "GatherRequest"
+	| "NodeHit"
 	| "CombatFeedback"
 	| "LootFeedback"
 	| "SwingAnimation"
@@ -203,7 +210,14 @@ local REMOTE_NAMES: { RemoteName } = {
 	"ClassResult", -- S->C: { ok, reason, classId }
 	"ConsumeItem", -- C->S: (itemId: string) eat or drink one item from the inventory
 	"ConsumeResult", -- S->C: ConsumeResultPayload
-	"AttackRequest", -- C->S: (aimPoint: Vector3?) attack once; the world point the cursor was on, server picks the weapon and validates the rest
+	"AttackRequest", -- C->S: (aimPoint: Vector3?) light melee swing (combo step 1..3); the world point the cursor was on, server picks the weapon and validates the rest
+	"HeavyAttackRequest", -- C->S: (aimPoint: Vector3?) heavy overhead swing (right click / Q): slower, wider, harder hit, staggers
+	"BowDraw", -- C->S: (no args) start drawing the held ranged weapon (bow); server slows the player and broadcasts BowState
+	"BowRelease", -- C->S: (aimPoint: Vector3?) release the drawn bow; server computes the charge from its own clock
+	"BowCancel", -- C->S: (no args) put the arrow back without firing
+	"BowState", -- S->C: (player: Player, drawing: boolean, weaponId: string?) bow draw start / stop for the draw pose
+	"GatherRequest", -- C->S: (aimPoint: Vector3?) swing at a resource node; server checks range, cone, tool, tier and bag
+	"NodeHit", -- S->C: NodeHitPayload (broadcast: node health, shake/chips/cracks/fall/respawn)
 	"CombatFeedback", -- S->C: CombatFeedbackPayload
 	"LootFeedback", -- S->C: LootFeedbackPayload
 }

@@ -85,6 +85,16 @@ local GameConfig = {
 		},
 	},
 
+	-- Overhead health bars (client presentation only, WorldHealthUI). All PROPOSED.
+	HealthBars = {
+		NodeMaxDistance = 70, -- studs a resource node bar can be seen from
+		NodeAimDistance = 45, -- cursor hover ray length that reveals a node bar
+		NodeNearDistance = 14, -- node bars also appear when the node is this close in front
+		NodeNearDot = 0.5, -- how much in front of the camera the node has to be (dot of look)
+		MonsterMaxDistance = 75,
+		PlayerMaxDistance = 90,
+	},
+
 	Inventory = {
 		BagSlots = 20, -- GDD Bab 6.4, PROPOSED
 		HotbarSlots = 5,
@@ -112,9 +122,18 @@ local GameConfig = {
 		Respawn = { Min = 3 * MINUTE, Max = 7 * MINUTE }, -- clamp for the jittered node timer
 		RespawnJitter = 0.2, -- +/- fraction applied to each node's base respawn time
 		GatherCooldown = 0.5, -- seconds between accepted gathers per player
-		MaxGatherDistance = 12, -- studs, server-checked (prompt range is a little smaller)
-		PromptDistance = 9, -- ProximityPrompt activation range
-		PromptHoldDuration = 0.3, -- swing time, seconds
+		MaxGatherDistance = 11, -- studs (horizontal) from the character to a node the server accepts
+		MaxGatherHeight = 8, -- studs vertical tolerance between character and node pivot
+		GatherArcDegrees = 70, -- cone the player has to aim at a node for the swing to gather it
+		-- Visual break beat: depleted nodes stop being gatherable at once, the model is hidden
+		-- after this delay while the client plays the fall / shatter animation locally.
+		BreakHideDelay = 0.8,
+		DepletedTransparency = 1, -- broken nodes are fully hidden until respawn
+		-- Broken nodes leave a physical loot drop on the ground: it must be collected
+		-- (ProximityPrompt) before the items enter the bag. No node grants items per hit.
+		DropPickupDistance = 10, -- studs from the character to the drop the server accepts
+		DropLifetime = 180, -- seconds before an uncollected drop despawns
+		DropRateLimit = { Max = 8, Window = 2 }, -- pickup triggers per player per window
 		MinNodeSpacing = 8, -- studs between nodes
 		SpawnZoneClearance = 25, -- studs kept free around beach SpawnZone parts
 		-- Anti-farm soft cap (GDD 6.3): above PerMinute items in a minute, yield is scaled down
@@ -254,7 +273,35 @@ local GameConfig = {
 		AimOriginHeight = 1.4, -- studs above the root: where a ranged shot leaves the character
 		RespawnMinEnemyDistance = 80, -- from the killer and every hostile player (GDD 12.2)
 		RespawnCandidates = 16, -- random points tried when picking a respawn spot
-		RateLimit = { Max = 6, Window = 2 }, -- attack requests per player per window
+		RateLimit = { Max = 8, Window = 2 }, -- attack / bow draw / bow cancel requests per player per window
+		-- Light melee combo: clicking inside ComboWindow advances 1 -> 2 -> 3, then wraps.
+		ComboWindow = 1.05, -- seconds allowed between chained light attacks
+		ComboMultipliers = { 1, 1.06, 1.35 }, -- damage multiplier per combo step
+		ComboKnockback = { 5, 6, 13 }, -- horizontal impulse applied to a struck player
+		ComboStagger = { 0.1, 0.12, 0.28 }, -- seconds the struck player cannot start a swing
+		-- Heavy attack (right click / held input): slower, wider, hits harder and staggers.
+		HeavyMultiplier = 1.9,
+		HeavyCooldown = 1.2,
+		HeavyRangeMultiplier = 1.12,
+		HeavyArcAddDegrees = 22,
+		HeavyKnockback = 20,
+		HeavyStagger = 0.45,
+		-- Charged bow (HuntingBow): hold to draw, release to fire. Values PROPOSED.
+		Bow = {
+			MinDrawSeconds = 0.12, -- releasing sooner cancels without spending an arrow
+			FullDrawSeconds = 0.75, -- charge reaches 1 here
+			MaxDrawSeconds = 2.5, -- holding longer just stays at full charge
+			ReleaseDelay = 0.04, -- beat between release and the arrow leaving
+			MinDamageMultiplier = 0.55,
+			MaxDamageMultiplier = 1.35,
+			MinRangeMultiplier = 0.72,
+			MaxRangeMultiplier = 1.15,
+			MinSpeed = 78, -- studs/s at zero charge (arrow flight still takes real time)
+			MaxSpeed = 145,
+			MinSpreadDegrees = 0.6, -- at full draw
+			MaxSpreadDegrees = 5.5, -- barely drawn
+			MoveSpeedMultiplier = 0.55, -- MoveSpeed modifier while drawing
+		},
 	},
 
 	-- Monsters and wildlife (GDD Bab 11). Per-archetype stats live in MonsterConfig. All PROPOSED

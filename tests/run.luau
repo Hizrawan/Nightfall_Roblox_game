@@ -56,6 +56,33 @@ check("arc behind", not CombatMath.InArc(0, 1, 0, -5, 90))
 check("arc edge outside", not CombatMath.InArc(0, 1, 5, 4, 60))
 check("arc point blank always hits", CombatMath.InArc(0, 1, 0, -1, 10))
 check("arc zero look vector", not CombatMath.InArc(0, 0, 0, 5, 90))
+check("combo first hit is 1", CombatMath.NextCombo(0, 0, 10, 1.05, 3) == 1)
+check("combo chains inside window", CombatMath.NextCombo(1, 10, 10.8, 1.05, 3) == 2)
+check("combo wraps after finisher", CombatMath.NextCombo(3, 11, 11.5, 1.05, 3) == 1)
+check("combo restarts after window", CombatMath.NextCombo(2, 10, 11.2, 1.05, 3) == 1)
+check("combo rejects invalid step", CombatMath.NextCombo(9, 10, 10.2, 1.05, 3) == 1)
+check("combo single step wraps", CombatMath.NextCombo(1, 10, 10.2, 1.05, 1) == 1)
+check("draw charge zero at start", CombatMath.DrawCharge(0, 0.75) == 0)
+check("draw charge half", math.abs(CombatMath.DrawCharge(0.375, 0.75) - 0.5) < 1e-6)
+check("draw charge clamps at full", CombatMath.DrawCharge(5, 0.75) == 1)
+check("draw charge NaN is zero", CombatMath.DrawCharge(0 / 0, 0.75) == 0)
+check(
+	"bow damage multiplier min",
+	math.abs(CombatMath.BowDamageMultiplier(0, 0.55, 1.35) - 0.55) < 1e-6
+)
+check(
+	"bow damage multiplier max",
+	math.abs(CombatMath.BowDamageMultiplier(1, 0.55, 1.35) - 1.35) < 1e-6
+)
+check("bow speed linear", math.abs(CombatMath.BowSpeed(0.5, 78, 145) - 111.5) < 1e-6)
+do
+	local x0, y0 = CombatMath.BowSpread(0, 0.5, 0.5, 0.6, 5.5)
+	check("bow spread centre is zero", x0 == 0 and y0 == 0)
+	local _, maxY = CombatMath.BowSpread(0, 0.5, 1, 0.6, 5.5)
+	local _, tightY = CombatMath.BowSpread(1, 0.5, 1, 0.6, 5.5)
+	check("bow spread wide at zero charge", math.abs(maxY - math.rad(5.5)) < 1e-6)
+	check("bow spread tight at full charge", math.abs(tightY - math.rad(0.6)) < 1e-6)
+end
 
 -- ProgressionData (L1)
 do

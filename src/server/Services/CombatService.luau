@@ -1,10 +1,17 @@
 --!strict
 -- CombatService (GDD Bab 12, 19.3.11): server-side hit detection, damage, combat tag, kill
--- credit, death -> full loot, respawn protection and respawn spot. Melee is a cone check after
--- the wind-up; the one trial ranged weapon (HuntingBow) is a server raycast. The client only
--- says "swing" and sends the world point it aimed at; the server validates and decides.
+-- credit, death -> full loot, respawn protection and respawn spot.
+--
+-- Controls (all validated here, the client only says what it intends and where it aimed):
+--  * AttackRequest(aimPoint)      light melee swing: chains a 1 -> 2 -> 3 combo inside ComboWindow
+--                                 (damage / knockback / stagger rise per step, then wraps to 1)
+--  * HeavyAttackRequest(aimPoint) heavy overhead swing: slower, wider, hits harder and staggers
+--  * BowDraw / BowRelease / BowCancel  charged bow: hold to draw (server slows the player), release
+--                                 to fire. The charge is computed on the server clock; the shot
+--                                 charges damage, speed, range and shrinks the spread.
+-- The server picks the weapon (held hotbar slot first, otherwise the best carried weapon).
 -- `PlayerKilled` (victim, killer?, cause) fires on every death; killer is set only for a valid PvP
--- defeat (GDD 8.4), which RecruitmentService (M15) will use.
+-- defeat (GDD 8.4), which RecruitmentService (M15) uses.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,6 +34,7 @@ local SpawnService = require(ServerScriptService.Services.SpawnService)
 local SurvivalService = require(ServerScriptService.Services.SurvivalService)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
+local MoveSpeed = require(ServerScriptService.Systems.MoveSpeed)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local Sight = require(ServerScriptService.Systems.Sight)
 
@@ -34,6 +42,12 @@ local CONFIG = GameConfig.Combat
 
 type State = {
 	nextSwing: number,
+	comboStep: number, -- last light combo step (0 = none)
+	comboAt: number, -- when the last light swing started (ComboWindow check)
+	staggerUntil: number, -- hits taken block starting a swing until then
+	drawing: boolean, -- bow is currently drawn
+	drawStartedAt: number,
+	drawWeaponId: string?,
 	protectedUntil: number,
 	taggedUntil: number,
 	lastDamager: number?, -- UserId of the last player who damaged this one
@@ -41,7 +55,13 @@ type State = {
 	lastMonsterHitAt: number, -- os.clock of the last monster hit (death cause for M16 stats)
 	died: boolean, -- dead, or waiting for the respawn placement
 	killerId: number?,
-	swingToken: number, -- bumped on every swing / death so stale wind-up hits do nothing
+	swingToken: number, -- bumped on every swing / death / stagger so stale wind-up hits do nothing
+}
+
+type HitParams = {
+	damage: number,
+	knockback: number,
+	stagger: number,
 }
 
 local states: { [number]: State } = {}
@@ -49,6 +69,13 @@ local open = false
 local rng = Random.new()
 local limiter = RateLimiter.new(CONFIG.RateLimit.Max, CONFIG.RateLimit.Window)
 local attackRemote: RemoteEvent
+local heavyRemote: RemoteEvent
+local bowDrawRemote: RemoteEvent
+local bowReleaseRemote: RemoteEvent
+local bowCancelRemote: RemoteEvent
+local bowStateRemote: RemoteEvent
+local swingRemote: RemoteEvent
+local rangedRemote: RemoteEvent
 local feedbackRemote: RemoteEvent
 local deathRemote: RemoteEvent
 
@@ -66,6 +93,12 @@ local function stateOf(player: Player): State
 	end
 	local created: State = {
 		nextSwing = 0,
+		comboStep = 0,
+		comboAt = 0,
+		staggerUntil = 0,
+		drawing = false,
+		drawStartedAt = 0,
+		drawWeaponId = nil,
 		protectedUntil = 0,
 		taggedUntil = 0,
 		lastDamageAt = 0,
@@ -98,6 +131,32 @@ end
 
 -- True if nothing solid (terrain, map or a placed structure) is between the two points.
 local clearPath = Sight.Clear
+
+-- Stops a bow draw: clears the slow-down modifier and tells every client to end the draw pose.
+-- Safe to call on any player at any time (no-op when not drawing).
+local function cancelDraw(player: Player, state: State)
+	if not state.drawing then
+		return
+	end
+	state.drawing = false
+	state.drawStartedAt = 0
+	local weaponId = state.drawWeaponId
+	state.drawWeaponId = nil
+	MoveSpeed.SetModifier(player, "BowDraw", nil)
+	bowStateRemote:FireAllClients(player, false, weaponId)
+end
+
+-- Attacking / firing gives up respawn protection (GDD 12.2).
+local function endProtection(player: Player, state: State, now: number)
+	if state.protectedUntil > now then
+		state.protectedUntil = 0
+		local character = player.Character
+		local shield = if character then character:FindFirstChildOfClass("ForceField") else nil
+		if shield then
+			shield:Destroy()
+		end
+	end
+end
 
 -- Weapon used by a swing: the equipped hotbar slot first (the held tool is what you fight with),
 -- otherwise the best weapon carried (hotbar preferred on ties; the bag is scanned too so a
@@ -234,12 +293,16 @@ local function playerFromPart(inst: Instance): Player?
 	return nil
 end
 
+local function rounded(amount: number): number
+	return math.floor(amount + 0.5)
+end
+
 -- Damage one structure piece a swing / ray landed on. BuildingService only accepts damage during
 -- Raid Active; own-group pieces and safe zones are refused. Returns true when damage landed.
 local function damageStructure(
 	player: Player,
 	root: BasePart,
-	spec: CombatConfig.WeaponSpec,
+	damage: number,
 	piece: Instance
 ): boolean
 	local group = GroupService.GetGroupOf(player)
@@ -251,10 +314,10 @@ local function damageStructure(
 		send(player, { kind = "Blocked", reason = "SafeZone" })
 		return false
 	end
-	local damage = spec.Damage * GameConfig.Building.MeleeStructureMultiplier
-	local ok = BuildingService.DamagePiece(piece:GetAttribute("PieceId") :: string, damage, player)
+	local final = damage * GameConfig.Building.MeleeStructureMultiplier
+	local ok = BuildingService.DamagePiece(piece:GetAttribute("PieceId") :: string, final, player)
 	if ok then
-		send(player, { kind = "Hit", amount = math.ceil(damage) })
+		send(player, { kind = "Hit", amount = math.ceil(final) })
 	end
 	return ok
 end
@@ -263,7 +326,8 @@ end
 local function hitStructure(
 	player: Player,
 	root: BasePart,
-	spec: CombatConfig.WeaponSpec,
+	range: number,
+	damage: number,
 	look: Vector3
 ): boolean
 	local runtime = workspace:FindFirstChild("Runtime")
@@ -274,8 +338,7 @@ local function hitStructure(
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { structures }
-	local result =
-		workspace:Raycast(root.Position, look * (spec.Range + CONFIG.RangeTolerance), params)
+	local result = workspace:Raycast(root.Position, look * (range + CONFIG.RangeTolerance), params)
 	local hit: Instance? = if result then result.Instance else nil
 	while hit and hit:GetAttribute("PieceId") == nil do
 		hit = hit.Parent
@@ -283,16 +346,18 @@ local function hitStructure(
 	if not hit then
 		return false
 	end
-	return damageStructure(player, root, spec, hit)
+	return damageStructure(player, root, damage, hit)
 end
 
 -- A swing that lands on a monster. Safe zones block it like PvP (no sniping from the safe zone).
--- Returns true only when damage was really applied (DamageDealt is activity, GDD L6).
+-- `stagger` briefly interrupts the monster's attack / movement (heavy hits). Returns true only
+-- when damage was really applied (DamageDealt is activity, GDD L6).
 local function hitMonster(
 	player: Player,
-	spec: CombatConfig.WeaponSpec,
+	damage: number,
 	ref: Types.InventoryItemRef?,
-	hit: MonsterService.Hit
+	hit: MonsterService.Hit,
+	stagger: number
 ): boolean
 	local _, root = living(player)
 	if not root then
@@ -302,14 +367,14 @@ local function hitMonster(
 		send(player, { kind = "Blocked", reason = "SafeZone" })
 		return false
 	end
-	local applied, killed = MonsterService.Damage(hit.id, spec.Damage, player)
+	local applied, killed = MonsterService.Damage(hit.id, damage, player, stagger)
 	if not applied then
 		return false
 	end
 	if ref then
-		InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
+		InventoryService.WearItem(player, ref.kind, ref.index, 1)
 	end
-	send(player, { kind = "Hit", amount = spec.Damage, monster = hit.defId })
+	send(player, { kind = "Hit", amount = rounded(damage), monster = hit.defId })
 	if killed then
 		send(player, { kind = "Kill", monster = hit.defId })
 	end
@@ -317,13 +382,13 @@ local function hitMonster(
 end
 
 -- Damage rules shared by melee and ranged hits on a player: relation, safe zones, respawn
--- protection, combat tag, kill credit bookkeeping and the feedback to both sides. Returns true
--- only when health was really removed (so the caller can wear the weapon / count activity).
+-- protection, combat tag, kill credit bookkeeping, knockback + stagger and the feedback to both
+-- sides. Returns true only when health was really removed.
 local function applyPlayerHit(
 	attacker: Player,
 	attackerState: State,
 	target: Player,
-	spec: CombatConfig.WeaponSpec,
+	hit: HitParams,
 	attackerRoot: BasePart,
 	targetRoot: BasePart
 ): boolean
@@ -353,10 +418,32 @@ local function applyPlayerHit(
 	targetState.lastDamageAt = now
 	targetState.taggedUntil = now + CONFIG.CombatTagDuration
 	attackerState.taggedUntil = now + CONFIG.CombatTagDuration
-	humanoid.Health -= spec.Damage
-	send(attacker, { kind = "Hit", amount = spec.Damage, name = target.DisplayName })
-	send(target, { kind = "Hurt", amount = spec.Damage, name = attacker.DisplayName })
+	humanoid.Health -= hit.damage
+	send(attacker, { kind = "Hit", amount = rounded(hit.damage), name = target.DisplayName })
+	send(target, { kind = "Hurt", amount = rounded(hit.damage), name = attacker.DisplayName })
 	ActionAnim.Player(target, "Hurt")
+
+	-- Hit reaction: the victim can not start a swing for `stagger` seconds and is pushed away
+	-- horizontally. Heavy hits (>= 0.2 s) also interrupt a wind-up that has not landed yet.
+	if hit.stagger > 0 then
+		targetState.staggerUntil = math.max(targetState.staggerUntil, now + hit.stagger)
+		if hit.stagger >= 0.2 then
+			targetState.swingToken += 1
+		end
+		cancelDraw(target, targetState)
+	end
+	if hit.knockback > 0 then
+		local push = Vector3.new(
+			targetRoot.Position.X - attackerRoot.Position.X,
+			0,
+			targetRoot.Position.Z - attackerRoot.Position.Z
+		)
+		if push.Magnitude > 0.05 then
+			push = push.Unit * hit.knockback
+			local velocity = targetRoot.AssemblyLinearVelocity
+			targetRoot.AssemblyLinearVelocity = Vector3.new(push.X, math.max(velocity.Y, 0), push.Z)
+		end
+	end
 	return true
 end
 
@@ -368,31 +455,32 @@ local function findAimed(
 	attacker: Player,
 	root: BasePart,
 	range: number,
+	arc: number,
 	look: Vector3
 ): (Player?, BasePart?, MonsterService.Hit?)
-	local arc = CONFIG.AttackArcDegrees
 	local target, targetRoot = findTarget(attacker, root, range, look, arc)
 	local monsterHit = MonsterService.FindHit(root.Position, look, range, arc)
 	if target == nil and monsterHit == nil then
-		arc += CONFIG.ArcToleranceDegrees
-		target, targetRoot = findTarget(attacker, root, range, look, arc)
-		monsterHit = MonsterService.FindHit(root.Position, look, range, arc)
+		local wide = arc + CONFIG.ArcToleranceDegrees
+		target, targetRoot = findTarget(attacker, root, range, look, wide)
+		monsterHit = MonsterService.FindHit(root.Position, look, range, wide)
 	end
 	return target, targetRoot, monsterHit
 end
 
--- Resolves the hit check after the animation wind-up. Uses the direction captured at click
--- time and re-checks everything (alive, token, range, line of sight) at the moment of impact.
--- Range is widened by RangeTolerance (the server sees the attacker slightly behind the client)
--- and, when the aimed cone finds nothing, one retry uses a wider cone so a target that stepped
--- sideways during the wind-up still takes the hit the player clearly lined up.
+-- Resolves the hit check after the animation wind-up. Re-checks everything (alive, token, range,
+-- cone, line of sight) at the moment of impact; the range is widened by RangeTolerance and the
+-- aimed cone is retried once wider (see findAimed).
 local function resolveSwing(
 	player: Player,
 	state: State,
 	token: number,
 	spec: CombatConfig.WeaponSpec,
 	ref: Types.InventoryItemRef?,
-	look: Vector3
+	look: Vector3,
+	hit: HitParams,
+	range: number,
+	arc: number
 )
 	if not open or states[player.UserId] ~= state or state.died or state.swingToken ~= token then
 		return
@@ -402,8 +490,8 @@ local function resolveSwing(
 		return
 	end
 
-	local range = spec.Range + CONFIG.RangeTolerance
-	local target, targetRoot, monsterHit = findAimed(player, root, range, look)
+	local reach = range + CONFIG.RangeTolerance
+	local target, targetRoot, monsterHit = findAimed(player, root, reach, arc, look)
 
 	-- Monsters and wildlife: the nearer of the closest monster and the closest player is hit.
 	if monsterHit then
@@ -411,7 +499,8 @@ local function resolveSwing(
 			then (targetRoot.Position - root.Position).Magnitude
 			else math.huge
 		if monsterHit.distance <= playerDistance then
-			if hitMonster(player, spec, ref, monsterHit) then
+			-- Monster stagger scales with the hit's own stagger (heavy hits interrupt attacks).
+			if hitMonster(player, hit.damage, ref, monsterHit, hit.stagger + 0.12) then
 				CombatService.DamageDealt:Fire(player)
 			end
 			return
@@ -419,13 +508,13 @@ local function resolveSwing(
 	end
 
 	if not target or not targetRoot then
-		if hitStructure(player, root, spec, look) and ref then
+		if hitStructure(player, root, range, hit.damage, look) and ref then
 			InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
 		end
 		return
 	end
 
-	if applyPlayerHit(player, state, target, spec, root, targetRoot) then
+	if applyPlayerHit(player, state, target, hit, root, targetRoot) then
 		if ref then
 			InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
 		end
@@ -433,10 +522,10 @@ local function resolveSwing(
 	end
 end
 
--- Resolves a ranged shot after the draw wind-up: one server raycast from the character's chest
--- toward the aim POINT captured at click time (validated in aim3D). The tracer remote is fired
--- with the real path, so every client draws exactly what the server resolved. Ammo was already
--- consumed when the shot was accepted.
+-- Resolves a charged bow shot after the release delay: one server raycast from the character's
+-- chest toward the aim POINT captured at release time, with a spread that shrinks as the draw
+-- charge rises. `RangedShot` carries the real path, arrow speed and charge so every client draws
+-- the arrow flying exactly the way the server resolved it. Ammo was already consumed on release.
 local function resolveRanged(
 	player: Player,
 	state: State,
@@ -444,7 +533,8 @@ local function resolveRanged(
 	spec: CombatConfig.WeaponSpec,
 	ref: Types.InventoryItemRef?,
 	weaponId: string?,
-	point: unknown
+	point: unknown,
+	charge: number
 )
 	if not open or states[player.UserId] ~= state or state.died or state.swingToken ~= token then
 		return
@@ -462,15 +552,34 @@ local function resolveRanged(
 		return
 	end
 
+	local bow = CONFIG.Bow
 	local origin = root.Position + Vector3.new(0, CONFIG.AimOriginHeight, 0)
-	local direction = aim3D(point, origin, root)
-	local length = spec.Range + CONFIG.RangeTolerance
+	local baseDir = aim3D(point, origin, root)
+	local angleX, angleY = CombatMath.BowSpread(
+		charge,
+		rng:NextNumber(),
+		rng:NextNumber(),
+		bow.MinSpreadDegrees,
+		bow.MaxSpreadDegrees
+	)
+	local direction = CFrame.fromAxisAngle(Vector3.new(0, 1, 0), angleX) * baseDir
+	local right = direction:Cross(Vector3.new(0, 1, 0))
+	right = if right.Magnitude > 0.01 then right.Unit else Vector3.new(1, 0, 0)
+	direction = (CFrame.fromAxisAngle(right, angleY) * direction).Unit
+
+	local rangeMultiplier = bow.MinRangeMultiplier
+		+ (bow.MaxRangeMultiplier - bow.MinRangeMultiplier) * charge
+	local length = spec.Range * rangeMultiplier + CONFIG.RangeTolerance
+	local speed = CombatMath.BowSpeed(charge, bow.MinSpeed, bow.MaxSpeed)
+	local damage = spec.Damage
+		* CombatMath.BowDamageMultiplier(charge, bow.MinDamageMultiplier, bow.MaxDamageMultiplier)
+
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character }
 	local result = workspace:Raycast(origin, direction * length, params)
 	local endPos = if result then result.Position else origin + direction * length
-	Remotes.get("RangedShot"):FireAllClients(player, origin, endPos, weaponId)
+	rangedRemote:FireAllClients(player, origin, endPos, weaponId, speed, charge)
 
 	if inSafeZone(root.Position) then
 		send(player, { kind = "Blocked", reason = "SafeZone" })
@@ -483,7 +592,7 @@ local function resolveRanged(
 	local hit = result.Instance
 	local piece = attributeAncestor(hit, "PieceId")
 	if piece then
-		if damageStructure(player, root, spec, piece) and ref then
+		if damageStructure(player, root, damage, piece) and ref then
 			InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
 		end
 		return
@@ -496,7 +605,7 @@ local function resolveRanged(
 			defId = monsterModel:GetAttribute("DefId") :: string,
 			distance = (endPos - origin).Magnitude,
 		}
-		if hitMonster(player, spec, ref, hitInfo) then
+		if hitMonster(player, damage, ref, hitInfo, 0.1 + 0.15 * charge) then
 			CombatService.DamageDealt:Fire(player)
 		end
 		return
@@ -505,7 +614,14 @@ local function resolveRanged(
 	local victim = playerFromPart(hit)
 	if victim and victim ~= player then
 		local _, victimRoot = living(victim)
-		if victimRoot and applyPlayerHit(player, state, victim, spec, root, victimRoot) then
+		if
+			victimRoot
+			and applyPlayerHit(player, state, victim, {
+				damage = damage,
+				knockback = CONFIG.ComboKnockback[1] * (0.6 + 0.4 * charge),
+				stagger = CONFIG.ComboStagger[1] + 0.1 * charge,
+			}, root, victimRoot)
+		then
 			if ref then
 				InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
 			end
@@ -514,7 +630,9 @@ local function resolveRanged(
 	end
 end
 
-local function attack(player: Player, aim: unknown)
+-- Light (combo step 1..3) or heavy melee swing. Ranged weapons are refused here: they go through
+-- BowDraw / BowRelease.
+local function attack(player: Player, aim: unknown, heavy: boolean?)
 	if not open then
 		return
 	end
@@ -524,49 +642,164 @@ local function attack(player: Player, aim: unknown)
 	end
 	local state = stateOf(player)
 	local now = os.clock()
-	if state.died or now < state.nextSwing then
+	if state.died or now < state.nextSwing or now < state.staggerUntil then
 		return
 	end
 	local spec, ref, weaponId = weaponOf(player)
-	local anim = CombatConfig.GetSwingAnimation(weaponId)
-
-	-- Ranged: one ammo item leaves the inventory per accepted shot. Checked before the cooldown
-	-- is taken, so an empty quiver never locks the weapon (the player just sees NoAmmo).
 	if spec.Ranged then
-		local ammo = spec.AmmoItem
-		if ammo and InventoryService.CountItem(player, ammo) < 1 then
-			send(player, { kind = "Blocked", reason = "NoAmmo" })
-			return
-		end
-		if ammo then
-			InventoryService.RemoveItem(player, ammo, 1)
-		end
+		return
+	end
+	cancelDraw(player, state)
+
+	local step: number
+	local damage: number
+	local range: number
+	local arc: number
+	local knockback: number
+	local stagger: number
+	local cooldown: number
+	local anim: CombatConfig.SwingAnim
+	if heavy then
+		step = 0
+		state.comboStep = 0
+		state.comboAt = 0
+		anim = CombatConfig.GetSwingAnimation(weaponId, 0, true)
+		damage = spec.Damage * CONFIG.HeavyMultiplier
+		range = spec.Range * CONFIG.HeavyRangeMultiplier
+		arc = CONFIG.AttackArcDegrees + CONFIG.HeavyArcAddDegrees
+		knockback = CONFIG.HeavyKnockback
+		stagger = CONFIG.HeavyStagger
+		cooldown = math.max(spec.Cooldown, CONFIG.HeavyCooldown)
+	else
+		local steps = #CONFIG.ComboMultipliers
+		step = CombatMath.NextCombo(state.comboStep, state.comboAt, now, CONFIG.ComboWindow, steps)
+		state.comboStep = step
+		state.comboAt = now
+		anim = CombatConfig.GetSwingAnimation(weaponId, step, false)
+		damage = spec.Damage * (CONFIG.ComboMultipliers[step] or 1)
+		range = spec.Range
+		arc = CONFIG.AttackArcDegrees
+		knockback = CONFIG.ComboKnockback[step] or CONFIG.ComboKnockback[1]
+		stagger = CONFIG.ComboStagger[step] or CONFIG.ComboStagger[1]
+		cooldown = spec.Cooldown
 	end
 
-	state.nextSwing = now + spec.Cooldown
+	state.nextSwing = now + cooldown
 	state.swingToken += 1
 	local token = state.swingToken
 	-- The client turns its own character toward the aim before sending; the server never writes
-	-- the root CFrame (that fights the client's character controller and made the avatar snap
-	-- sideways). `aim` is the world POINT the cursor was on: melee flattens it into a direction,
-	-- ranged keeps it as the ray destination, both after validation.
+	-- the root CFrame. `aim` is the world POINT the cursor was on, flattened into a direction.
 	local direction = aimDirection(aim, root)
+	endProtection(player, state, now)
 
-	-- Attacking gives up respawn protection (GDD 12.2).
-	if state.protectedUntil > now then
-		state.protectedUntil = 0
-		local character = player.Character
-		local shield = if character then character:FindFirstChildOfClass("ForceField") else nil
-		if shield then
-			shield:Destroy()
-		end
+	swingRemote:FireAllClients(player, weaponId, heavy == true, step)
+	task.delay(
+		anim.Windup,
+		resolveSwing,
+		player,
+		state,
+		token,
+		spec,
+		ref,
+		direction,
+		{ damage = damage, knockback = knockback, stagger = stagger } :: HitParams,
+		range,
+		arc
+	)
+end
+
+-- Begins drawing the held bow: server slows the player while the draw holds and announces the
+-- draw pose to every client. No arrow is spent yet.
+local function startDraw(player: Player)
+	if not open then
+		return
 	end
+	local _, root = living(player)
+	if not root or GroupService.GetGroupOf(player) == nil then
+		return
+	end
+	local state = stateOf(player)
+	local now = os.clock()
+	if state.died or state.drawing or now < state.staggerUntil or now < state.nextSwing then
+		return
+	end
+	local spec, _, weaponId = weaponOf(player)
+	if not spec.Ranged or not weaponId then
+		return
+	end
+	local ammo = spec.AmmoItem
+	if ammo and InventoryService.CountItem(player, ammo) < 1 then
+		send(player, { kind = "Blocked", reason = "NoAmmo" })
+		return
+	end
+	state.drawing = true
+	state.drawStartedAt = now
+	state.drawWeaponId = weaponId
+	MoveSpeed.SetModifier(player, "BowDraw", CONFIG.Bow.MoveSpeedMultiplier)
+	bowStateRemote:FireAllClients(player, true, weaponId)
+end
 
-	Remotes.get("SwingAnimation"):FireAllClients(player, weaponId)
-	if spec.Ranged then
-		task.delay(anim.Windup, resolveRanged, player, state, token, spec, ref, weaponId, aim)
-	else
-		task.delay(anim.Windup, resolveSwing, player, state, token, spec, ref, direction)
+-- Releases the drawn bow. Releasing sooner than MinDrawSeconds (or after switching away from the
+-- bow) just lowers it without spending an arrow or taking the cooldown.
+local function releaseDraw(player: Player, aim: unknown)
+	if not open then
+		return
+	end
+	local _, root = living(player)
+	if not root then
+		return
+	end
+	local state = stateOf(player)
+	if not state.drawing or state.died then
+		return
+	end
+	local now = os.clock()
+	local spec, ref, weaponId = weaponOf(player)
+	local held = now - state.drawStartedAt
+	local drawnId = state.drawWeaponId
+	cancelDraw(player, state)
+	if not spec.Ranged or not weaponId or weaponId ~= drawnId then
+		return
+	end
+	local bow = CONFIG.Bow
+	if held < bow.MinDrawSeconds then
+		return
+	end
+	local ammo = spec.AmmoItem
+	if ammo and InventoryService.CountItem(player, ammo) < 1 then
+		send(player, { kind = "Blocked", reason = "NoAmmo" })
+		return
+	end
+	local charge = CombatMath.DrawCharge(held, bow.FullDrawSeconds)
+	if ammo then
+		InventoryService.RemoveItem(player, ammo, 1)
+	end
+	state.nextSwing = now + spec.Cooldown
+	state.comboStep = 0
+	state.comboAt = 0
+	state.swingToken += 1
+	local token = state.swingToken
+	endProtection(player, state, now)
+
+	swingRemote:FireAllClients(player, weaponId, false, 0)
+	task.delay(
+		bow.ReleaseDelay,
+		resolveRanged,
+		player,
+		state,
+		token,
+		spec,
+		ref,
+		weaponId,
+		aim,
+		charge
+	)
+end
+
+local function cancelDrawRequest(player: Player)
+	local state = states[player.UserId]
+	if state then
+		cancelDraw(player, state)
 	end
 end
 
@@ -601,6 +834,7 @@ local function onDied(player: Player)
 	end
 	state.died = true
 	state.swingToken += 1 -- a pending wind-up must not land after death
+	cancelDraw(player, state)
 
 	local killer: Player? = nil
 	local damager = state.lastDamager
@@ -768,6 +1002,7 @@ function CombatService.DamagePlayer(player: Player, amount: number, source: stri
 	end
 	local state = stateOf(player)
 	state.lastMonsterHitAt = os.clock()
+	cancelDraw(player, state)
 	if humanoid.Health - amount <= 0 then
 		state.lastDamager = nil
 	end
@@ -777,8 +1012,22 @@ function CombatService.DamagePlayer(player: Player, amount: number, source: stri
 	return true
 end
 
+local function safeCall(fn: (...any) -> (), ...: any)
+	local ok, err = pcall(fn, ...)
+	if not ok then
+		warn(`[CombatService] request failed: {err}`)
+	end
+end
+
 function CombatService.Init()
 	attackRemote = Remotes.get("AttackRequest")
+	heavyRemote = Remotes.get("HeavyAttackRequest")
+	bowDrawRemote = Remotes.get("BowDraw")
+	bowReleaseRemote = Remotes.get("BowRelease")
+	bowCancelRemote = Remotes.get("BowCancel")
+	bowStateRemote = Remotes.get("BowState")
+	swingRemote = Remotes.get("SwingAnimation")
+	rangedRemote = Remotes.get("RangedShot")
 	feedbackRemote = Remotes.get("CombatFeedback")
 	deathRemote = Remotes.get("DeathInfo")
 end
@@ -789,8 +1038,32 @@ function CombatService.Start()
 	-- destination after all server checks run.
 	attackRemote.OnServerEvent:Connect(function(player: Player, aim: unknown)
 		if limiter:check(player) then
-			attack(player, aim)
+			safeCall(function()
+				attack(player, aim, false)
+			end)
 		end
+	end)
+	heavyRemote.OnServerEvent:Connect(function(player: Player, aim: unknown)
+		if limiter:check(player) then
+			safeCall(function()
+				attack(player, aim, true)
+			end)
+		end
+	end)
+	bowDrawRemote.OnServerEvent:Connect(function(player: Player)
+		if limiter:check(player) then
+			safeCall(startDraw, player)
+		end
+	end)
+	bowReleaseRemote.OnServerEvent:Connect(function(player: Player, aim: unknown)
+		if limiter:check(player) then
+			safeCall(function()
+				releaseDraw(player, aim)
+			end)
+		end
+	end)
+	bowCancelRemote.OnServerEvent:Connect(function(player: Player)
+		safeCall(cancelDrawRequest, player)
 	end)
 	SpawnService.SetRespawnResolver(respawnSpot)
 	MonsterService.SetBridge({
@@ -811,11 +1084,16 @@ function CombatService.Start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		limiter:clear(player)
 		local state = states[player.UserId]
-		-- Combat logging: leaving while tagged still drops everything (GDD 12.2).
-		if open and state and not state.died and state.taggedUntil > os.clock() then
-			state.taggedUntil = 0
-			state.lastDamager = nil
-			dropLoot(player)
+		if state then
+			if state.drawing then
+				cancelDraw(player, state)
+			end
+			-- Combat logging: leaving while tagged still drops everything (GDD 12.2).
+			if open and not state.died and state.taggedUntil > os.clock() then
+				state.taggedUntil = 0
+				state.lastDamager = nil
+				dropLoot(player)
+			end
 		end
 	end)
 end
@@ -826,6 +1104,15 @@ end
 
 function CombatService.Reset()
 	open = false
+	for userId, state in states do
+		if state.drawing then
+			local player = Players:GetPlayerByUserId(userId)
+			if player then
+				MoveSpeed.SetModifier(player, "BowDraw", nil)
+				bowStateRemote:FireAllClients(player, false, state.drawWeaponId)
+			end
+		end
+	end
 	table.clear(states)
 end
 

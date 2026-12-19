@@ -883,6 +883,37 @@ local SWING_POSES: { [string]: { windup: Pose, strike: Pose } } = {
 			lknee = a(0.06, 0, 0),
 		},
 	},
+	-- Heavy attack: both hands wind up high behind the head, then the whole body slams down
+	-- into a deep stance (longer wind-up + recovery than a light swing; the server lands it
+	-- at HEAVY_ANIM.Windup and adds knockback / stagger on hit).
+	Heavy = {
+		windup = {
+			root = a(0.22, 0, 0.06),
+			rshoulder = a(2.95, 0.25, -0.1),
+			relbow = a(0.55, 0, 0),
+			lshoulder = a(2.75, -0.3, 0.1),
+			lelbow = a(0.7, 0, 0),
+			waist = a(0.32, 0, -0.15),
+			neck = a(0.1, 0, 0),
+			rhip = a(-0.18, 0, 0),
+			lhip = a(-0.1, 0, 0),
+			rknee = a(0.32, 0, 0),
+			lknee = a(0.22, 0, 0),
+		},
+		strike = {
+			root = a(-0.3, 0, -0.05),
+			rshoulder = a(0.55, 0.08, 0),
+			relbow = a(0.1, 0, 0),
+			lshoulder = a(0.75, -0.12, 0),
+			lelbow = a(0.22, 0, 0),
+			waist = a(-0.72, 0, 0.1),
+			neck = a(-0.26, 0, 0),
+			rhip = a(0.3, 0, 0),
+			lhip = a(0.22, 0, 0),
+			rknee = a(0.46, 0, 0),
+			lknee = a(0.5, 0, 0),
+		},
+	},
 }
 
 -- Kenney clips (KenneyAnimConfig): retargeted + uploaded Roblox animations. An empty
@@ -958,12 +989,58 @@ local function playKenney(
 	return true
 end
 
-local function swingAction(attacker: Player, weaponId: string?)
+local MIRROR_KEY: { [string]: string } = {
+	rshoulder = "lshoulder",
+	lshoulder = "rshoulder",
+	relbow = "lelbow",
+	lelbow = "relbow",
+	rhand = "lhand",
+	lhand = "rhand",
+	rhip = "lhip",
+	lhip = "rhip",
+	rknee = "lknee",
+	lknee = "rknee",
+	rankle = "lankle",
+	lankle = "rankle",
+}
+
+-- Swaps left and right limbs and flips the sideways twist (roll / yaw). Only used for bare-hand
+-- combos: a held tool lives in the right hand, so a mirrored swing would swing the empty arm.
+local function mirrorPose(pose: Pose): Pose
+	local out: Pose = {}
+	for key, angles in pose do
+		local target = MIRROR_KEY[key] or key
+		out[target] = {
+			angles[1] or 0,
+			-(angles[2] or 0),
+			-(angles[3] or 0),
+			-(angles[4] or 0),
+			angles[5] or 0,
+			angles[6] or 0,
+		}
+	end
+	return out
+end
+
+local function scalePose(pose: Pose, factor: number): Pose
+	local out: Pose = {}
+	for key, angles in pose do
+		out[key] = {
+			(angles[1] or 0) * factor,
+			(angles[2] or 0) * factor,
+			(angles[3] or 0) * factor,
+		}
+	end
+	return out
+end
+
+local function swingAction(attacker: Player, weaponId: string?, heavy: boolean?, step: number?)
 	local character = attacker.Character
 	if not character then
 		return
 	end
-	local cfg = CombatConfig.GetSwingAnimation(weaponId)
+	local comboStep = if step and step >= 1 then math.floor(step) else 1
+	local cfg = CombatConfig.GetSwingAnimation(weaponId, comboStep, heavy == true)
 	-- A retargeted Kenney clip, when uploaded, replaces the procedural swing for this style.
 	local kenneyClip = KenneyAnimConfig.SwingClip(cfg.Style)
 	if
@@ -973,22 +1050,162 @@ local function swingAction(attacker: Player, weaponId: string?)
 	then
 		return
 	end
-	local poses = SWING_POSES[cfg.Style]
-	if not poses then
-		poses = SWING_POSES.Punch
-	end
-	local windup, strike = poses.windup, poses.strike
+	local fallbackPoses = SWING_POSES.Punch :: { windup: Pose, strike: Pose }
+	local poses: { windup: Pose, strike: Pose } = SWING_POSES[cfg.Style] or fallbackPoses
+	local windup: Pose = poses.windup
+	local strike: Pose = poses.strike
 	local windupSeconds, duration = cfg.Windup, cfg.Duration
+	-- Combo steps read differently: step 2 (bare hands) is a mirrored off-hand strike, while a
+	-- finisher (step 3 / heavy) coils deeper and lands wider with a touch more recovery.
+	if not heavy and comboStep == 2 and cfg.Style == "Punch" then
+		windup, strike = mirrorPose(windup), mirrorPose(strike)
+	elseif not heavy and comboStep >= 3 then
+		windup, strike = scalePose(windup, 1.14), scalePose(strike, 1.12)
+		windupSeconds += 0.03
+		duration *= 1.08
+	elseif not heavy and comboStep == 2 then
+		windup, strike = scalePose(windup, 0.95), scalePose(strike, 1.04)
+		windupSeconds *= 0.92
+		duration *= 0.94
+	end
 	local key = string.format(
-		"Swing_%s_%d_%d",
+		"Swing_%s_%s_s%d_%d_%d",
 		cfg.Style,
+		if heavy then "H" else "L",
+		comboStep,
 		math.floor(windupSeconds * 100 + 0.5),
 		math.floor(duration * 100 + 0.5)
 	)
 	local function poseFn(alpha: number): Pose
-		return swingPose(alpha, windupSeconds, duration, windup, strike)
+		return swingPose(alpha, windupSeconds, duration, windup :: Pose, strike :: Pose)
 	end
 	playClip(character, key, duration, false, poseFn, propsFor(character, weaponId))
+end
+
+-- Bow draw hold: the server's BowState remote starts a short rise into the full draw pose
+-- (Draw.windup) followed by a looping hold with a small breathing sway; the release swing
+-- (Draw style) or a cancel replaces / stops it. Held while the player slowly walks.
+local BOW_DRAW_RISE = 0.22
+local BOW_HOLD_DURATION = 1.8
+
+-- Per-character flag: a BowState(true) is still active (the delayed hold clip checks it).
+local bowHolding: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+local function isBowClip(kind: string): boolean
+	return kind == "BowDrawRise" or kind == "BowDrawHold"
+end
+
+local function stopBowHold(character: Model)
+	bowHolding[character] = nil
+	local clip = active[character]
+	if clip and isBowClip(clip.kind) then
+		stopClip(character, 0.08)
+	end
+end
+
+local function onBowState(player: Player, drawing: boolean, weaponId: string?)
+	local character = player.Character
+	if not character then
+		return
+	end
+	if not drawing then
+		stopBowHold(character)
+		return
+	end
+	local draw = SWING_POSES.Draw.windup
+	local function risePose(alpha: number): Pose
+		return mix({}, draw, easeOut(alpha))
+	end
+	bowHolding[character] = true
+	playClip(
+		character,
+		"BowDrawRise",
+		BOW_DRAW_RISE,
+		false,
+		risePose,
+		propsFor(character, weaponId)
+	)
+	local token = tokens[character]
+	task.delay(BOW_DRAW_RISE, function()
+		if not bowHolding[character] or tokens[character] ~= token then
+			return
+		end
+		local function holdPose(alpha: number): Pose
+			-- pulse() is 0 at both ends of the cycle, so the loop is seamless.
+			return mix({}, draw, 1 + 0.03 * pulse(alpha))
+		end
+		playClip(
+			character,
+			"BowDrawHold",
+			BOW_HOLD_DURATION,
+			true,
+			holdPose,
+			propsFor(character, weaponId)
+		)
+	end)
+end
+
+-- Arrow in flight: a slim neon shaft that travels from the bow's chest origin to the point the
+-- server's ray resolved at the server's arrow speed, then flashes and fades. Cosmetic only.
+local ARROW_SIZE = 2.4
+
+local function fireArrow(origin: Vector3, endPos: Vector3, speed: number, charge: number)
+	local delta = endPos - origin
+	local length = delta.Magnitude
+	if length < 0.5 then
+		return
+	end
+	local direction = delta / length
+	local color = if charge >= 0.99
+		then Color3.fromRGB(255, 236, 160)
+		else Color3.fromRGB(240, 214, 150)
+	local travel = math.clamp(length / math.max(speed, 1), 0.03, 1.5)
+	local arrow = Instance.new("Part")
+	arrow.Name = "ArrowInFlight"
+	arrow.Anchored = true
+	arrow.CanCollide = false
+	arrow.CanQuery = false
+	arrow.CanTouch = false
+	arrow.CastShadow = false
+	arrow.Material = Enum.Material.Neon
+	arrow.Color = color
+	arrow.Size = Vector3.new(0.12, 0.12, math.min(length, ARROW_SIZE))
+	arrow.CFrame = CFrame.lookAt(origin, origin + direction)
+	arrow.Parent = workspace
+	local tween = TweenService:Create(
+		arrow,
+		TweenInfo.new(travel, Enum.EasingStyle.Linear, Enum.EasingDirection.In),
+		{ CFrame = CFrame.lookAt(endPos, endPos + direction) }
+	)
+	tween:Play()
+	tween.Completed:Connect(function()
+		arrow:Destroy()
+		if length < 6 then
+			return
+		end
+		-- small impact flash at the end point
+		local flash = Instance.new("Part")
+		flash.Name = "ArrowImpact"
+		flash.Anchored = true
+		flash.CanCollide = false
+		flash.CanQuery = false
+		flash.CanTouch = false
+		flash.CastShadow = false
+		flash.Material = Enum.Material.Neon
+		flash.Color = color
+		flash.Size = Vector3.new(0.35, 0.35, 0.35)
+		flash.CFrame = CFrame.new(endPos)
+		flash.Parent = workspace
+		local fade = TweenService:Create(
+			flash,
+			TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = Vector3.new(1.6, 1.6, 1.6), Transparency = 1 }
+		)
+		fade:Play()
+		fade.Completed:Connect(function()
+			flash:Destroy()
+		end)
+	end)
 end
 
 local GATHER_DURATION = 0.55
@@ -1496,17 +1713,49 @@ function CombatAnim.Start()
 		end)
 	end)
 	Remotes.get("SwingAnimation").OnClientEvent
-		:Connect(function(attacker: unknown, weaponId: unknown)
+		:Connect(function(attacker: unknown, weaponId: unknown, heavy: unknown, step: unknown)
 			if typeof(attacker) == "Instance" and attacker:IsA("Player") then
-				swingAction(attacker, if type(weaponId) == "string" then weaponId else nil)
+				swingAction(
+					attacker,
+					if type(weaponId) == "string" then weaponId else nil,
+					heavy == true,
+					if type(step) == "number" then step else 1
+				)
 			end
 		end)
-	Remotes.get("RangedShot").OnClientEvent
-		:Connect(function(_shooter: unknown, origin: unknown, endPos: unknown)
+	Remotes.get("BowState").OnClientEvent
+		:Connect(function(player: unknown, drawing: unknown, weaponId: unknown)
+			if
+				typeof(player) == "Instance"
+				and player:IsA("Player")
+				and typeof(drawing) == "boolean"
+			then
+				onBowState(
+					player,
+					drawing :: boolean,
+					if type(weaponId) == "string" then weaponId else nil
+				)
+			end
+		end)
+	Remotes.get("RangedShot").OnClientEvent:Connect(
+		function(
+			_shooter: unknown,
+			origin: unknown,
+			endPos: unknown,
+			_weaponId: unknown,
+			speed: unknown,
+			charge: unknown
+		)
 			if typeof(origin) == "Vector3" and typeof(endPos) == "Vector3" then
-				drawTracer(origin :: Vector3, endPos :: Vector3)
+				fireArrow(
+					origin :: Vector3,
+					endPos :: Vector3,
+					if type(speed) == "number" then speed else 110,
+					if type(charge) == "number" then charge else 0.5
+				)
 			end
-		end)
+		end
+	)
 	-- P3.5: turret shots are server-resolved; the client only draws the tracer.
 	Remotes.get("TurretShot").OnClientEvent:Connect(function(origin: unknown, target: unknown)
 		if typeof(origin) == "Vector3" and typeof(target) == "Vector3" then

@@ -74,6 +74,7 @@ type Monster = {
 	threat: { [number]: number },
 	lastAttacker: number?,
 	nextAttack: number,
+	staggerUntil: number, -- stunned until this os.clock (heavy hits interrupt attacks / movement)
 	hitAt: number?,
 	lastUpdate: number,
 	goal: Vector3?, -- where the monster is currently heading (patrol point, last seen spot, home...)
@@ -325,9 +326,7 @@ local function buildModel(def: MonsterDef): Model
 			cloneHumanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
 			return clone
 		end
-		warn(
-			`[RAX] MonsterModels.{def.Id} needs a Humanoid and HumanoidRootPart; using graybox`
-		)
+		warn(`[RAX] MonsterModels.{def.Id} needs a Humanoid and HumanoidRootPart; using graybox`)
 	end
 	return buildGraybox(def)
 end
@@ -437,6 +436,7 @@ local function spawnMonster(def: MonsterDef, position: Vector3, pinned: boolean?
 		lastSeenAt = 0,
 		threat = {},
 		nextAttack = 0,
+		staggerUntil = 0,
 		lastUpdate = t,
 		waypointIndex = 1,
 		pathAt = 0,
@@ -972,6 +972,12 @@ local function update(m: Monster, t: number)
 	if m.state ~= "Despawn" and m.state ~= "Return" and inSafeZone(position) then
 		toReturn(m, t)
 	end
+	-- Staggered by a heavy hit: hold position (attack wind-up was already cleared in Damage).
+	if t < m.staggerUntil and m.state ~= "Despawn" then
+		m.humanoid:MoveTo(m.root.Position)
+		m.lastUpdate = t
+		return
+	end
 	HANDLERS[m.state](m, t, position)
 	m.lastUpdate = t
 end
@@ -1404,7 +1410,14 @@ function MonsterService.FindHit(
 end
 
 -- Returns (applied, killed). The attacker becomes a threat and the monster turns on them.
-function MonsterService.Damage(id: number, amount: number, attacker: Player?): (boolean, boolean)
+-- `stagger` (optional, seconds) interrupts an attack wind-up, stops movement briefly and nudges
+-- the monster away from the attacker (heavy hits / combo finishers from CombatService).
+function MonsterService.Damage(
+	id: number,
+	amount: number,
+	attacker: Player?,
+	stagger: number?
+): (boolean, boolean)
 	local m = byId[id]
 	if not m or not m.alive or amount <= 0 then
 		return false, false
@@ -1420,6 +1433,27 @@ function MonsterService.Damage(id: number, amount: number, attacker: Player?): (
 		return true, true
 	end
 	ActionAnim.Monster(m.id, "MonsterHurt")
+	if stagger and stagger > 0 then
+		local t = os.clock()
+		m.staggerUntil = math.max(m.staggerUntil, t + stagger)
+		m.hitAt = nil
+		m.nextAttack = math.max(m.nextAttack, t + stagger)
+		m.humanoid:MoveTo(m.root.Position)
+		if attacker then
+			local character = attacker.Character
+			local actorRoot = if character
+				then character:FindFirstChild("HumanoidRootPart")
+				else nil
+			if actorRoot and actorRoot:IsA("BasePart") then
+				local push = m.root.Position - actorRoot.Position
+				push = Vector3.new(push.X, 0, push.Z)
+				if push.Magnitude > 0.05 then
+					m.root.AssemblyLinearVelocity = m.root.AssemblyLinearVelocity
+						+ push.Unit * (stagger * 18)
+				end
+			end
+		end
+	end
 	local info = if attacker then playerById[attacker.UserId] else nil
 	if
 		info

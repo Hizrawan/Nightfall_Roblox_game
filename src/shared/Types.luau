@@ -148,6 +148,27 @@ export type GatherFeedbackPayload = {
 	reason: string?,
 }
 
+-- Payload of the NodeHit remote (S->C, broadcast after a validated gather strike): tells every
+-- client how the node reacted (shake, chips, cracks, fall) and when it respawns. Presentation
+-- only: health/depleted are the server's values.
+export type NodeHitPayload = {
+	nodeId: string,
+	nodeType: string,
+	health: number,
+	maxHealth: number,
+	depleted: boolean,
+	respawned: boolean?,
+	point: Vector3?, -- where the blow landed (particles / shake focus)
+}
+
+-- Live bow-draw state (S->C): `drawing` true when the player started a draw, false on release,
+-- cancel, death or weapon change. Presentation only (the slow-down is a server MoveSpeed modifier).
+export type BowStatePayload = {
+	userId: number,
+	drawing: boolean,
+	weaponId: string?,
+}
+
 -- Payload of the CraftResult remote. `reason` is a stable code the client maps to text
 -- (craft.err.<Code>): NotInSession, NoGroup, UnknownRecipe, Busy, NoCharacter, NeedStation,
 -- MissingMaterials, InventoryFull.
