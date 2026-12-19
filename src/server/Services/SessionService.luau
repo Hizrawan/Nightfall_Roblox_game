@@ -239,8 +239,8 @@ local function grantDevKit(player: Player)
 		return
 	end
 	if GameConfig.Dev.GrantStarterTools then
-		InventoryService.AddItem(player, "StoneAxe", 1)
-		InventoryService.AddItem(player, "StonePickaxe", 1)
+		InventoryService.AddItem(player, "WoodAxe", 1)
+		InventoryService.AddItem(player, "WoodPickaxe", 1)
 	end
 	if GameConfig.Dev.GrantSurvivalSupplies then
 		InventoryService.AddItem(player, "Food", 5)
@@ -265,11 +265,15 @@ end
 
 -- Starter kit: granted to every player when a session starts (and on a late join), live servers
 -- included. Required because gathering only works while the right tool is HELD (ResourceService)
--- and the first StoneAxe / StonePickaxe recipes need Wood + Stone; the bow is here so the trial
--- ranged weapon can be tried without crafting. Guarded so a reconnect inside the same session
--- (whose inventory survived) never gets a second copy. Values: GameConfig.StarterKit.
+-- and the Lv2 Stone recipes need Wood + Stone; the bow is here so the trial ranged weapon can be
+-- tried without crafting. Guarded so a reconnect inside the same session (whose inventory
+-- survived) never gets a second copy; a StoneAxe from an older build also counts as "has tools".
+-- Values: GameConfig.StarterKit.
 local function grantStarterKit(player: Player)
-	if InventoryService.CountItem(player, "StoneAxe") > 0 then
+	if
+		InventoryService.CountItem(player, "WoodAxe") > 0
+		or InventoryService.CountItem(player, "StoneAxe") > 0
+	then
 		return
 	end
 	local kit = GameConfig.StarterKit :: { [string]: number }

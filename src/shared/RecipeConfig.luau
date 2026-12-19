@@ -18,6 +18,25 @@ export type Recipe = {
 }
 
 local RECIPES: { [string]: Recipe } = {
+	-- Lv1 Wood tools (PROPOSED): cheap enough to remake, and their inputs (Wood, Fiber) are
+	-- gatherable without any tool or with the StarterKit pair, so a new player is never stuck.
+	WoodAxe = {
+		Id = "WoodAxe",
+		ResultItem = "WoodAxe",
+		ResultQty = 1,
+		Ingredients = { Wood = 2, Fiber = 2 },
+		Station = "Hand",
+		Time = 3,
+	},
+	WoodPickaxe = {
+		Id = "WoodPickaxe",
+		ResultItem = "WoodPickaxe",
+		ResultQty = 1,
+		Ingredients = { Wood = 2, Fiber = 2 },
+		Station = "Hand",
+		Time = 3,
+	},
+	-- Lv2 Rock/Stone tools: mined with a Lv1 Wood Pickaxe held.
 	StoneAxe = {
 		Id = "StoneAxe",
 		ResultItem = "StoneAxe",
@@ -33,6 +52,24 @@ local RECIPES: { [string]: Recipe } = {
 		Ingredients = { Wood = 3, Stone = 3, Fiber = 2 },
 		Station = "Hand",
 		Time = 4,
+	},
+	-- Lv3 Metal/Iron tools (PROPOSED): Workbench work paid in Scrap, which only a Lv2 Stone
+	-- Pickaxe can gather (see ResourceConfig ScrapPile MinTier).
+	IronAxe = {
+		Id = "IronAxe",
+		ResultItem = "IronAxe",
+		ResultQty = 1,
+		Ingredients = { Wood = 3, Scrap = 8, Fiber = 3 },
+		Station = "Workbench",
+		Time = 8,
+	},
+	IronPickaxe = {
+		Id = "IronPickaxe",
+		ResultItem = "IronPickaxe",
+		ResultQty = 1,
+		Ingredients = { Wood = 3, Scrap = 10, Fiber = 3 },
+		Station = "Workbench",
+		Time = 8,
 	},
 	WoodenSpear = {
 		Id = "WoodenSpear",
@@ -120,8 +157,12 @@ local RECIPES: { [string]: Recipe } = {
 
 -- Display order for the crafting menu (dictionaries have no order).
 local ORDER: { string } = {
+	"WoodAxe",
+	"WoodPickaxe",
 	"StoneAxe",
 	"StonePickaxe",
+	"IronAxe",
+	"IronPickaxe",
 	"WoodenSpear",
 	"HuntingBow",
 	"Arrow",

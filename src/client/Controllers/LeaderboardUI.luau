@@ -20,7 +20,7 @@ local UIState = require(script.Parent.UIState)
 
 local PANEL = "Leaderboard"
 local REFRESH_SECONDS = 30
-local MAX_ROWS = 50
+local VISIBLE_ROWS = 10 -- top 10 on screen; outside the top 10 the last slot is replaced by my pinned row
 local ROW_HEIGHT = 30
 local COLOR_ME = UIKit.COLOR_ACCENT_SOFT
 local RANK_COLORS: { [number]: Color3 } = {
@@ -256,6 +256,17 @@ function LeaderboardUI.Start()
 		UIKit.make("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 10 }, value)
 	end
 
+	local function isMyRow(data: any): boolean
+		return type(data) == "table"
+			and (
+				data.userId == localPlayer.UserId
+				or (
+					type(data.memberIds) == "table"
+					and table.find(data.memberIds, localPlayer.UserId) ~= nil
+				)
+			)
+	end
+
 	local function render(payload: any)
 		local def = LeaderboardConfig.ById[selected]
 		if not def then
@@ -267,23 +278,56 @@ function LeaderboardUI.Start()
 			then payload.rows
 			else {}
 		local available = type(payload) == "table" and payload.available == true
+		local mine = if type(payload) == "table" then payload.mine else nil
+		local mineHasScore = type(mine) == "table"
+			and (type(mine.rank) == "number" or type(mine.value) == "number")
+		-- Where am I inside the visible top 10? Outside it, the 10th slot is hidden and my row
+		-- is pinned at the very bottom of the list instead, so my position is always on screen.
+		local shownCount = math.min(#rows, VISIBLE_ROWS)
+		local mineVisible = false
+		for index = 1, shownCount do
+			if isMyRow(rows[index]) then
+				mineVisible = true
+				break
+			end
+		end
+		local pinMine = mineHasScore and not mineVisible
+		if pinMine and #rows >= VISIBLE_ROWS then
+			shownCount = VISIBLE_ROWS - 1 -- hide the last (10th) row to make room
+		end
 		clearRows()
-		local shown = math.min(#rows, MAX_ROWS)
-		for index = 1, shown do
+		for index = 1, shownCount do
 			local data = rows[index]
 			if type(data) == "table" then
 				addRow(index, data, localPlayer.UserId, def.Unit)
 			end
 		end
+		if pinMine then
+			local divider = UIKit.make("Frame", {
+				Size = UDim2.new(1, -6, 0, 1),
+				BackgroundColor3 = UIKit.COLOR_TRIM,
+				BackgroundTransparency = 0.35,
+				BorderSizePixel = 0,
+				LayoutOrder = 900,
+			}, list)
+			divider.Name = "MineDivider"
+			addRow(999, {
+				rank = if type(mine.rank) == "number" then mine.rank else "?",
+				userId = localPlayer.UserId,
+				name = localPlayer.DisplayName,
+				value = if type(mine.value) == "number" then mine.value else 0,
+				memberIds = { localPlayer.UserId },
+			}, localPlayer.UserId, def.Unit)
+		end
+		local shown = shownCount
 
-		local mine = if type(payload) == "table" then payload.mine else nil
 		if type(mine) == "table" and type(mine.rank) == "number" then
 			mineLabel.Text = `Kamu: peringkat {mine.rank}`
 				.. if type(mine.value) == "number"
 					then ` · {LeaderboardMath.FormatValue(def.Unit, mine.value)}`
 					else ""
 		elseif type(mine) == "table" and type(mine.value) == "number" then
-			mineLabel.Text = `Kamu: di luar {MAX_ROWS} besar · {LeaderboardMath.FormatValue(
+			mineLabel.Text = `Kamu: di luar {VISIBLE_ROWS} besar · {LeaderboardMath.FormatValue(
 				def.Unit,
 				mine.value
 			)}`

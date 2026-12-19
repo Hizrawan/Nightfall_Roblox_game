@@ -235,6 +235,14 @@ function LockerUI.Start()
 	end
 
 	local function open()
+		if panel.Visible then
+			return -- our own UIState.set below re-enters this handler; render once only
+		end
+		-- Another panel (ProfileUI) may ask for a specific tab before opening us.
+		local wantedTab = UIState.get("lockerTab")
+		if type(wantedTab) == "string" and TAB_NAMES[wantedTab] then
+			selected = wantedTab
+		end
 		panel.Visible = true
 		UIState.set("panel", PANEL)
 		message = ""
@@ -254,8 +262,15 @@ function LockerUI.Start()
 		end
 	end)
 	UIState.Changed:Connect(function(key: string, value: any)
-		if key == "panel" and value ~= PANEL then
+		if key == "panel" and value == PANEL and not panel.Visible then
+			open() -- opened by another panel (ProfileUI's asset / title shortcuts)
+		elseif key == "panel" and value ~= PANEL then
 			panel.Visible = false
+		elseif key == "lockerTab" and type(value) == "string" and TAB_NAMES[value] then
+			selected = value
+			if panel.Visible then
+				render()
+			end
 		end
 	end)
 	CosmeticController.Changed:Connect(function()

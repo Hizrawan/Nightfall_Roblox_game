@@ -53,6 +53,8 @@ local FOLDERS: { [string]: FolderInfo } = {
 
 local SPECS: { [string]: Spec } = {
 	-- Held tools (Authored = the Blender grip origin is the template pivot).
+	WoodAxe = { Folder = "Weapon", Axis = "Z", TargetLen = 4.2, Pivot = "Authored" },
+	WoodPickaxe = { Folder = "Weapon", Axis = "Z", TargetLen = 4.2, Pivot = "Authored" },
 	StoneAxe = { Folder = "Weapon", Axis = "Z", TargetLen = 4.2, Pivot = "Authored" },
 	StonePickaxe = { Folder = "Weapon", Axis = "Z", TargetLen = 4.2, Pivot = "Authored" },
 	IronAxe = { Folder = "Weapon", Axis = "Z", TargetLen = 4.2, Pivot = "Authored" },

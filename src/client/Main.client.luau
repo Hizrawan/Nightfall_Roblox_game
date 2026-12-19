@@ -48,6 +48,7 @@ local CONTROLLER_ORDER: { string } = {
 	"LeaderboardUI", -- "Papan Legenda" full panel over the physical boards on the lobby relic
 	"CosmeticController",
 	"LockerUI",
+	"ProfileUI", -- Profil: coins, badge, streak, title + assets (shortcuts into the Locker)
 	"EmoteBar",
 	"ShopController",
 	"ShopUI",

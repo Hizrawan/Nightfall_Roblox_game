@@ -80,6 +80,30 @@ def planks(n, w, total_w, thick, height, loc_z, mat, gap=0.06, axis="X", depth_a
 
 # --------------------------------------------------------------------- tools (held)
 
+@asset("WoodAxe", texture=256, collide="None", category="Tool")
+def wood_axe():
+    # Lv1 tool: a rough wooden head lashed to the handle (no metal, no stone).
+    parts = [
+        cyl(0.11, 3.2, loc=(0, -1.05, 0), rot=(90, 0, 0), verts=10, mat=wood("Y")),
+        cyl(0.16, 0.55, loc=(0, -2.3, 0), rot=(90, 0, 0), verts=10, mat=rope()),
+        box((0.5, 0.85, 0.95), loc=(0.12, -2.75, 0.1), rot=(0, 0, -5), mat=wood("Z")),
+        box((0.34, 0.55, 1.5), loc=(0.12, -3.25, 0.02), rot=(0, 0, -5), mat=darkwood("Z")),
+    ]
+    return join(parts, "Main")
+
+
+@asset("WoodPickaxe", texture=256, collide="None", category="Tool")
+def wood_pickaxe():
+    arc = [(-1.8, -2.68, -1.25), (-1.5, -2.75, -0.7), (-1.0, -2.85, -0.1), (0, -2.9, 0.3),
+           (1.0, -2.85, -0.1), (1.5, -2.75, -0.7), (1.8, -2.68, -1.25)]
+    parts = [
+        cyl(0.11, 3.2, loc=(0, -1.05, 0), rot=(90, 0, 0), verts=10, mat=wood("Y")),
+        cyl(0.17, 0.5, loc=(0, -2.5, 0.1), rot=(90, 0, 0), verts=10, mat=rope()),
+        tube(arc, 0.18, verts=8, mat=wood("X"), taper=0.5),
+    ]
+    return join(parts, "Main")
+
+
 @asset("StoneAxe", texture=256, collide="None", category="Tool")
 def stone_axe():
     parts = [

@@ -69,7 +69,9 @@ local NODES: { [string]: NodeSpec } = {
 		MaxHealth = 80,
 		BaseYield = 1,
 		ToolClass = "Pickaxe",
-		MinTier = 1,
+		-- Lv2 gate: Scrap is the metal for the Lv3 Iron tools, so it first needs a Stone
+		-- Pickaxe held. That closes the loop Wood (Lv1) -> Stone (Lv2) -> Scrap -> Iron (Lv3).
+		MinTier = 2,
 		Respawn = 5 * MINUTE,
 	},
 	FuelDrum = {
@@ -111,9 +113,12 @@ local NODES: { [string]: NodeSpec } = {
 }
 
 -- Tier 0 is bare hands. Higher tier = fewer hits and more items per hit (GDD 6.3).
+-- Lv1 Wood (1.5x), Lv2 Stone/Rock (2x), Lv3 Iron/Metal (2.75x) -- all PROPOSED.
 local TIERS: { [number]: TierSpec } = {
 	[0] = { Power = 20, YieldMultiplier = 1 },
 	[1] = { Power = 25, YieldMultiplier = 1.5 },
+	[2] = { Power = 35, YieldMultiplier = 2 },
+	[3] = { Power = 50, YieldMultiplier = 2.75 },
 }
 
 -- Nodes spawned per zone id when a session starts. The count is also the active cap for the

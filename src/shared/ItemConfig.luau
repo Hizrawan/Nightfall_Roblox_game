@@ -36,23 +36,63 @@ local ITEMS: { [string]: ItemDef } = {
 		Rarity = "Rare",
 	},
 
-	StoneAxe = {
-		Id = "StoneAxe",
+	-- Tool tiers (Gathering): Lv1 = Wood, Lv2 = Rock/Stone, Lv3 = Metal/Iron. The ids are kept
+	-- stable: StoneAxe / StonePickaxe are the Lv2 (rock) tools their Blender templates are named
+	-- after, and IronAxe / IronPickaxe are the Lv3 (metal) tools. Wood tools have no mesh template
+	-- yet, so CombatAnim falls back to its graybox build for them. Stats are PROPOSED.
+	WoodAxe = {
+		Id = "WoodAxe",
 		Kind = "Tool",
 		StackSize = 1,
 		Rarity = "Common",
 		ToolClass = "Axe",
 		Tier = 1,
+		MaxDurability = 60,
+	},
+	WoodPickaxe = {
+		Id = "WoodPickaxe",
+		Kind = "Tool",
+		StackSize = 1,
+		Rarity = "Common",
+		ToolClass = "Pickaxe",
+		Tier = 1,
+		MaxDurability = 60,
+	},
+	StoneAxe = {
+		Id = "StoneAxe",
+		Kind = "Tool",
+		StackSize = 1,
+		Rarity = "Uncommon",
+		ToolClass = "Axe",
+		Tier = 2,
 		MaxDurability = 100,
 	},
 	StonePickaxe = {
 		Id = "StonePickaxe",
 		Kind = "Tool",
 		StackSize = 1,
-		Rarity = "Common",
+		Rarity = "Uncommon",
 		ToolClass = "Pickaxe",
-		Tier = 1,
+		Tier = 2,
 		MaxDurability = 100,
+	},
+	IronAxe = {
+		Id = "IronAxe",
+		Kind = "Tool",
+		StackSize = 1,
+		Rarity = "Rare",
+		ToolClass = "Axe",
+		Tier = 3,
+		MaxDurability = 180,
+	},
+	IronPickaxe = {
+		Id = "IronPickaxe",
+		Kind = "Tool",
+		StackSize = 1,
+		Rarity = "Rare",
+		ToolClass = "Pickaxe",
+		Tier = 3,
+		MaxDurability = 180,
 	},
 	-- M5 crafting results. Stack sizes and durability are PROPOSED (GDD does not list them).
 	Machete = {

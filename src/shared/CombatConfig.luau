@@ -25,8 +25,13 @@ local FISTS: WeaponSpec = table.freeze({ Damage = 5, Range = 6, Cooldown = 0.8, 
 local WEAPONS: { [string]: WeaponSpec } = table.freeze({
 	Machete = table.freeze({ Damage = 28, Range = 7, Cooldown = 0.7, Wear = 1 }),
 	WoodenSpear = table.freeze({ Damage = 20, Range = 9, Cooldown = 1, Wear = 1 }),
+	-- Gathering tools also fight (PROPOSED): Lv1 Wood < Lv2 Stone < Lv3 Iron.
+	WoodAxe = table.freeze({ Damage = 8, Range = 6.5, Cooldown = 1, Wear = 1 }),
+	WoodPickaxe = table.freeze({ Damage = 7, Range = 6.5, Cooldown = 1, Wear = 1 }),
 	StoneAxe = table.freeze({ Damage = 12, Range = 6.5, Cooldown = 1, Wear = 1 }),
 	StonePickaxe = table.freeze({ Damage = 10, Range = 6.5, Cooldown = 1, Wear = 1 }),
+	IronAxe = table.freeze({ Damage = 18, Range = 6.5, Cooldown = 0.95, Wear = 1 }),
+	IronPickaxe = table.freeze({ Damage = 15, Range = 6.5, Cooldown = 0.95, Wear = 1 }),
 	-- Trial ranged weapon (GDD "Bow + Arrow" row, no stats yet): server hitscan ray, one Arrow
 	-- per accepted shot, damage falls off never (flat) for now. PROPOSED.
 	HuntingBow = table.freeze({
@@ -43,8 +48,12 @@ local SWING_ANIMS: { [string]: SwingAnim } = table.freeze({
 	Fists = table.freeze({ Style = "Punch", Windup = 0.09, Duration = 0.3 }),
 	Machete = table.freeze({ Style = "Slash", Windup = 0.12, Duration = 0.38 }),
 	WoodenSpear = table.freeze({ Style = "Thrust", Windup = 0.16, Duration = 0.45 }),
+	WoodAxe = table.freeze({ Style = "Chop", Windup = 0.16, Duration = 0.42 }),
+	WoodPickaxe = table.freeze({ Style = "Mine", Windup = 0.16, Duration = 0.42 }),
 	StoneAxe = table.freeze({ Style = "Chop", Windup = 0.16, Duration = 0.42 }),
 	StonePickaxe = table.freeze({ Style = "Mine", Windup = 0.16, Duration = 0.42 }),
+	IronAxe = table.freeze({ Style = "Chop", Windup = 0.15, Duration = 0.4 }),
+	IronPickaxe = table.freeze({ Style = "Mine", Windup = 0.15, Duration = 0.4 }),
 	-- Draw = nock, pull to the cheek, release on the strike frame.
 	HuntingBow = table.freeze({ Style = "Draw", Windup = 0.3, Duration = 0.6 }),
 })

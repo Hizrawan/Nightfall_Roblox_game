@@ -53,7 +53,7 @@ local GameConfig = {
 		GrantStarterTools = false, -- superseded by GameConfig.StarterKit (granted to every player); keep false to avoid duplicates
 		GrantClaimFlag = true, -- one Claim Flag on spawn so M6 can be tested without crafting first
 		GrantStarterMaterials = true, -- test materials so the whole recipe list can be crafted
-		StarterMaterials = { Wood = 60, Stone = 30, Fiber = 20, Scrap = 6 },
+		StarterMaterials = { Wood = 60, Stone = 30, Fiber = 20, Scrap = 14 }, -- enough Scrap for both Lv3 Iron tools
 		SurvivalTimeScale = 1, -- multiplies survival decay speed; 20 = empty in under 2 minutes
 		GrantSurvivalSupplies = true, -- some Food and Water on spawn so eating can be tested
 		GrantBuildingMaterials = true, -- extra raw materials so a small house can be built right away (M7)
@@ -656,12 +656,14 @@ local GameConfig = {
 	},
 
 	-- Items every player receives once when a session starts (and on a late join). Required now
-	-- that gathering only works while the right tool is HELD (ResourceService): the first
-	-- StoneAxe / StonePickaxe recipes need Wood + Stone, which needs those very tools. The bow is
-	-- here so the trial ranged weapon can be tried without crafting. All PROPOSED (GDD starter kit).
+	-- that gathering only works while the right tool is HELD (ResourceService): the Lv2 Stone
+	-- recipes need Wood + Stone, which needs those very tools. The pair handed out is the Lv1
+	-- Wood set, so the progression Wood (Lv1) -> Stone (Lv2) -> Iron (Lv3) starts on equal
+	-- footing. The bow is here so the trial ranged weapon can be tried without crafting.
+	-- All PROPOSED (GDD starter kit).
 	StarterKit = {
-		StoneAxe = 1,
-		StonePickaxe = 1,
+		WoodAxe = 1,
+		WoodPickaxe = 1,
 		HuntingBow = 1,
 		Arrow = 20,
 	},

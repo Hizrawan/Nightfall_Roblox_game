@@ -17,6 +17,8 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
+local KenneyAnimConfig = require(ReplicatedStorage.Shared.KenneyAnimConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local MonsterAnim = require(script.Parent.MonsterAnim)
@@ -536,7 +538,16 @@ local function buildTool(weaponId: string, hand: BasePart, isR15: boolean): { In
 				Enum.Material.Slate
 			)
 		)
-	elseif weaponId == "StoneAxe" then
+	elseif weaponId == "WoodAxe" or weaponId == "StoneAxe" or weaponId == "IronAxe" then
+		-- Lv1 Wood / Lv2 Stone / Lv3 Iron heads share one silhouette, tinted by material.
+		local headColor = if string.sub(weaponId, 1, 4) == "Wood"
+			then wood
+			elseif string.sub(weaponId, 1, 4) == "Iron" then metal
+			else stone
+		local headMaterial = if string.sub(weaponId, 1, 4) == "Wood"
+			then Enum.Material.Wood
+			elseif string.sub(weaponId, 1, 4) == "Iron" then Enum.Material.Metal
+			else Enum.Material.Slate
 		table.insert(
 			parts,
 			weldPart(
@@ -553,8 +564,8 @@ local function buildTool(weaponId: string, hand: BasePart, isR15: boolean): { In
 				hand,
 				Vector3.new(0.45, 1.15, 0.42),
 				CFrame.new(0.3, drop, -2.75),
-				stone,
-				Enum.Material.Slate
+				headColor,
+				headMaterial
 			)
 		)
 	elseif weaponId == "HuntingBow" then
@@ -590,7 +601,15 @@ local function buildTool(weaponId: string, hand: BasePart, isR15: boolean): { In
 				Enum.Material.SmoothPlastic
 			)
 		)
-	elseif weaponId == "StonePickaxe" then
+	elseif weaponId == "WoodPickaxe" or weaponId == "StonePickaxe" or weaponId == "IronPickaxe" then
+		local headColor = if string.sub(weaponId, 1, 4) == "Wood"
+			then wood
+			elseif string.sub(weaponId, 1, 4) == "Iron" then metal
+			else stone
+		local headMaterial = if string.sub(weaponId, 1, 4) == "Wood"
+			then Enum.Material.Wood
+			elseif string.sub(weaponId, 1, 4) == "Iron" then Enum.Material.Metal
+			else Enum.Material.Slate
 		table.insert(
 			parts,
 			weldPart(
@@ -607,8 +626,8 @@ local function buildTool(weaponId: string, hand: BasePart, isR15: boolean): { In
 				hand,
 				Vector3.new(2.0, 0.38, 0.42),
 				CFrame.new(0, drop, -2.8),
-				stone,
-				Enum.Material.Slate
+				headColor,
+				headMaterial
 			)
 		)
 	end
@@ -866,12 +885,94 @@ local SWING_POSES: { [string]: { windup: Pose, strike: Pose } } = {
 	},
 }
 
+-- Kenney clips (KenneyAnimConfig): retargeted + uploaded Roblox animations. An empty
+-- AnimationId means "not uploaded yet" and playKenney returns false, so the caller keeps the
+-- procedural pose below. A filled id plays on the real rig through the Animator at Action
+-- priority, time-stretched to fitTo seconds so it lands on the same frame the server resolved.
+-- Presentation only, exactly like the procedural clips.
+local kenneyAnimations: { [string]: Animation } = {}
+
+local function playKenney(
+	character: Model,
+	clipId: string,
+	fitTo: number?,
+	props: { Instance }?
+): boolean
+	local clip = KenneyAnimConfig.Clips[clipId]
+	local ownedProps = props or {}
+	if not clip or clip.AnimationId == "" or clip.AnimationId == "rbxassetid://0" then
+		destroyProps(ownedProps)
+		return false
+	end
+	local humanoidInstance = character:FindFirstChildOfClass("Humanoid")
+	local humanoid: Humanoid? = if humanoidInstance and humanoidInstance:IsA("Humanoid")
+		then humanoidInstance
+		else nil
+	if not humanoid or rigNameOf(character) ~= "R15" then
+		-- The uploaded clips are R15 KeyframeSequences; R6 characters keep the procedural poses.
+		destroyProps(ownedProps)
+		return false
+	end
+	local foundAnimator = humanoid:FindFirstChildOfClass("Animator")
+	local animator: Animator = if foundAnimator and foundAnimator:IsA("Animator")
+		then foundAnimator
+		else Instance.new("Animator")
+	animator.Parent = humanoid
+	local anim = kenneyAnimations[clipId]
+	if not anim then
+		anim = Instance.new("Animation")
+		anim.Name = "Kenney_" .. clipId
+		anim.AnimationId = clip.AnimationId
+		kenneyAnimations[clipId] = anim
+	end
+	local ok, loaded = pcall(function()
+		return animator:LoadAnimation(anim)
+	end)
+	if not ok or not loaded then
+		destroyProps(ownedProps)
+		return false
+	end
+	local track = loaded :: AnimationTrack
+	local length = math.max(track.Length, 0.1)
+	stopClip(character, 0.06)
+	local token = (tokens[character] or 0) + 1
+	tokens[character] = token
+	track.Priority = Enum.AnimationPriority.Action
+	track.Looped = false
+	if fitTo and fitTo > 0 then
+		track:AdjustSpeed(math.clamp(length / fitTo, 0.25, 4))
+	end
+	track:Play(0.06, 1, 1)
+	local activeClip: ActiveClip =
+		{ token = token, kind = "Kenney_" .. clipId, track = track, props = ownedProps }
+	active[character] = activeClip
+	task.delay((fitTo or length) + 0.08, function()
+		if active[character] == activeClip and tokens[character] == token then
+			active[character] = nil
+			pcall(function()
+				track:Stop(0.08)
+			end)
+			destroyProps(ownedProps)
+		end
+	end)
+	return true
+end
+
 local function swingAction(attacker: Player, weaponId: string?)
 	local character = attacker.Character
 	if not character then
 		return
 	end
 	local cfg = CombatConfig.GetSwingAnimation(weaponId)
+	-- A retargeted Kenney clip, when uploaded, replaces the procedural swing for this style.
+	local kenneyClip = KenneyAnimConfig.SwingClip(cfg.Style)
+	if
+		kenneyClip
+		and KenneyAnimConfig.IsReady(kenneyClip)
+		and playKenney(character, kenneyClip, cfg.Duration, propsFor(character, weaponId))
+	then
+		return
+	end
 	local poses = SWING_POSES[cfg.Style]
 	if not poses then
 		poses = SWING_POSES.Punch
@@ -897,10 +998,12 @@ local function gatherAction(character: Model, weaponId: string?, nodeType: strin
 	local variant: string
 	local windup: Pose
 	local strike: Pose
-	if weaponId == "StoneAxe" then
+	-- Any tier of axe/pickaxe gathers with the Chop/Mine poses (Lv1 Wood .. Lv3 Iron alike).
+	local heldDef = if weaponId then ItemConfig.Get(weaponId) else nil
+	if heldDef and heldDef.ToolClass == "Axe" then
 		variant = "Chop"
 		windup, strike = SWING_POSES.Chop.windup, SWING_POSES.Chop.strike
-	elseif weaponId == "StonePickaxe" then
+	elseif heldDef and heldDef.ToolClass == "Pickaxe" then
 		variant = "Mine"
 		windup, strike = SWING_POSES.Mine.windup, SWING_POSES.Mine.strike
 	elseif nodeType == "Tree" then
@@ -958,6 +1061,16 @@ local function gatherAction(character: Model, weaponId: string?, nodeType: strin
 		}
 	end
 	local w, s = windup, strike
+	-- Bare-hand gathering bends to the ground: the retargeted Kenney InteractGround clip fits
+	-- that better than the poses when it has been uploaded. Tool gathers keep Chop/Mine.
+	if
+		variant ~= "Chop"
+		and variant ~= "Mine"
+		and KenneyAnimConfig.IsReady("InteractGround")
+		and playKenney(character, "InteractGround", GATHER_DURATION, propsFor(character, weaponId))
+	then
+		return
+	end
 	local function poseFn(alpha: number): Pose
 		return swingPose(alpha, GATHER_WINDUP, GATHER_DURATION, w, s)
 	end
@@ -1264,7 +1377,21 @@ local function onPlayerAction(player: Player, payload: Types.ActionAnimationPayl
 	else
 		local def = SIMPLE_ACTIONS[action]
 		if def then
-			playClip(character, action, def.duration, false, def.pose)
+			-- Retargeted Kenney clips replace the matching simple actions once uploaded.
+			local kenneyFor: { [string]: string } = {
+				Death = "Death",
+				Interact = "InteractStanding",
+				Extract = "InteractStanding",
+				Loot = "InteractGround",
+			}
+			local done = false
+			local clipId = kenneyFor[action]
+			if clipId and KenneyAnimConfig.IsReady(clipId) then
+				done = playKenney(character, clipId, def.duration)
+			end
+			if not done then
+				playClip(character, action, def.duration, false, def.pose)
+			end
 		end
 	end
 end

@@ -644,3 +644,56 @@ pill is hidden while the Lobby panel is open and stays hidden when inside the bo
 `lobby.joinStartBox` shortened in id + en. Verified in Play: small pill at bottom centre (clear of
 RankHUD/menu), close hid it, entering the box opened the Lobby panel + hid it, leaving reset and
 showed the hint again. Studio status: `docs/UI_SHOP_LEADERBOARD_STUDIO_TEST.md`.
+
+Tools Lv1-3 + Kenney anims/assets + Profile + Leaderboard pinned row (19 Dec 2026; stylua + selene
+clean on touched files, luau-lsp no new diagnostics in the new files (globalTypes.d.luau absent
+again), `tests/run` 120 passed, mission/tutorial/leaderboard/cosmetic tests pass, shop_service
+still 4 pre-existing rotation failures, release_check passes; VERIFIED in Studio Play where
+noted, place saved v198):
+(1) Axe/Pickaxe tiers: Lv1 Wood (`WoodAxe`/`WoodPickaxe`, Tier 1, Hand recipes Wood2+Fiber2), Lv2
+Rock = the existing `StoneAxe`/`StonePickaxe` ids (Tier 1 -> 2, Uncommon; ids kept because the
+Blender templates carry those names), Lv3 Metal = `IronAxe`/`IronPickaxe` (Tier 3, Rare, Workbench,
+Scrap 8/10). `ResourceConfig.Tiers` gains [2]/[3] (Power 35/50, Yield 2/2.75x) and ScrapPile
+`MinTier` 1 -> 2, closing the loop Wood -> Stone -> Scrap -> Iron. StarterKit now hands out the
+Wood pair (SessionService guard accepts WoodAxe or StoneAxe); Dev starter Scrap 6 -> 14. Combat
+stats + swing anims added for all six; CombatAnim graybox heads are material-tinted per tier and
+gather poses now key off `ItemConfig.ToolClass` instead of the two Stone ids. Wood GLBs built with
+the Blender pipeline (`art/out/glb/WoodAxe.glb` 768 tris, `WoodPickaxe.glb` 660 tris; defs in
+`assets_nightfall.py`, SPECS in PropModelInstaller). NOT uploaded yet: the Assistant's local file
+access blocks `art/out/glb` for Open Cloud (Studio must insert/install the two GLBs manually;
+`install("WoodAxe")` / `install("WoodPickaxe")`), so Studio Play still uses the graybox fallback.
+Studio Play verified: starter kit, all 6 tool recipes listed/craftable, Wood Pickaxe gathers Tree,
+Wood Pickaxe rejected on ScrapPile (needs tier 2), Stone Pickaxe gathers ScrapPile, prompt texts
+Chop/Salvage, attack works with the tool held.
+(2) Kenney animations: `src/shared/KenneyAnimConfig.luau` wires 6 clips (Attack, Punch, Shoot,
+Death, InteractStanding, InteractGround) into CombatAnim via `playKenney` (Animator at Action
+priority, time-stretched to the server-resolved frame; R15 only, procedural fallback for R6 or an
+empty id). The FBXs animate Kenney's own `Root` IK rig, not R6/R15; all 6 were retargeted onto R15
+in Blender (world-rotation deltas + rest limb alignment, root motion scaled to R15 hips, 30 fps
+linear keys) and uploaded as Animation assets via Studio `AssetService:CreateAssetAsync`
+(ids in KenneyAnimConfig: Attack 102868345085135, Punch 76514795693997, Shoot 138740351604874,
+Death 84241443149958, InteractStanding 130879134305543, InteractGround 81358344845301). First
+upload attempt can time out; retry succeeds. Studio Play verified: all six load at their measured
+lengths through AnimationClipProvider, Kenney_Attack plays on a weapon swing and Kenney_Shoot on
+bow fire at Action priority/weight 1. Selection + rejection reasons (locomotion = Roblox default
+Animate, crouch/kick/racing unused) and the retarget recipe: `docs/KENNEY_ANIMATIONS.md`.
+(3) Asset audit of all ~54 packs in `docs/ASSET_AUDIT.md`: implement Survival Kit (camp set,
+chest->StorageChest, tool fallbacks), Pirate (Shipwreck), Graveyard (Ruins), selectively Nature/
+Food/Furniture/Town/Dungeon props; later Cube Pets/characters/TD/Factory; reject Weapon (modern
+guns), cars/space/city/holiday/mini packs. Style-mixing warning included; nothing auto-wired.
+(4) `ProfileUI` (menu "Profil", left col 0 row 2, registered after LockerUI): header (name, level,
+XP), Uang Saya (Coins), Gelar Dipakai (equipped Nametag title + "GANTI GELAR DI LOCKER"), Badge
+Saya ([x]/[ ] over all AchievementConfig entries + count), Streak Harian (DailyReward streak/
+claimable + claim shortcut through DailyRewardController), Aset Saya (owned per category +
+equipped summary + "LIHAT DI LOCKER"). Display only; re-requests Progression/Cosmetics/Daily on
+open and re-renders on their Changed signals. LockerUI gained the open-by-other-panel path:
+UIState panel=="Locker" opens it, UIState "lockerTab" pre-selects the tab (guarded against the
+re-entrant UIState.set). Title button opens Locker at the Nametag tab, assets button at the
+current tab. Studio Play verified: all sections render and both locker buttons switch to Locker.
+(5) LeaderboardUI pinned mine row: shows at most VISIBLE_ROWS = 10 (was 50 + scroll); when the
+player has a score but is not visible in the shown rows (outside the top 10, or a board shorter
+than 10 rows where the player is absent), a divider is drawn and the player's own row (real
+rank/value, gold-highlighted) is pinned last; the 10th ordinary row is hidden only when 10 rows
+exist. Inside the top 10 nothing changes (own row already highlighted); the "Kamu: ..." footer
+line stays. Studio Play verified with synthetic LeaderboardData: 10 rows/rank 42, 12 rows/rank 4,
+3 rows/rank 27, and a value-only mine entry all render as intended.
