@@ -322,6 +322,17 @@ local function updateNodeBars()
 	for _, instance in CollectionService:GetTagged("ResourceNode") do
 		if instance:IsA("Model") and instance.Parent then
 			local model = instance
+			-- Health bars only for wood (trees) and stone (rock); other resource nodes stay
+			-- the plain prompt-less/hit nodes they were before.
+			local nodeType = model:GetAttribute("NodeType")
+			if nodeType ~= "Tree" and nodeType ~= "PineTree" and nodeType ~= "Rock" then
+				local old = nodeBars[model]
+				if old then
+					old.gui:Destroy()
+					nodeBars[model] = nil
+				end
+				continue
+			end
 			local health = model:GetAttribute("Health")
 			local maxHealth = model:GetAttribute("MaxHealth")
 			if typeof(health) == "number" and typeof(maxHealth) == "number" and maxHealth > 0 then

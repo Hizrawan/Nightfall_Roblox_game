@@ -129,8 +129,9 @@ local GameConfig = {
 		-- after this delay while the client plays the fall / shatter animation locally.
 		BreakHideDelay = 0.8,
 		DepletedTransparency = 1, -- broken nodes are fully hidden until respawn
-		-- Broken nodes leave a physical loot drop on the ground: it must be collected
-		-- (ProximityPrompt) before the items enter the bag. No node grants items per hit.
+		-- Wood (trees) and Stone (rocks) leave a physical loot drop on the ground: it must be
+		-- collected (ProximityPrompt) before the items enter the bag. Other resource nodes
+		-- still grant their yield straight to the bag, with no health bar.
 		DropPickupDistance = 10, -- studs from the character to the drop the server accepts
 		DropLifetime = 180, -- seconds before an uncollected drop despawns
 		DropRateLimit = { Max = 8, Window = 2 }, -- pickup triggers per player per window

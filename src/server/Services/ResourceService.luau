@@ -50,6 +50,13 @@ local TAG_DROP = "ResourceDrop"
 local SOFT_CAP_WINDOW = 60
 local PLACEMENT_ATTEMPTS = 40
 local MAX_AIM_DISTANCE = 700
+-- Only wood (tree) and stone (rock) leave a physical bundle to collect; every other node keeps
+-- the old behaviour of putting its yield straight into the bag on each hit.
+local PHYSICAL_DROP_TYPES: { [string]: boolean } = {
+	Tree = true,
+	PineTree = true,
+	Rock = true,
+}
 
 local config = GameConfig.Resources
 local rng = Random.new()
@@ -621,10 +628,17 @@ local function spawnDrop(nodeModel: Model, state: NodeState, pending: PendingYie
 	local box, size = nodeModel:GetBoundingBox()
 	local centre = box.Position
 	local angle = rng:NextNumber(0, math.pi * 2)
-	local radius = math.clamp(math.max(size.X, size.Z) * 0.5 + 0.6, 2.0, 5.0)
+	-- Trees: just outside the trunk (their box is mostly canopy). Rock: just outside the boulder.
+	local radius = if state.spec.NodeType == "Tree" or state.spec.NodeType == "PineTree"
+		then 2.6
+		else math.clamp(math.max(size.X, size.Z) * 0.5 + 0.8, 2.6, 4.2)
 	local x = centre.X + math.cos(angle) * radius
 	local z = centre.Z + math.sin(angle) * radius
-	local hit = groundRaycast(x, z)
+	local groundParams = RaycastParams.new()
+	groundParams.FilterType = Enum.RaycastFilterType.Include
+	groundParams.FilterDescendantsInstances = { workspace.Terrain }
+	local hit = workspace:Raycast(Vector3.new(x, 400, z), Vector3.new(0, -800, 0), groundParams)
+	-- Terrain only (never a world prop): the bundle must land on walkable ground at the node.
 	local position = if hit and hit.Material ~= Enum.Material.Water
 		then hit.Position
 		else Vector3.new(x, centre.Y - size.Y * 0.5, z)
@@ -908,13 +922,26 @@ local function gatherAttempt(player: Player, aim: unknown)
 		return
 	end
 
-	-- Every landed hit accumulates yield for the node's physical loot drop. Nothing enters the
-	-- bag per hit: when the node breaks, the bundle appears on the ground and the player has to
-	-- collect it (ProximityPrompt in pickupDrop). The bag is checked there instead.
+	-- Wood and stone leave a physical bundle on the ground: their hits only damage the node and
+	-- accumulate the drop, which is collected later through its ProximityPrompt. Every other
+	-- resource keeps the old direct-to-bag yield, with the bag checked before the node is hit.
+	local physical = PHYSICAL_DROP_TYPES[spec.NodeType] == true
 	local qty = yieldFor(player, spec, tierSpec.YieldMultiplier)
+	local added = 0
+	if not physical then
+		if not InventoryService.CanAdd(player, spec.ItemId, qty) then
+			sendFailure(player, spec.NodeType, "InventoryFull")
+			return
+		end
+		added = InventoryService.AddItem(player, spec.ItemId, qty)
+		if added <= 0 then
+			sendFailure(player, spec.NodeType, "InventoryFull")
+			return
+		end
+	end
 	local entry = softCap[player]
 	if entry then
-		entry.count += qty
+		entry.count += if physical then qty else added
 	end
 	lastGather[player] = now
 
@@ -923,19 +950,30 @@ local function gatherAttempt(player: Player, aim: unknown)
 		- tierSpec.Power
 	local depleted = health <= 0
 
-	local pending = pendingYield[nodeState.nodeId]
-	if pending then
-		pending.qty += qty
+	if physical then
+		local pending = pendingYield[nodeState.nodeId]
+		if pending then
+			pending.qty += qty
+		else
+			pending = { itemId = spec.ItemId, qty = qty, nodeType = spec.NodeType }
+			pendingYield[nodeState.nodeId] = pending
+		end
+		if depleted then
+			spawnDrop(model, nodeState, pending)
+			pendingYield[nodeState.nodeId] = nil
+			deplete(model, nodeState)
+		else
+			model:SetAttribute("Health", health)
+		end
 	else
-		pending = { itemId = spec.ItemId, qty = qty, nodeType = spec.NodeType }
-		pendingYield[nodeState.nodeId] = pending
-	end
-	if depleted then
-		spawnDrop(model, nodeState, pending)
-		pendingYield[nodeState.nodeId] = nil
-		deplete(model, nodeState)
-	else
-		model:SetAttribute("Health", health)
+		if depleted then
+			deplete(model, nodeState)
+		else
+			model:SetAttribute("Health", health)
+		end
+		local payload: Types.GatherFeedbackPayload =
+			{ ok = true, nodeType = spec.NodeType, itemId = spec.ItemId, qty = added }
+		feedbackRemote:FireClient(player, payload)
 	end
 
 	ActionAnim.Player(player, "Gather", { nodeType = spec.NodeType, weaponId = heldItemId })
@@ -945,6 +983,9 @@ local function gatherAttempt(player: Player, aim: unknown)
 	local centre = model:GetBoundingBox().Position
 	local point: Vector3 = if aimPointNear(aim, centre) then aim :: Vector3 else centre
 	nodeRemote:FireAllClients(nodePayload(nodeState, health, depleted, nil, point))
+	if not physical then
+		ResourceService.Gathered:Fire(player, spec.NodeType, spec.ItemId, added)
+	end
 end
 
 -- ---------------------------------------------------------------------------
