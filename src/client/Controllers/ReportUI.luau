@@ -36,30 +36,52 @@ function ReportUI.Start()
 	local resultRemote = Remotes.get("ReportResult")
 	local localPlayer = Players.LocalPlayer
 
-	local gui = UIKit.make(
-		"ScreenGui",
-		{ Name = "ReportUI", ResetOnSpawn = false },
-		localPlayer:WaitForChild("PlayerGui")
-	)
+	local gui = UIKit.make("ScreenGui", {
+		Name = "ReportUI",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 9,
+	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
 	local toggle = UIKit.menuButton(gui, Locale.get("menu.report"), "right", 0, 1)
+	toggle.ZIndex = 10
 
-	local panel = UIKit.make("ScrollingFrame", {
-		Position = UDim2.fromOffset(12, 160),
-		Size = UDim2.fromOffset(340, 420),
-		BackgroundColor3 = UIKit.COLOR_PANEL,
+	local closePanel: () -> () = function() end
+	local panel = UIKit.stationPanel(gui, {
+		Name = "Panel",
+		Width = 0.48,
+		Height = 0.84,
+		MaxW = 600,
+		MaxH = 700,
+		MinW = 300,
+		MinH = 320,
+		OnClose = function()
+			closePanel()
+		end,
+	})
+	closePanel = function()
+		panel.Visible = false
+	end
+	UIKit.flourishTitle(panel, "LAPOR", {
+		Position = UDim2.fromOffset(36, 2),
+		Size = UDim2.new(1, -72, 0, 32),
+	})
+	local list = UIKit.make("ScrollingFrame", {
+		Position = UDim2.fromOffset(4, 40),
+		Size = UDim2.new(1, -8, 1, -46),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 6,
-		Visible = false,
-	}, gui)
+	}, panel)
 	UIKit.make(
 		"UIListLayout",
 		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
-		panel
+		list
 	)
-	UIKit.panelChrome(panel)
 
 	local selectedId: number? = nil
 	local selectedCategory: string? = nil
@@ -73,19 +95,24 @@ function ReportUI.Start()
 			BackgroundColor3 = color,
 			TextColor3 = if color == UIKit.COLOR_ACCENT
 				then UIKit.COLOR_TEXT_DARK
+				elseif color == COLOR_OFF then UIKit.COLOR_MUTED
 				else UIKit.COLOR_TEXT,
+			BorderSizePixel = 0,
 			TextSize = 15,
-			Font = Enum.Font.GothamMedium,
+			Font = UIKit.FONT_STRONG,
 			Text = text,
 			LayoutOrder = order,
-		}, panel)
+			AutoButtonColor = false,
+		}, list)
+		UIKit.corner(b, UIKit.RADIUS_PILL)
+		UIKit.stroke(b, UIKit.COLOR_TRIM, 1, 0.5)
 		b.Activated:Connect(onClick)
 		return b
 	end
 
 	local render: () -> ()
 	function render()
-		for _, child in panel:GetChildren() do
+		for _, child in list:GetChildren() do
 			if
 				not child:IsA("UIListLayout")
 				and not child:IsA("UIPadding")
@@ -100,12 +127,6 @@ function ReportUI.Start()
 			order += 1
 			return order
 		end
-		UIKit.makeLabel("LAPORKAN PEMAIN", panel, {
-			Size = UDim2.new(1, 0, 0, 26),
-			Font = UIKit.FONT_DISPLAY,
-			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-			LayoutOrder = nextOrder(),
-		})
 		local note = UIKit.makeLabel(
 			"Laporan dicatat untuk ditinjau admin. Laporan palsu bisa membuatmu dibatasi.",
 			panel,
@@ -119,7 +140,7 @@ function ReportUI.Start()
 		note.TextScaled = false
 		note.TextSize = 14
 
-		UIKit.makeLabel("1. Pilih pemain", panel, {
+		UIKit.makeLabel("1. Pilih pemain", list, {
 			Size = UDim2.new(1, 0, 0, 22),
 			Font = UIKit.FONT_TITLE,
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
@@ -150,14 +171,14 @@ function ReportUI.Start()
 			selectedId = nil
 		end
 		if others == 0 then
-			UIKit.makeLabel("Tidak ada pemain lain di server ini.", panel, {
+			UIKit.makeLabel("Tidak ada pemain lain di server ini.", list, {
 				Size = UDim2.new(1, 0, 0, 22),
 				TextColor3 = UIKit.COLOR_MUTED,
 				LayoutOrder = nextOrder(),
 			})
 		end
 
-		UIKit.makeLabel("2. Pilih kategori", panel, {
+		UIKit.makeLabel("2. Pilih kategori", list, {
 			Size = UDim2.new(1, 0, 0, 22),
 			Font = UIKit.FONT_TITLE,
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
@@ -196,7 +217,7 @@ function ReportUI.Start()
 		)
 		send.Active = ready
 
-		local label = UIKit.makeLabel(status, panel, {
+		local label = UIKit.makeLabel(status, list, {
 			Size = UDim2.new(1, 0, 0, 40),
 			TextWrapped = true,
 			TextColor3 = statusColor,

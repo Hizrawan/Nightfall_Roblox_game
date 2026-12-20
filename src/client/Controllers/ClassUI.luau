@@ -1,6 +1,7 @@
 --!strict
--- ClassUI (L12): the lobby class panel, opened by the "Class" button or the Class station. One card per class:
--- what each level gives, then select / unlock / upgrade. Buying with Coins needs a second tap.
+-- ClassUI (L12): the lobby class panel as a centered panel, opened by the "Class" button or the
+-- Class station. One card per class: what each level gives, then select / unlock / upgrade.
+-- Buying with Coins needs a second tap.
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -11,6 +12,10 @@ local Locale = require(ReplicatedStorage.Shared.Locale)
 local ClassController = require(script.Parent.ClassController)
 local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
+
+local COLOR_ROBUX = Color3.fromRGB(176, 42, 58)
+local COLOR_ROBUX_HOVER = Color3.fromRGB(198, 62, 78)
 
 local REASONS: { [string]: string } = {
 	NotInLobby = "Class hanya bisa diubah di lobby.",
@@ -26,22 +31,26 @@ local ClassUI = {}
 
 function ClassUI.Start()
 	local localPlayer = Players.LocalPlayer
-	local gui = UIKit.make(
-		"ScreenGui",
-		{ Name = "ClassUI", ResetOnSpawn = false },
-		localPlayer:WaitForChild("PlayerGui")
-	)
+	local gui = UIKit.make("ScreenGui", {
+		Name = "ClassUI",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 9, -- above the HUD/menu buttons, below the lobby modal (10)
+	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
-	local height = UIKit.touchHeight(44, gui)
+	local height = UIKit.touchHeight(36, gui)
 
 	local function button(text: string, props: { [string]: any }, parent: Instance): any
 		local created = UIKit.make("TextButton", {
-			BackgroundColor3 = UIKit.COLOR_ACCENT,
+			BackgroundColor3 = Color3.new(1, 1, 1),
 			TextColor3 = UIKit.COLOR_TEXT_DARK,
-			TextSize = 15,
-			Font = Enum.Font.GothamMedium,
+			TextSize = 14,
+			Font = UIKit.FONT_STRONG,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
 			Text = text,
 		}, parent)
+		UIKit.corner(created, UIKit.RADIUS_PILL)
 		for key, value in props do
 			created[key] = value
 		end
@@ -49,46 +58,54 @@ function ClassUI.Start()
 	end
 
 	local toggle = UIKit.menuButton(gui, Locale.get("menu.class"), "right", 0, 3)
-	local panel = UIKit.make("Frame", {
-		Position = UDim2.fromOffset(12, 160),
-		Size = UDim2.fromOffset(460, 480),
-		BackgroundColor3 = UIKit.COLOR_PANEL,
-		Visible = false,
-	}, gui)
-	UIKit.panelChrome(panel)
-	local header = UIKit.makeLabel("", panel, {
-		Position = UDim2.fromOffset(10, 6),
-		Size = UDim2.new(1, -20 - height, 0, height),
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+	toggle.ZIndex = 10
+	local closePanel: () -> () = function() end
+	local panel = UIKit.stationPanel(gui, {
+		Name = "Panel",
+		Width = 0.64,
+		Height = 0.88,
+		MaxW = 840,
+		MaxH = 720,
+		MinW = 340,
+		MinH = 360,
+		OnClose = function()
+			closePanel()
+		end,
 	})
-	local close = button("X", {
-		Position = UDim2.new(1, -height - 6, 0, 6),
-		Size = UDim2.fromOffset(height, height),
-		BackgroundColor3 = UIKit.COLOR_CARD,
-		TextColor3 = UIKit.COLOR_TEXT,
-	}, panel)
-	UIKit.corner(close, UIKit.RADIUS_SM)
-	UIKit.stroke(close, nil, UIKit.STROKE, 0.45)
-	UIKit.hover(close)
+
+	UIKit.flourishTitle(panel, Locale.get("menu.class"), {
+		Position = UDim2.fromOffset(36, 2),
+		Size = UDim2.new(1, -72, 0, 32),
+	})
+	local header = UIKit.makeLabel("", panel, {
+		Position = UDim2.fromOffset(8, 38),
+		Size = UDim2.new(1, -16, 0, 22),
+		TextSize = 13,
+		TextColor3 = UIKit.COLOR_MUTED,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
 	local list = UIKit.make("ScrollingFrame", {
-		Position = UDim2.fromOffset(6, height + 12),
-		Size = UDim2.new(1, -12, 1, -(height + 46)),
+		Position = UDim2.fromOffset(4, 66),
+		Size = UDim2.new(1, -8, 1, -98),
 		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 6,
 	}, panel)
 	UIKit.make(
 		"UIListLayout",
-		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
+		{ Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder },
 		list
 	)
 	local footer = UIKit.makeLabel("", panel, {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 10, 1, -6),
-		Size = UDim2.new(1, -20, 0, 20),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -6),
+		Size = UDim2.new(1, -24, 0, 20),
+		TextSize = 12,
 		TextColor3 = UIKit.COLOR_MUTED,
+		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 
 	local confirming = "" -- "<classId>:<level>" waiting for the second tap
@@ -100,7 +117,7 @@ function ClassUI.Start()
 		local state = ClassController.Get()
 		header.Text = `Rank {state.rank}  |  {state.coins} Coins`
 		for _, child in list:GetChildren() do
-			if child:IsA("Frame") then
+			if child:IsA("GuiObject") then
 				child:Destroy()
 			end
 		end
@@ -108,47 +125,95 @@ function ClassUI.Start()
 		for order, classId in ClassConfig.Order do
 			local def = ClassConfig.Classes[classId]
 			local owned = state.classes[classId] or 0
+			local active = state.activeClass == classId
 			local card = UIKit.make("Frame", {
 				LayoutOrder = order,
-				Size = UDim2.new(1, -8, 0, 92 + height),
+				Size = UDim2.new(1, -8, 0, 100 + height),
 				BackgroundColor3 = UIKit.COLOR_CARD,
+				BorderSizePixel = 0,
 			}, list)
-			local active = state.activeClass == classId
-			UIKit.makeLabel(
-				`{def.Name} ({def.Role})  Lv {owned}/{ClassConfig.MaxLevel}{if active
-					then "  [aktif]"
-					else ""}`,
+			UIKit.corner(card, UIKit.RADIUS_MD)
+			UIKit.glassBody(card)
+			UIKit.corner(card, UIKit.RADIUS_MD)
+			UIKit.stroke(
 				card,
-				{ Position = UDim2.fromOffset(8, 4), Size = UDim2.new(1, -16, 0, 22) }
+				if active then UIKit.COLOR_GOLD else UIKit.COLOR_EDGE,
+				if active then 1.5 else 1,
+				if active then 0.1 else 0.4
 			)
+			UIKit.makeLabel(`{def.Name}  ·  {def.Role}`, card, {
+				Position = UDim2.fromOffset(12, 6),
+				Size = UDim2.new(1, -150, 0, 24),
+				Font = UIKit.FONT_TITLE,
+				TextSize = 18,
+				TextColor3 = if active then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_TEXT,
+			})
+			UIKit.makeLabel(`Lv {owned}/{ClassConfig.MaxLevel}`, card, {
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -(if active then 86 else 12), 0, 8),
+				Size = UDim2.fromOffset(96, 20),
+				Font = UIKit.FONT_STRONG,
+				TextSize = 12,
+				TextColor3 = UIKit.COLOR_GOLD,
+				TextXAlignment = Enum.TextXAlignment.Right,
+			})
+			if active then
+				local badge = UIKit.makeLabel("AKTIF", card, {
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.new(1, -10, 0, 7),
+					Size = UDim2.fromOffset(68, 22),
+					BackgroundColor3 = Color3.new(1, 1, 1),
+					BorderSizePixel = 0,
+					Font = UIKit.FONT_STRONG,
+					TextSize = 11,
+					TextColor3 = UIKit.COLOR_TEXT_DARK,
+					TextXAlignment = Enum.TextXAlignment.Center,
+				})
+				UIKit.corner(badge, UIKit.RADIUS_PILL)
+				UIKit.goldGradient(badge, 90)
+			end
 			for index, step in def.Levels do
 				UIKit.makeLabel(
 					`{if index <= owned then "[x]" else "[ ]"} {index}. {step.Text}`,
 					card,
 					{
-						Position = UDim2.fromOffset(8, 8 + index * 20),
-						Size = UDim2.new(1, -16, 0, 18),
+						Position = UDim2.fromOffset(12, 30 + (index - 1) * 18),
+						Size = UDim2.new(1, -24, 0, 18),
+						TextSize = 13,
 						TextColor3 = if index <= owned then UIKit.COLOR_TEXT else UIKit.COLOR_MUTED,
 					}
 				)
 			end
-			local x = 8
-			local function action(text: string, width: number, run: () -> ())
+			local x = 12
+			local function action(text: string, width: number, run: () -> (), style: string?)
 				local made = button(text, {
-					Position = UDim2.fromOffset(x, 86),
+					Position = UDim2.fromOffset(x, 88),
 					Size = UDim2.fromOffset(width, height),
 				}, card)
 				x += width + 6
-				UIKit.hover(
-					made,
-					UIKit.COLOR_ACCENT,
-					UIKit.COLOR_GOLD_BRIGHT,
-					UIKit.COLOR_ACCENT_DEEP
-				)
+				if style == "off" then
+					made.BackgroundColor3 = UIKit.COLOR_OFF
+					made.TextColor3 = UIKit.COLOR_MUTED
+					UIKit.stroke(made, UIKit.COLOR_EDGE, 1, 0.6)
+				elseif style == "robux" then
+					made.BackgroundColor3 = COLOR_ROBUX
+					made.TextColor3 = Color3.new(1, 1, 1)
+					UIKit.stroke(made, Color3.new(1, 1, 1), 1, 0.55)
+					UIKit.hover(made, COLOR_ROBUX, COLOR_ROBUX_HOVER, COLOR_ROBUX)
+				else
+					UIKit.goldGradient(made, 90)
+					UIKit.stroke(made, UIKit.COLOR_GOLD_BRIGHT, 1.2, 0.15)
+					UIKit.hover(
+						made,
+						UIKit.COLOR_GOLD,
+						UIKit.COLOR_GOLD_BRIGHT,
+						UIKit.COLOR_GOLD_DEEP
+					)
+				end
 				made.Activated:Connect(run)
 			end
 			if owned > 0 and not active then
-				action("Pakai", 90, function()
+				action("Pakai", 96, function()
 					ClassController.Select(classId)
 				end)
 			end
@@ -158,13 +223,13 @@ function ClassUI.Start()
 				local key = `{classId}:{target}`
 				local free = target == 1 and none
 				if state.rank < step.RequiredRank then
-					action(`Perlu rank {step.RequiredRank}`, 150, function() end)
+					action(`Perlu rank {step.RequiredRank}`, 160, function() end, "off")
 				else
 					local label = if confirming == key
 						then "Yakin?"
 						elseif free then "Ambil gratis"
 						else `{if target == 1 then "Buka" else "Upgrade"}: {step.CoinCost} Coins`
-					action(label, 170, function()
+					action(label, 190, function()
 						if confirming == key then
 							confirming = ""
 							ClassController.Buy(classId, target, "Coins")
@@ -174,9 +239,9 @@ function ClassUI.Start()
 						end
 					end)
 					if not free and step.ProductId > 0 then
-						action("Robux", 90, function()
+						action("Robux", 96, function()
 							ClassController.Buy(classId, target, "Robux")
-						end)
+						end, "robux")
 					end
 				end
 			end
@@ -193,16 +258,17 @@ function ClassUI.Start()
 			then "Class pertama gratis."
 			else "Class terkunci saat sesi dimulai."
 		if open then
+			UIState.set("panel", "Class")
 			ClassController.Refresh()
 			render()
 		end
 	end
+	closePanel = function()
+		setOpen(false)
+	end
 
 	toggle.Activated:Connect(function()
 		setOpen(not panel.Visible)
-	end)
-	close.Activated:Connect(function()
-		setOpen(false)
 	end)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
 		local station = prompt.Parent
@@ -212,6 +278,11 @@ function ClassUI.Start()
 			and station:GetAttribute("StationId") == "ClassStation"
 		then
 			setOpen(true)
+		end
+	end)
+	UIState.Changed:Connect(function(key: string, value: any)
+		if key == "panel" and value ~= "Class" and panel.Visible then
+			setOpen(false)
 		end
 	end)
 	local function updateLobby()

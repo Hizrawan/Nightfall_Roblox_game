@@ -1,9 +1,10 @@
 --!strict
--- MissionUI (L5): the mission board as a button + panel (GDD Phase 2 Bab 9: stations may be plain UI buttons,
--- and mobile has no physical board). Lists the daily and weekly missions with a progress bar, a Claim button
--- for finished ones and a Swap button (one per day) for unfinished dailies. Display and requests only:
--- the server owns progress, rewards and the reroll rule (MissionService); this file never computes them.
--- The missions arrive inside ProgressionUpdated (ProgressionController), the answers in MissionResult.
+-- MissionUI (L5): the mission board as a button + centered panel (GDD Phase 2 Bab 9: stations may be
+-- plain UI buttons, and mobile has no physical board). Lists the daily and weekly missions with a
+-- progress bar, a Claim pill for finished ones and a Swap pill (one per day) for unfinished
+-- dailies. Display and requests only: the server owns progress, rewards and the reroll rule
+-- (MissionService); this file never computes them. The missions arrive inside ProgressionUpdated
+-- (ProgressionController), the answers in MissionResult.
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -20,7 +21,8 @@ local UIState = require(script.Parent.UIState)
 local SETTINGS = MissionConfig.Settings
 local COLOR_DONE = UIKit.COLOR_SUCCESS
 local COLOR_OFF = UIKit.COLOR_OFF
-local CARD_HEIGHT = 84
+local COLOR_ARCANE_DEEP = UIKit.COLOR_ARCANE_DEEP
+local CARD_HEIGHT = 92
 
 local MESSAGES: { [string]: string } = {
 	Claimed = "Hadiah diklaim.",
@@ -40,37 +42,64 @@ function MissionUI.Start()
 	local rerollRemote = Remotes.get("MissionReroll")
 	local resultRemote = Remotes.get("MissionResult")
 
-	local gui = UIKit.make(
-		"ScreenGui",
-		{ Name = "MissionUI", ResetOnSpawn = false },
-		Players.LocalPlayer:WaitForChild("PlayerGui")
-	)
+	local gui = UIKit.make("ScreenGui", {
+		Name = "MissionUI",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 9, -- above the HUD/menu buttons, below the lobby modal (10)
+	}, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
 	local toggle = UIKit.menuButton(gui, Locale.get("menu.mission"), "left", 1, 0)
+	toggle.ZIndex = 10
 	local dot = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -4, 0, 4),
 		Size = UDim2.fromOffset(12, 12),
 		BackgroundColor3 = UIKit.COLOR_DANGER,
 		Visible = false,
+		ZIndex = 2,
 	}, toggle)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+	UIKit.corner(dot, UDim.new(1, 0))
+	UIKit.stroke(dot, UIKit.COLOR_GOLD_BRIGHT, 1, 0.2)
 
-	local panel = UIKit.make("ScrollingFrame", {
-		Position = UDim2.fromOffset(12, 160),
-		Size = UDim2.fromOffset(330, 400),
-		BackgroundColor3 = UIKit.COLOR_PANEL,
+	local closePanel: () -> () = function() end
+	local panel = UIKit.stationPanel(gui, {
+		Name = "Panel",
+		Width = 0.62,
+		Height = 0.88,
+		MaxW = 820,
+		MaxH = 720,
+		MinW = 320,
+		MinH = 340,
+		OnClose = function()
+			closePanel()
+		end,
+	})
+	closePanel = function()
+		panel.Visible = false
+	end
+
+	UIKit.flourishTitle(panel, Locale.get("menu.mission"), {
+		Position = UDim2.fromOffset(36, 2),
+		Size = UDim2.new(1, -72, 0, 32),
+	})
+
+	local list = UIKit.make("ScrollingFrame", {
+		Name = "List",
+		Position = UDim2.fromOffset(4, 38),
+		Size = UDim2.new(1, -8, 1, -44),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		CanvasSize = UDim2.new(),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 6,
-		Visible = false,
-	}, gui)
-	UIKit.panelChrome(panel)
+	}, panel)
 	UIKit.make(
 		"UIListLayout",
 		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
-		panel
+		list
 	)
 
 	local toast = UIKit.makeLabel("", gui, {
@@ -78,10 +107,17 @@ function MissionUI.Start()
 		Position = UDim2.new(0.5, 0, 1, -150),
 		Size = UDim2.fromOffset(340, 40),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = 0.05,
+		BorderSizePixel = 0,
+		Font = UIKit.FONT_MEDIUM,
+		TextSize = 14,
+		TextColor3 = UIKit.COLOR_TEXT,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Visible = false,
+		ZIndex = 12,
 	})
+	UIKit.corner(toast, UIKit.RADIUS_PILL)
+	UIKit.stroke(toast, UIKit.COLOR_TRIM, 1, 0.2)
 	local toastToken = 0
 	local function say(text: string)
 		toastToken += 1
@@ -104,10 +140,12 @@ function MissionUI.Start()
 	end
 
 	local function header(text: string): any
-		return UIKit.makeLabel(string.upper(text), panel, {
-			Size = UDim2.new(1, 0, 0, 26),
+		return UIKit.makeLabel(string.upper(text), list, {
+			Size = UDim2.new(1, 0, 0, 30),
 			Font = UIKit.FONT_DISPLAY,
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+			TextSize = 20,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			LayoutOrder = order(),
 		})
 	end
@@ -117,78 +155,110 @@ function MissionUI.Start()
 		local card = UIKit.make("Frame", {
 			Size = UDim2.new(1, 0, 0, CARD_HEIGHT),
 			BackgroundColor3 = UIKit.COLOR_CARD,
+			BorderSizePixel = 0,
 			LayoutOrder = order(),
-		}, panel)
+		}, list)
+		UIKit.corner(card, UIKit.RADIUS_MD)
+		UIKit.stroke(
+			card,
+			if done and not mission.claimed then UIKit.COLOR_GOLD else UIKit.COLOR_EDGE,
+			1.2,
+			0.35
+		)
+		UIKit.glassBody(card)
+		UIKit.corner(card, UIKit.RADIUS_MD)
+
 		local carried = mission.period ~= 0
 			and mission.period < (if scope == "Daily" then state.dayKey else state.weekKey)
 		UIKit.makeLabel(`{def.Name}{if carried then " (periode lalu)" else ""}`, card, {
-			Position = UDim2.fromOffset(8, 4),
-			Size = UDim2.new(1, -16, 0, 20),
+			Position = UDim2.fromOffset(12, 6),
+			Size = UDim2.new(1, -150, 0, 24),
 			Font = UIKit.FONT_TITLE,
+			TextSize = 18,
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		})
 		UIKit.makeLabel(`{def.Text}  |  +{def.Coins} Coins`, card, {
-			Position = UDim2.fromOffset(8, 24),
-			Size = UDim2.new(1, -16, 0, 18),
+			Position = UDim2.fromOffset(12, 30),
+			Size = UDim2.new(1, -150, 0, 18),
+			TextSize = 13,
 			TextColor3 = UIKit.COLOR_MUTED,
 		})
-		local bar = UIKit.make("Frame", {
-			Position = UDim2.fromOffset(8, 48),
-			Size = UDim2.new(1, -130, 0, 14),
-			BackgroundColor3 = UIKit.COLOR_PANEL,
+
+		local barBack = UIKit.make("Frame", {
+			Position = UDim2.fromOffset(12, 54),
+			Size = UDim2.new(1, -160, 0, 12),
+			BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
+			BorderSizePixel = 0,
 		}, card)
-		UIKit.make("Frame", {
-			Size = UDim2.fromScale(
-				math.clamp(mission.progress / math.max(1, mission.target), 0, 1),
-				1
-			),
-			BackgroundColor3 = if done then COLOR_DONE else UIKit.COLOR_ACCENT,
-		}, bar)
+		UIKit.corner(barBack, UIKit.RADIUS_PILL)
+		local ratio = math.clamp(mission.progress / math.max(1, mission.target), 0, 1)
+		local fill = UIKit.make("Frame", {
+			Size = UDim2.fromScale(ratio, 1),
+			BackgroundColor3 = if done then COLOR_DONE else UIKit.COLOR_ARCANE,
+			BorderSizePixel = 0,
+		}, barBack)
+		UIKit.corner(fill, UIKit.RADIUS_PILL)
+
 		UIKit.makeLabel(`{mission.progress}/{mission.target}`, card, {
-			Position = UDim2.fromOffset(8, 64),
-			Size = UDim2.new(1, -130, 0, 16),
-			TextColor3 = UIKit.COLOR_MUTED,
+			Position = UDim2.fromOffset(12, 70),
+			Size = UDim2.new(1, -150, 0, 16),
+			Font = UIKit.FONT_STRONG,
+			TextSize = 12,
+			TextColor3 = if done then COLOR_DONE else UIKit.COLOR_MUTED,
 		})
 
 		local height = UIKit.touchHeight(34, gui)
 		local button = UIKit.make("TextButton", {
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -8, 0, 44),
-			Size = UDim2.fromOffset(108, math.min(height, CARD_HEIGHT - 48)),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -12, 0.5, 0),
+			Size = UDim2.fromOffset(120, height),
+			BorderSizePixel = 0,
 			TextColor3 = UIKit.COLOR_TEXT,
-			TextSize = 15,
-			Font = Enum.Font.GothamMedium,
-			AutoButtonColor = true,
+			TextSize = 14,
+			Font = UIKit.FONT_STRONG,
+			AutoButtonColor = false,
+			Text = "",
 		}, card)
+		UIKit.corner(button, UIKit.RADIUS_PILL)
 		if mission.claimed then
-			button.Text = "Diklaim"
+			button.Text = "DIKLAIM"
 			button.BackgroundColor3 = COLOR_OFF
-			button.AutoButtonColor = false
+			button.TextColor3 = UIKit.COLOR_MUTED
 		elseif done then
-			button.Text = "Klaim"
-			button.BackgroundColor3 = COLOR_DONE
+			button.Text = "KLAIM"
+			button.BackgroundColor3 = Color3.new(1, 1, 1)
 			button.TextColor3 = UIKit.COLOR_TEXT_DARK
+			UIKit.goldGradient(button, 90)
+			UIKit.stroke(button, UIKit.COLOR_GOLD_BRIGHT, 1.2, 0.15)
+			UIKit.hover(button, UIKit.COLOR_GOLD, UIKit.COLOR_GOLD_BRIGHT, UIKit.COLOR_GOLD_DEEP)
 			button.Activated:Connect(function()
 				button.Active = false
 				claimRemote:FireServer(scope, mission.missionId)
 			end)
 		elseif scope == "Daily" and not carried and state.rerollUsedDay ~= state.dayKey then
-			button.Text = "Ganti (1x)"
-			button.BackgroundColor3 = UIKit.COLOR_ACCENT
-			button.TextColor3 = UIKit.COLOR_TEXT_DARK
+			button.Text = "GANTI (1x)"
+			button.BackgroundColor3 = COLOR_ARCANE_DEEP
+			button.TextColor3 = Color3.fromRGB(232, 244, 255)
+			UIKit.stroke(button, UIKit.COLOR_ARCANE, 1, 0.45)
+			UIKit.hover(
+				button,
+				COLOR_ARCANE_DEEP,
+				Color3.fromRGB(48, 98, 168),
+				Color3.fromRGB(26, 60, 108)
+			)
 			button.Activated:Connect(function()
 				button.Active = false
 				rerollRemote:FireServer(mission.missionId)
 			end)
 		else
-			button.Text = "Berjalan"
+			button.Text = "BERJALAN"
 			button.BackgroundColor3 = COLOR_OFF
-			button.AutoButtonColor = false
+			button.TextColor3 = UIKit.COLOR_MUTED
 		end
 	end
 
 	local function render()
-		for _, child in panel:GetChildren() do
+		for _, child in list:GetChildren() do
 			if child:IsA("GuiObject") then
 				child:Destroy()
 			end
@@ -200,7 +270,7 @@ function MissionUI.Start()
 		if not data then
 			UIKit.makeLabel(
 				"Data misi belum tersedia.",
-				panel,
+				list,
 				{ Size = UDim2.new(1, 0, 0, 30), LayoutOrder = order() }
 			)
 			dot.Visible = false
@@ -253,6 +323,7 @@ function MissionUI.Start()
 		panel.Visible = not panel.Visible
 		if panel.Visible then
 			UIState.set("panel", "Missions")
+			tick()
 		end
 	end)
 	-- The lobby Mission Board (a part tagged LobbyStation with StationId "MissionBoard", see LobbyBuilder) opens the panel.
@@ -265,6 +336,7 @@ function MissionUI.Start()
 		then
 			panel.Visible = true
 			UIState.set("panel", "Missions")
+			tick()
 		end
 	end)
 	UIState.Changed:Connect(function(key: string, value: any)

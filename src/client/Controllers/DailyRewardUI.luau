@@ -74,6 +74,8 @@ function DailyRewardUI.Start()
 	local gui = UIKit.make("ScreenGui", {
 		Name = "DailyRewardUI",
 		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 9, -- above the HUD/menu buttons, below the lobby modal (10)
 	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 

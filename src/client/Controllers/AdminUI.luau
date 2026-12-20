@@ -61,30 +61,52 @@ function AdminUI.Start()
 
 	local function build(state: ModerationMath.AdminStatePayload)
 		built = true
-		local gui = UIKit.make(
-			"ScreenGui",
-			{ Name = "AdminUI", ResetOnSpawn = false },
-			Players.LocalPlayer:WaitForChild("PlayerGui")
-		)
+		local gui = UIKit.make("ScreenGui", {
+			Name = "AdminUI",
+			ResetOnSpawn = false,
+			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+			DisplayOrder = 9,
+		}, Players.LocalPlayer:WaitForChild("PlayerGui"))
 		UIKit.applyScale(gui)
 
 		local toggle = UIKit.menuButton(gui, Locale.get("menu.admin"), "right", 0, 2)
+		toggle.ZIndex = 10
 
-		local panel = UIKit.make("ScrollingFrame", {
-			Position = UDim2.fromOffset(12, 160),
-			Size = UDim2.fromOffset(400, 520),
-			BackgroundColor3 = UIKit.COLOR_PANEL,
+		local closePanel: () -> () = function() end
+		local panel = UIKit.stationPanel(gui, {
+			Name = "Panel",
+			Width = 0.54,
+			Height = 0.88,
+			MaxW = 700,
+			MaxH = 720,
+			MinW = 320,
+			MinH = 340,
+			OnClose = function()
+				closePanel()
+			end,
+		})
+		closePanel = function()
+			panel.Visible = false
+		end
+		UIKit.flourishTitle(panel, Locale.get("menu.admin"), {
+			Position = UDim2.fromOffset(36, 2),
+			Size = UDim2.new(1, -72, 0, 32),
+		})
+		local list = UIKit.make("ScrollingFrame", {
+			Position = UDim2.fromOffset(4, 40),
+			Size = UDim2.new(1, -8, 1, -46),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
 			AutomaticCanvasSize = Enum.AutomaticSize.Y,
 			CanvasSize = UDim2.new(),
+			ScrollingDirection = Enum.ScrollingDirection.Y,
 			ScrollBarThickness = 6,
-			Visible = false,
-		}, gui)
+		}, panel)
 		UIKit.make(
 			"UIListLayout",
 			{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
-			panel
+			list
 		)
-		UIKit.panelChrome(panel)
 
 		local order = 0
 		local function nextOrder(): number
@@ -113,7 +135,7 @@ function AdminUI.Start()
 				TextSize = 15,
 				Font = Enum.Font.Gotham,
 				LayoutOrder = nextOrder(),
-			}, panel)
+			}, list)
 		end
 		local function button(text: string, color: Color3, onClick: () -> ()): any
 			local b = UIKit.make("TextButton", {
@@ -126,7 +148,7 @@ function AdminUI.Start()
 				Font = Enum.Font.GothamMedium,
 				Text = text,
 				LayoutOrder = nextOrder(),
-			}, panel)
+			}, list)
 			b.Activated:Connect(onClick)
 			return b
 		end
@@ -153,7 +175,7 @@ function AdminUI.Start()
 			return b
 		end
 
-		label("Panel admin", 26, true)
+		label("Menu admin", 26, true)
 
 		-- target
 		local targetBox = box("UserId target (atau ketuk pemain di bawah)")
@@ -162,7 +184,7 @@ function AdminUI.Start()
 			AutomaticSize = Enum.AutomaticSize.Y,
 			BackgroundTransparency = 1,
 			LayoutOrder = nextOrder(),
-		}, panel)
+		}, list)
 		UIKit.make("UIListLayout", { Padding = UDim.new(0, 4) }, playersFrame)
 		local function refreshPlayers()
 			for _, child in playersFrame:GetChildren() do

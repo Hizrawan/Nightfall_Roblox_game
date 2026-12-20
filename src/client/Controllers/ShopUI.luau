@@ -1,11 +1,11 @@
 --!strict
--- ShopUI (L8, restyled): the lobby shop as a big right-hand panel over the living lobby, like the
--- reference mock: the world stays visible on the left where a spinning clone of your character
--- stands (ShopPreview, client only), the panel slides/fades in from the right edge, cards stagger
--- in, and closing reverses the slide. Tabs: Pilihan (rotating Featured) and one per cosmetic
--- category. Prices come from the server snapshot; [COBA] previews the item on the clone; the gold
--- price pill buys (Coins need a second tap "YAKIN?"; Robux opens the Roblox prompt). Display and
--- requests only: price, currency, ownership and the lobby rule are all re-checked by the server.
+-- ShopUI (L8, restyled): the lobby shop as a big centered panel (UIKit.stationPanel layout) with
+-- a preview stage on its left where a spinning clone of your character stands (ShopPreview, client
+-- only). The panel pops in with a UIScale, cards stagger in, and closing reverses it. Tabs:
+-- Pilihan (rotating Featured) and one per cosmetic category. Prices come from the server snapshot;
+-- [COBA] previews the item on the clone; the gold price pill buys (Coins need a second tap
+-- "YAKIN?"; Robux opens the Roblox prompt). Display and requests only: price, currency, ownership
+-- and the lobby rule are all re-checked by the server.
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -14,6 +14,7 @@ local TweenService = game:GetService("TweenService")
 
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
+local CosmeticArt = require(script.Parent.CosmeticArt)
 local CosmeticController = require(script.Parent.CosmeticController)
 local PhaseController = require(script.Parent.PhaseController)
 local ProgressionController = require(script.Parent.ProgressionController)
@@ -55,10 +56,6 @@ local REASONS: { [string]: string } = {
 	BadItem = "Item tidak ditemukan.",
 }
 
-local PANEL_OPEN = UDim2.new(1, -14, 0.5, 0)
-local PANEL_CLOSED = UDim2.new(1, 90, 0.5, 0)
-local STAGE_OPEN = UDim2.fromScale(0.02, 0.5)
-local STAGE_CLOSED = UDim2.fromScale(-0.05, 0.5)
 local GAP = 10
 local CARD_H = 248
 local BIG_H = 264
@@ -73,28 +70,7 @@ local function formatCountdown(seconds: number): string
 	return string.format("%02d:%02d:%02d", hours, minutes, seconds % 60)
 end
 
-local function rgb(values: { number }?): Color3
-	if values then
-		return Color3.fromRGB(values[1], values[2], values[3])
-	end
-	return Color3.fromRGB(120, 130, 140)
-end
-
-local function smallLabel(text: string, parent: Instance, props: { [string]: any }): any
-	return UIKit.make(
-		"TextLabel",
-		UIKit.with({
-			Text = text,
-			Font = Enum.Font.GothamMedium,
-			TextSize = 13,
-			TextColor3 = UIKit.COLOR_MUTED,
-			BackgroundTransparency = 1,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextWrapped = true,
-		}, props),
-		parent
-	)
-end
+local smallLabel = CosmeticArt.smallLabel
 
 function ShopUI.Start()
 	local localPlayer = Players.LocalPlayer
@@ -106,85 +82,59 @@ function ShopUI.Start()
 	}, localPlayer:WaitForChild("PlayerGui"))
 	local uiScale = UIKit.applyScale(gui)
 
-	-- Soft dim over the world (fades out toward the panel side); the lobby stays readable.
+	-- Soft dim over the whole world behind the centered panel.
 	local dim = UIKit.make("Frame", {
 		Name = "Dim",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Active = false,
 		Visible = false,
 		ZIndex = 1,
 	}, gui)
-	UIKit.make("UIGradient", {
-		Rotation = 0,
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.35),
-			NumberSequenceKeypoint.new(0.55, 0.72),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, dim)
 
-	-- Left stage: the character clone stands in the world side of the screen. A plain Frame, NOT a
-	-- CanvasGroup: ViewportFrames do not render inside canvas groups, and this stage only slides.
-	local stage = UIKit.make("Frame", {
-		Name = "PreviewStage",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = STAGE_CLOSED,
-		Size = UDim2.fromScale(0.34, 0.68),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Visible = false,
-		ZIndex = 2,
-	}, gui)
-	local preview = ShopPreview.new(stage)
-	preview.Frame.Position = UDim2.fromOffset(0, 0)
-	preview.Frame.Size = UDim2.new(1, 0, 1, -96)
-	preview.Frame.BackgroundTransparency = 1
-	local stageName = UIKit.makeLabel("", stage, {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 0, 1, -56),
-		Size = UDim2.new(1, 0, 0, 30),
-		Font = UIKit.FONT_TITLE,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	local stageInfo = UIKit.makeLabel("", stage, {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 0, 1, -6),
-		Size = UDim2.new(1, 0, 0, 46),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextColor3 = UIKit.COLOR_MUTED,
-	})
-
-	-- The panel itself: anchored to the right edge, height follows the screen.
-	local panel = UIKit.make("CanvasGroup", {
+	-- Centered shop panel. A plain Frame (not a CanvasGroup) so the ShopPreview ViewportFrame on
+	-- its left stage renders; the pop-in scales the panel with a UIScale of its own.
+	local panel = UIKit.make("Frame", {
 		Name = "Panel",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = PANEL_CLOSED,
-		Size = UDim2.fromScale(0.47, 0.94),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.62, 0.9),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 2,
 	}, gui)
-	UIKit.panelChrome(panel)
+	UIKit.make(
+		"UISizeConstraint",
+		{ MaxSize = Vector2.new(880, 760), MinSize = Vector2.new(320, 280) },
+		panel
+	)
+	UIKit.panelChrome(panel, 12)
+	local panelScale = UIKit.make("UIScale", { Scale = 1 }, panel)
 
 	UIKit.flourishTitle(panel, "SHOP", {
-		Position = UDim2.fromOffset(0, 6),
-		Size = UDim2.new(1, 0, 0, 32),
+		Position = UDim2.fromOffset(36, 2),
+		Size = UDim2.new(1, -72, 0, 32),
 	})
 
+	local tabsBar = UIKit.make("Frame", {
+		Position = UDim2.fromOffset(4, 40),
+		Size = UDim2.new(1, -8, 0, 34),
+		BackgroundTransparency = 1,
+	}, panel)
+
 	local countdown = smallLabel("", panel, {
-		Position = UDim2.fromOffset(16, 50),
-		Size = UDim2.new(0.48, 0, 0, 20),
+		Position = UDim2.fromOffset(8, 82),
+		Size = UDim2.new(0.55, 0, 0, 20),
+		TextYAlignment = Enum.TextYAlignment.Center,
 	})
 
 	local balancePill = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -16, 0, 44),
-		Size = UDim2.fromOffset(176, 30),
+		Position = UDim2.new(1, -6, 0, 78),
+		Size = UDim2.fromOffset(176, 28),
 		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
 		BorderSizePixel = 0,
 	}, panel)
@@ -207,14 +157,44 @@ function ShopUI.Start()
 		TextYAlignment = Enum.TextYAlignment.Center,
 	})
 
-	local tabsBar = UIKit.make("Frame", {
-		Position = UDim2.fromOffset(10, 82),
-		Size = UDim2.new(1, -20, 0, 36),
-		BackgroundTransparency = 1,
+	-- Left preview stage inside the panel: the clone stands on a deep inset plate.
+	local stage = UIKit.make("Frame", {
+		Name = "PreviewStage",
+		Position = UDim2.fromOffset(8, 112),
+		Size = UDim2.new(0.31, -10, 1, -158),
+		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
+		BorderSizePixel = 0,
+		Visible = false,
 	}, panel)
+	UIKit.corner(stage, UIKit.RADIUS_MD)
+	UIKit.stroke(stage, UIKit.COLOR_EDGE, 1, 0.4)
+	local preview = ShopPreview.new(stage)
+	preview.Frame.Position = UDim2.fromOffset(4, 4)
+	preview.Frame.Size = UDim2.new(1, -8, 1, -88)
+	preview.Frame.BackgroundTransparency = 1
+	local stageName = UIKit.makeLabel("", stage, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -62),
+		Size = UDim2.new(1, -12, 0, 26),
+		Font = UIKit.FONT_TITLE,
+		TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	UIKit.make("UITextSizeConstraint", { MaxTextSize = 20, MinTextSize = 12 }, stageName)
+	local stageInfo = UIKit.makeLabel("", stage, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -6),
+		Size = UDim2.new(1, -16, 0, 52),
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextWrapped = true,
+		TextColor3 = UIKit.COLOR_MUTED,
+	}, stage)
+
 	local list = UIKit.make("ScrollingFrame", {
-		Position = UDim2.fromOffset(10, 126),
-		Size = UDim2.new(1, -20, 1, -172),
+		Position = UDim2.new(0.31, 8, 0, 112),
+		Size = UDim2.new(0.69, -16, 1, -158),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.new(),
@@ -222,20 +202,20 @@ function ShopUI.Start()
 	}, panel)
 	local footer = smallLabel("", panel, {
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 16, 1, -8),
-		Size = UDim2.new(1, -32, 0, 22),
+		Position = UDim2.new(0, 8, 1, -6),
+		Size = UDim2.new(1, -16, 0, 22),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Bottom,
 	})
 	UIKit.make("Frame", {
-		Position = UDim2.new(0, 16, 1, -36),
-		Size = UDim2.new(1, -32, 0, 1),
+		Position = UDim2.new(0, 8, 1, -32),
+		Size = UDim2.new(1, -16, 0, 1),
 		BackgroundColor3 = UIKit.COLOR_TRIM,
 		BackgroundTransparency = 0.5,
 		BorderSizePixel = 0,
 	}, panel)
 
-	-- Created last and above the dim/stage/panel siblings.
+	-- Created last and above the dim/panel.
 	local toggle = UIKit.menuButton(gui, Locale.get("menu.shop"), "left", 1, 1)
 	toggle.ZIndex = 10
 
@@ -278,143 +258,6 @@ function ShopUI.Start()
 	local function showPreview(item: CosmeticConfig.Item)
 		preview:Show(item)
 		stageText(item)
-		-- Small nudge so switching items reads as a reaction, not a silent swap.
-		stage.Position = STAGE_OPEN + UDim2.fromOffset(-16, 0)
-		TweenService:Create(
-			stage,
-			TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Position = STAGE_OPEN }
-		):Play()
-	end
-
-	-- Item art inside a card: colour blocks / title / trail comet / emote word, no extra
-	-- ViewportFrames (the one big preview lives on the stage).
-	local function buildArt(parent: any, item: CosmeticConfig.Item, width: number, height: number)
-		local art = UIKit.make("Frame", {
-			Size = UDim2.fromOffset(width, height),
-			BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
-			BackgroundTransparency = 0.35,
-			BorderSizePixel = 0,
-		}, parent)
-		UIKit.corner(art, UIKit.RADIUS_MD)
-		local rarity = UIKit.rarityColor(item.Rarity)
-		if item.Category == "Skin" then
-			local s = math.max(0.6, height / 150)
-			local cx = width / 2
-			local function block(dx: number, dy: number, w: number, h: number, color: Color3)
-				local frame = UIKit.make("Frame", {
-					Position = UDim2.fromOffset(cx + dx * s, 6 + dy * s),
-					Size = UDim2.fromOffset(w * s, h * s),
-					BackgroundColor3 = color,
-					BorderSizePixel = 0,
-				}, art)
-				UIKit.corner(frame, 4)
-				UIKit.stroke(frame, Color3.new(1, 1, 1), 1, 0.75)
-				return frame
-			end
-			local shadow = UIKit.make("Frame", {
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.new(0.5, 0, 1, -10),
-				Size = UDim2.fromOffset(96 * s, 10 * s),
-				BackgroundColor3 = Color3.new(0, 0, 0),
-				BackgroundTransparency = 0.45,
-				BorderSizePixel = 0,
-			}, art)
-			UIKit.corner(shadow, UIKit.RADIUS_PILL)
-			block(-13, 0, 26, 26, rgb(item.Head))
-			block(-28, 30, 56, 44, rgb(item.Torso))
-			block(-44, 30, 14, 44, rgb(item.Arms))
-			block(30, 30, 14, 44, rgb(item.Arms))
-			block(-24, 76, 20, 40, rgb(item.Legs))
-			block(4, 76, 20, 40, rgb(item.Legs))
-		elseif item.Category == "Nametag" then
-			local titleColor = rgb(item.TitleColor)
-			if not item.TitleColor then
-				titleColor = rarity
-			end
-			UIKit.makeLabel(item.Title or item.Name, art, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.44),
-				Size = UDim2.new(0.9, 0, 0, 38),
-				Font = UIKit.FONT_DISPLAY,
-				TextColor3 = titleColor,
-				TextXAlignment = Enum.TextXAlignment.Center,
-			})
-			for _, side in { 0, 1 } do
-				UIKit.make("Frame", {
-					AnchorPoint = Vector2.new(if side == 0 then 0 else 1, 0.5),
-					Position = UDim2.fromScale(if side == 0 then 0.06 else 0.94, 0.44),
-					Size = UDim2.fromOffset(38, 1),
-					BackgroundColor3 = UIKit.COLOR_TRIM,
-					BackgroundTransparency = 0.3,
-					BorderSizePixel = 0,
-				}, art)
-			end
-			smallLabel("GELAR DI BAWAH NAMAMU", art, {
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.new(0.5, 0, 0.44, 24),
-				Size = UDim2.fromOffset(220, 16),
-				TextXAlignment = Enum.TextXAlignment.Center,
-			})
-		elseif item.Category == "Effect" then
-			local trail = rgb(item.Trail)
-			local bar = UIKit.make("Frame", {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.42),
-				Size = UDim2.new(0.68, 0, 0, 14),
-				BackgroundColor3 = trail,
-				BorderSizePixel = 0,
-			}, art)
-			UIKit.corner(bar, UIKit.RADIUS_PILL)
-			UIKit.make("UIGradient", {
-				Rotation = 0,
-				Transparency = NumberSequence.new({
-					NumberSequenceKeypoint.new(0, 0.1),
-					NumberSequenceKeypoint.new(0.7, 0.3),
-					NumberSequenceKeypoint.new(1, 1),
-				}),
-			}, bar)
-			for i, scale in { 1, 0.75, 0.55, 0.38 } do
-				local dot = UIKit.make("Frame", {
-					Position = UDim2.fromOffset(
-						width * 0.5 - 60 + (i - 1) * 34,
-						height * 0.42 + 22
-					),
-					Size = UDim2.fromOffset(13 * scale, 9 * scale),
-					BackgroundColor3 = trail,
-					BackgroundTransparency = 0.25 + (i - 1) * 0.18,
-					BorderSizePixel = 0,
-				}, art)
-				UIKit.corner(dot, UIKit.RADIUS_PILL)
-			end
-			smallLabel("JEJAK LANGKAH", art, {
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.new(0.5, 0, 0.42, 44),
-				Size = UDim2.fromOffset(180, 16),
-				TextXAlignment = Enum.TextXAlignment.Center,
-			})
-		else -- Emote
-			UIKit.makeLabel("EMOTE", art, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.42),
-				Size = UDim2.new(0.9, 0, 0, 40),
-				Font = UIKit.FONT_DISPLAY,
-				TextColor3 = rarity,
-				TextXAlignment = Enum.TextXAlignment.Center,
-			})
-			for i = 1, 3 do
-				local dot = UIKit.make("Frame", {
-					AnchorPoint = Vector2.new(0.5, 0),
-					Position = UDim2.new(0.5, (i - 2) * 26, 0.42, 30),
-					Size = UDim2.fromOffset(8, 8),
-					BackgroundColor3 = rarity,
-					BackgroundTransparency = 0.2 * (i - 1),
-					BorderSizePixel = 0,
-				}, art)
-				UIKit.corner(dot, UIKit.RADIUS_PILL)
-			end
-		end
-		return art
 	end
 
 	local render: () -> ()
@@ -479,7 +322,7 @@ function ShopUI.Start()
 			width = 760
 		end
 		layoutWidth = physicalWidth
-		local columns = if width < 460 then 2 else 3
+		local columns = if width < 760 then 2 else 3
 		local cardW = (width - (columns - 1) * GAP) / columns
 		local y = 0
 		local order = 0
@@ -550,7 +393,7 @@ function ShopUI.Start()
 
 			local artTop = if offer.featured then 36 else 12
 			local artH = math.floor(h * 0.46)
-			local art = buildArt(group, item, w - 16, artH)
+			local art = CosmeticArt.draw(group, item, w - 16, artH)
 			art.Position = UDim2.fromOffset(8, artTop)
 			art.ZIndex = 1
 			local artButton = UIKit.make("TextButton", {
@@ -813,9 +656,22 @@ function ShopUI.Start()
 			return
 		end
 		compact = nowCompact
-		panel.Size = if compact then UDim2.fromScale(0.94, 0.92) else UDim2.fromScale(0.47, 0.94)
+		panel.Size = if compact then UDim2.fromScale(0.94, 0.92) else UDim2.fromScale(0.62, 0.9)
+		if compact then
+			list.Position = UDim2.fromOffset(4, 108)
+			list.Size = UDim2.new(1, -8, 1, -150)
+		else
+			list.Position = UDim2.new(0.31, 8, 0, 112)
+			list.Size = UDim2.new(0.69, -16, 1, -158)
+		end
 		if isOpen then
 			stage.Visible = not compact
+			if compact then
+				preview:Hide()
+			else
+				preview:Show(nil)
+				stageText(nil)
+			end
 			render()
 		end
 	end
@@ -833,10 +689,9 @@ function ShopUI.Start()
 		animToken += 1
 		panel.Visible = true
 		dim.Visible = true
+		dim.BackgroundTransparency = 1
 		stage.Visible = not compact
-		panel.Position = PANEL_CLOSED
-		panel.GroupTransparency = 1
-		stage.Position = STAGE_CLOSED
+		panelScale.Scale = 0.91
 		UIState.set("panel", PANEL)
 		message = ""
 		armedItem = nil
@@ -845,14 +700,14 @@ function ShopUI.Start()
 		stageText(nil)
 		render()
 		TweenService:Create(
-			panel,
-			TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Position = PANEL_OPEN, GroupTransparency = 0 }
+			panelScale,
+			TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Scale = 1 }
 		):Play()
 		TweenService:Create(
-			stage,
-			TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, 0.06),
-			{ Position = STAGE_OPEN }
+			dim,
+			TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ BackgroundTransparency = 0.5 }
 		):Play()
 		-- Keep the rotation countdown ticking while the panel is open.
 		task.spawn(function()
@@ -872,20 +727,19 @@ function ShopUI.Start()
 		animToken += 1
 		local token = animToken
 		TweenService:Create(
-			panel,
-			TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-			{ Position = PANEL_CLOSED, GroupTransparency = 1 }
+			panelScale,
+			TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+			{ Scale = 0.94 }
 		):Play()
 		TweenService:Create(
-			stage,
-			TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-			{ Position = STAGE_CLOSED }
+			dim,
+			TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+			{ BackgroundTransparency = 1 }
 		):Play()
-		task.delay(0.3, function()
+		task.delay(0.24, function()
 			if token == animToken and not isOpen then
 				panel.Visible = false
 				dim.Visible = false
-				stage.Visible = false
 				preview:Hide()
 			end
 		end)
@@ -893,7 +747,8 @@ function ShopUI.Start()
 
 	local closeButton = UIKit.closeButton(panel, close)
 	closeButton.AnchorPoint = Vector2.new(1, 0)
-	closeButton.Position = UDim2.new(1, -10, 0, 10)
+	closeButton.Position = UDim2.new(1, -2, 0, 2)
+	closeButton.Size = UDim2.fromOffset(UIKit.touchHeight(30, gui), UIKit.touchHeight(30, gui))
 	closeButton.ZIndex = 5
 
 	toggle.Activated:Connect(function()

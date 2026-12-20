@@ -492,24 +492,70 @@ function UIKit.panel(
 	return frame
 end
 
--- A small square close button for a panel header.
+-- A small square close button for a panel header. ASCII "X" on purpose (the gothic display font
+-- has no heavy multiplication glyph).
 function UIKit.closeButton(parent: Instance, onClose: () -> (), order: number?): any
 	local button = UIKit.make("TextButton", {
-		Text = "✕",
-		TextColor3 = UIKit.COLOR_GOLD,
+		Text = "X",
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
 		Font = UIKit.FONT_TITLE,
-		TextSize = 16,
+		TextSize = 18,
 		AutoButtonColor = false,
 		LayoutOrder = order or 99,
-		Size = UDim2.fromOffset(28, 28),
+		Size = UDim2.fromOffset(30, 30),
 	}, parent)
 	UIKit.corner(button, UIKit.RADIUS_SM)
 	UIKit.stroke(button, UIKit.COLOR_TRIM, 1, 0.35)
 	button.MouseButton1Click:Connect(onClose)
 	UIKit.hover(button, UIKit.COLOR_CARD, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
 	return button
+end
+
+-- A centered lobby panel (Shop, Locker, Misi, Class, ...): fills the middle of the screen, clamped
+-- to a readable size, with theme chrome and a top-right close button. Returns the panel and the
+-- close button (nil when no OnClose was passed). `opts`: Name, Width, Height (scales), MinW/MinH,
+-- MaxW/MaxH (offsets), OnClose, Padding.
+function UIKit.stationPanel(gui: Instance, opts: { [string]: any }): (any, any)
+	local panel = UIKit.make("Frame", {
+		Name = opts.Name or "Panel",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(opts.Width or 0.62, opts.Height or 0.88),
+		BackgroundColor3 = UIKit.COLOR_PANEL,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, gui)
+	UIKit.make("UISizeConstraint", {
+		MaxSize = Vector2.new(opts.MaxW or 820, opts.MaxH or 720),
+		MinSize = Vector2.new(opts.MinW or 320, opts.MinH or 320),
+	}, panel)
+	UIKit.panelChrome(panel, opts.Padding or 10)
+	local closeButton: any = nil
+	local onClose = opts.OnClose
+	if onClose then
+		local size = UIKit.touchHeight(32, gui)
+		closeButton = UIKit.make("TextButton", {
+			Name = "Close",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -2, 0, 2),
+			Size = UDim2.fromOffset(size, size),
+			BackgroundColor3 = UIKit.COLOR_CARD,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Font = UIKit.FONT_TITLE,
+			TextSize = 18,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+			Text = "X",
+			ZIndex = 30,
+		}, panel)
+		UIKit.corner(closeButton, UIKit.RADIUS_SM)
+		UIKit.stroke(closeButton, UIKit.COLOR_TRIM, 1, 0.3)
+		UIKit.hover(closeButton)
+		closeButton.Activated:Connect(onClose)
+	end
+	return panel, closeButton
 end
 
 -- ---------------------------------------------------------------- buttons
@@ -826,6 +872,28 @@ function UIKit.menuPos(side: string, col: number, row: number, gui: Instance?): 
 	return UDim2.fromOffset(x, y)
 end
 
+-- Menu plaques live in one shared ScreenGui at DisplayOrder 8: above the world and HUDs, below
+-- every centered station panel (9) and the lobby modal (10), so a panel never gets covered by
+-- another menu button (or by its own toggle) and no toggle is left above a panel's close button.
+local function sharedMenuGui(owner: Instance): ScreenGui
+	local container: Instance? = if owner:IsA("ScreenGui") then owner.Parent else owner
+	if not container then
+		container = owner
+	end
+	local existing = container:FindFirstChild("RAXMenu")
+	if existing and existing:IsA("ScreenGui") then
+		return existing
+	end
+	local menuGui = UIKit.make("ScreenGui", {
+		Name = "RAXMenu",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 8,
+	}, container)
+	UIKit.applyScale(menuGui)
+	return menuGui
+end
+
 -- The standard menu toggle: a dark glass plaque with a gold rune medallion (first letter of the
 -- label, or the optional `rune`), a gothic gold label, gold rim and a hover/press response that
 -- brightens the rim, lifts a soft sheen and gently scales the plaque.
@@ -838,7 +906,8 @@ function UIKit.menuButton(
 	onClick: (() -> ())?,
 	rune: string?
 ): TextButton
-	local height = UIKit.touchHeight(UIKit.MENU_H, parent)
+	local host = sharedMenuGui(parent)
+	local height = UIKit.touchHeight(UIKit.MENU_H, host)
 	local button = UIKit.make("TextButton", {
 		Text = "",
 		BackgroundColor3 = UIKit.COLOR_PANEL,
@@ -846,9 +915,9 @@ function UIKit.menuButton(
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		AnchorPoint = if side == "right" then Vector2.new(1, 0) else nil,
-		Position = UIKit.menuPos(side, col, row, parent),
+		Position = UIKit.menuPos(side, col, row, host),
 		Size = UDim2.fromOffset(UIKit.MENU_W, height),
-	}, parent)
+	}, host)
 	UIKit.glassBody(button)
 	UIKit.corner(button, 12)
 	local stroke = UIKit.stroke(button, UIKit.COLOR_TRIM, 1.2, 0.38)

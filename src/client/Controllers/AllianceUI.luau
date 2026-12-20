@@ -15,33 +15,73 @@ local AllianceUI = {}
 function AllianceUI.Start()
 	local me = Players.LocalPlayer
 	local playerGui = me:WaitForChild("PlayerGui")
-	local gui = UIKit.make("ScreenGui", { Name = "AllianceUI", ResetOnSpawn = false }, playerGui)
+	local gui = UIKit.make("ScreenGui", {
+		Name = "AllianceUI",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 9, -- above the HUD/menu buttons, below the lobby modal (10)
+	}, playerGui)
 	UIKit.applyScale(gui)
 	local markers = UIKit.make("Folder", { Name = "Markers" }, gui)
 	local state: any = { allies = {}, invites = {} }
 
 	local toggle = UIKit.menuButton(gui, Locale.get("ally.title"), "left", 2, 1)
-	local panel = UIKit.make("ScrollingFrame", {
-		Position = UDim2.fromOffset(12, 160),
-		Size = UDim2.fromOffset(260, 260),
+	local panel = UIKit.make("Frame", {
+		Name = "Panel",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.42, 0.52),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
+		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
-	UIKit.panelChrome(panel)
-	UIKit.make("UIListLayout", { Padding = UDim.new(0, 4) }, panel)
+	UIKit.make(
+		"UISizeConstraint",
+		{ MaxSize = Vector2.new(480, 480), MinSize = Vector2.new(280, 240) },
+		panel
+	)
+	UIKit.panelChrome(panel, 10)
+	UIKit.flourishTitle(panel, Locale.get("ally.title"), {
+		Position = UDim2.fromOffset(36, 2),
+		Size = UDim2.new(1, -72, 0, 32),
+	})
+	local closeButton = UIKit.closeButton(panel, function() end)
+	closeButton.AnchorPoint = Vector2.new(1, 0)
+	closeButton.Position = UDim2.new(1, -2, 0, 2)
+	closeButton.Size = UDim2.fromOffset(UIKit.touchHeight(30, gui), UIKit.touchHeight(30, gui))
+	closeButton.ZIndex = 5
+	local list = UIKit.make("ScrollingFrame", {
+		Position = UDim2.fromOffset(4, 40),
+		Size = UDim2.new(1, -8, 1, -46),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 6,
+	}, panel)
+	UIKit.make(
+		"UIListLayout",
+		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
+		list
+	)
 
 	local function row(text: string, onClick: (() -> ())?)
 		local button = UIKit.make("TextButton", {
-			Size = UDim2.new(1, -8, 0, 44),
-			BackgroundColor3 = UIKit.COLOR_CARD,
+			Size = UDim2.new(1, -4, 0, 46),
+			BackgroundColor3 = if onClick then UIKit.COLOR_CARD else UIKit.COLOR_CARD,
+			BorderSizePixel = 0,
+			Font = UIKit.FONT_MEDIUM,
 			TextColor3 = UIKit.COLOR_TEXT,
 			TextSize = 15,
 			TextWrapped = true,
 			Text = text,
-		}, panel)
+			AutoButtonColor = false,
+		}, list)
+		UIKit.corner(button, UIKit.RADIUS_SM)
+		UIKit.stroke(button, UIKit.COLOR_EDGE, 1, 0.45)
 		if onClick then
+			UIKit.hover(button)
 			button.Activated:Connect(onClick)
 		end
 	end
@@ -51,7 +91,7 @@ function AllianceUI.Start()
 		if label and label:IsA("TextLabel") then
 			label.Text = Locale.get("ally.title") .. (if #state.invites > 0 then " (!)" else "")
 		end
-		for _, child in panel:GetChildren() do
+		for _, child in list:GetChildren() do
 			if child:IsA("TextButton") then
 				child:Destroy()
 			end
@@ -113,6 +153,9 @@ function AllianceUI.Start()
 		panel.Visible = not panel.Visible
 		render()
 	end
+	closeButton.Activated:Connect(function()
+		panel.Visible = false
+	end)
 	toggle.Activated:Connect(flip)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and input.KeyCode == Enum.KeyCode.H then
