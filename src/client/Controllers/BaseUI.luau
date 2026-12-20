@@ -232,9 +232,8 @@ local function build()
 		DisplayOrder = 5,
 	}, nil)
 	UIKit.applyScale(gui)
-	-- Bottom-left action column (shared with CraftUI index 1 and BuildUI index 2): stacked up
-	-- from above the EmoteBar, 6px gap, clear of the hotbar in the centre of the screen.
-	local emoteBarHeight = UIKit.touchHeight(44, gui)
+	-- Bottom-left action column (shared with CraftUI index 1 and BuildUI index 2): desktop
+	-- stacks above the EmoteBar, touch sits right of the thumbstick (UIKit.actionButtonPos).
 	local buttonHeight = UIKit.touchHeight(40, gui)
 	root = make(
 		"Frame",
@@ -245,7 +244,7 @@ local function build()
 	-- Base button: index 0 of the column (bottom slot, just above the EmoteBar).
 	local toggle = make("TextButton", {
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, -(emoteBarHeight + 18)),
+		Position = UIKit.actionButtonPos(gui, 0),
 		Size = UDim2.fromOffset(108, buttonHeight),
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		TextColor3 = UIKit.COLOR_TEXT,

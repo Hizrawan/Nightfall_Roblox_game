@@ -12,9 +12,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LeaderboardConfig = require(ReplicatedStorage.Shared.LeaderboardConfig)
 local LeaderboardMath = require(ReplicatedStorage.Shared.LeaderboardMath)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local MissionConfig = require(ReplicatedStorage.Shared.MissionConfig)
 local MissionMath = require(ReplicatedStorage.Shared.MissionMath)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -81,11 +83,11 @@ function LeaderboardUI.Start()
 		Name = "LeaderboardUI",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 12,
+		DisplayOrder = 9, -- above the HUD/menu buttons, below the lobby modal (10)
 	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, "Papan", "left", 2, 0)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.leaderboard"), "left", 2, 0)
 
 	-- Center panel: readable at a glance, closes with the X, Papan again, or opening another panel.
 	local compact = false
@@ -406,6 +408,9 @@ function LeaderboardUI.Start()
 	end
 
 	local function open()
+		if not PhaseController.IsLobby() then
+			return
+		end
 		if isOpen then
 			request()
 			return
@@ -430,6 +435,9 @@ function LeaderboardUI.Start()
 	closeButton.Position = UDim2.new(1, -10, 0, 8)
 
 	toggle.Activated:Connect(function()
+		if not PhaseController.IsLobby() then
+			return
+		end
 		if isOpen then
 			close()
 		else
@@ -440,7 +448,7 @@ function LeaderboardUI.Start()
 		if player ~= localPlayer then
 			return
 		end
-		if prompt:GetAttribute("Panel") == "Leaderboard" then
+		if PhaseController.IsLobby() and prompt:GetAttribute("Panel") == "Leaderboard" then
 			open()
 		end
 	end)
@@ -449,6 +457,15 @@ function LeaderboardUI.Start()
 			close()
 		end
 	end)
+	local function updateLobby()
+		local inLobby = PhaseController.IsLobby()
+		toggle.Visible = inLobby
+		if not inLobby then
+			close()
+		end
+	end
+	PhaseController.SessionChanged:Connect(updateLobby)
+	updateLobby()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		updateCompact()
 	end)

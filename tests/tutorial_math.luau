@@ -46,13 +46,39 @@ do
 	for _, kind in TutorialMath.EventKinds do
 		check("event kind is used by a step: " .. kind, used[kind] == true)
 	end
-	-- hints: unique ids, keys are single letters, texts are not empty
-	local hintIds = {}
-	for _, hint in TutorialConfig.Hints do
-		check("hint id unique " .. hint.Id, not hintIds[hint.Id])
-		hintIds[hint.Id] = true
-		check("hint key " .. hint.Id, #hint.Key == 1 and #hint.Text > 0)
+	-- every step carries the objective / pointer / target tag metadata the client card and beam use
+	for _, step in STEPS do
+		check(
+			"step objective " .. step.Id,
+			type(step.Objective) == "string" and #step.Objective > 0
+		)
+		check("step pointer " .. step.Id, type(step.Pointer) == "string" and #step.Pointer > 0)
+		check(
+			"step target tag " .. step.Id,
+			type(step.TargetTag) == "string" and #step.TargetTag > 0
+		)
 	end
+end
+
+-- First-time / returning derivation (from Progression.firstSeenAt, no new stored field) ----------------------------
+do
+	local now = 86400 * 100 + 3600
+	check("firstTime: unset firstSeenAt is a new player", TutorialMath.IsFirstTime(0, now))
+	check("firstTime: nil is a new player", TutorialMath.IsFirstTime(nil, now))
+	check("firstTime: same WIB day is first-time", TutorialMath.IsFirstTime(now - 600, now))
+	check("firstTime: next WIB day is returning", not TutorialMath.IsFirstTime(now - 86400, now))
+	check(
+		"firstTime: future / bad values are treated as new",
+		TutorialMath.IsFirstTime(now + 60, now)
+	)
+	check("firstTime: NaN is treated as new", TutorialMath.IsFirstTime(0 / 0, now))
+	-- WIB midnight is 17:00 UTC: one minute before is day 100, one minute after is day 101
+	local boundary = 86400 * 100 - 25200 + 86400
+	check(
+		"firstTime: crosses midnight WIB",
+		TutorialMath.IsFirstTime(boundary - 60, boundary - 30)
+			and not TutorialMath.IsFirstTime(boundary - 60, boundary + 30)
+	)
 end
 
 -- Reward kit -----------------------------------------------------------------------------------------------------
@@ -145,6 +171,15 @@ do
 	TutorialMath.Advance(run, STEPS, "Claim", 1, MAX)
 	local payload = TutorialMath.Snapshot(run, STEPS, "Active")
 	check("payload: state Active", payload.state == "Active")
+	check("payload: firstTime defaults to false", payload.firstTime == false)
+	local firstPayload = TutorialMath.Snapshot(run, STEPS, "Active", true)
+	check("payload: firstTime true when asked", firstPayload.firstTime == true)
+	check(
+		"payload: step views carry objective / pointer / tag",
+		payload.steps[1].objective == STEPS[1].Objective
+			and payload.steps[1].pointer == STEPS[1].Pointer
+			and payload.steps[1].targetTag == STEPS[1].TargetTag
+	)
 	check("payload: one view per step", #payload.steps == #STEPS)
 	check("payload: current is the first unfinished (Craft = 2)", payload.current == 2)
 	check("payload: doneCount 2", payload.doneCount == 2)
@@ -203,36 +238,35 @@ do
 	local function problems(steps: any): number
 		return #TutorialMath.ValidateSteps(steps, kinds)
 	end
-	local good = { Id = "A", Events = { "Gather" }, Target = 1, Title = "t", Text = "x" }
+	local good = {
+		Id = "A",
+		Events = { "Gather" },
+		Target = 1,
+		Title = "t",
+		Text = "x",
+		Objective = "o",
+		Pointer = "p",
+		TargetTag = "ResourceNode",
+	}
+	local function step(overrides: { [string]: any }): any
+		local out: { [string]: any } = table.clone(good)
+		for key, value in overrides do
+			out[key] = value
+		end
+		return out
+	end
 	check("valid sample passes", problems({ good }) == 0)
 	check("no steps fails", problems({}) > 0)
 	check("duplicate id fails", problems({ good, good }) > 0)
-	check(
-		"zero target fails",
-		problems({ { Id = "A", Events = { "Gather" }, Target = 0, Title = "t", Text = "x" } }) > 0
-	)
-	check(
-		"fractional target fails",
-		problems({ { Id = "A", Events = { "Gather" }, Target = 1.5, Title = "t", Text = "x" } }) > 0
-	)
-	check(
-		"no events fails",
-		problems({ { Id = "A", Events = {}, Target = 1, Title = "t", Text = "x" } }) > 0
-	)
-	check(
-		"unknown event fails",
-		problems({ { Id = "A", Events = { "Fly" }, Target = 1, Title = "t", Text = "x" } }) > 0
-	)
-	check(
-		"empty text fails",
-		problems({ { Id = "A", Events = { "Gather" }, Target = 1, Title = "", Text = "x" } }) > 0
-	)
-	check(
-		"long id fails",
-		problems({
-			{ Id = string.rep("a", 40), Events = { "Gather" }, Target = 1, Title = "t", Text = "x" },
-		}) > 0
-	)
+	check("zero target fails", problems({ step({ Target = 0 }) }) > 0)
+	check("fractional target fails", problems({ step({ Target = 1.5 }) }) > 0)
+	check("no events fails", problems({ step({ Events = {} }) }) > 0)
+	check("unknown event fails", problems({ step({ Events = { "Fly" } }) }) > 0)
+	check("empty text fails", problems({ step({ Title = "" }) }) > 0)
+	check("long id fails", problems({ step({ Id = string.rep("a", 40) }) }) > 0)
+	check("missing objective fails", problems({ step({ Objective = "" }) }) > 0)
+	check("missing pointer fails", problems({ step({ Pointer = false }) }) > 0)
+	check("missing target tag fails", problems({ step({ TargetTag = "" }) }) > 0)
 end
 
 print(`{passed} passed, {failed} failed`)

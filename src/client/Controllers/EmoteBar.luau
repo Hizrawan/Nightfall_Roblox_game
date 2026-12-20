@@ -24,11 +24,13 @@ function EmoteBar.Start()
 	)
 	UIKit.applyScale(gui)
 	-- Height contract: the bottom-left action column (Base / Craft / Build) stacks itself above
-	-- this bar and derives the same number with UIKit.touchHeight(44, gui) - keep them in sync.
+	-- this bar on desktop and sits beside the thumbstick on touch - keep them in sync.
 	local height = UIKit.touchHeight(44, gui)
 	local bar = UIKit.make("Frame", {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, -12),
+		AnchorPoint = if UIKit.isTouch() then Vector2.new(0.5, 1) else Vector2.new(0, 1),
+		Position = if UIKit.isTouch()
+			then UDim2.new(0.5, 0, 1, -76) -- above the hotbar, clear of the thumbstick
+			else UDim2.new(0, 12, 1, -12),
 		Size = UDim2.fromOffset(3 * 112 + 8, height),
 		BackgroundTransparency = 1,
 		Visible = false,

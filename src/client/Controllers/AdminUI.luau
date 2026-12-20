@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ModerationConfig = require(ReplicatedStorage.Shared.ModerationConfig)
 local ModerationMath = require(ReplicatedStorage.Shared.ModerationMath)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -67,7 +68,7 @@ function AdminUI.Start()
 		)
 		UIKit.applyScale(gui)
 
-		local toggle = UIKit.menuButton(gui, "Admin", "right", 0, 2)
+		local toggle = UIKit.menuButton(gui, Locale.get("menu.admin"), "right", 0, 2)
 
 		local panel = UIKit.make("ScrollingFrame", {
 			Position = UDim2.fromOffset(12, 160),

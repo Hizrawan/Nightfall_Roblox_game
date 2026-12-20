@@ -10,6 +10,7 @@
 -- formatClock and the COLOR_* tokens) still exists with the same names.
 
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local UIKit = {}
 
@@ -732,14 +733,15 @@ end
 -- (top centre), the compass or the panels below. `col`/`row` are 0-based; on the right side
 -- col 0 is the rightmost column (anchored to the screen edge).
 UIKit.MENU_W = 98
-UIKit.MENU_H = 40
+UIKit.MENU_H = 44 -- keeps the >= 44px touch target after applyScale (GDD 16)
 UIKit.MENU_COL_GAP = 6
 UIKit.MENU_ROW_GAP = 6
 UIKit.MENU_TOP = 64 -- below Objectives (right) / the status line (left)
 UIKit.MENU_EDGE = 10
 
-function UIKit.menuPos(side: string, col: number, row: number): UDim2
-	local y = UIKit.MENU_TOP + row * (UIKit.MENU_H + UIKit.MENU_ROW_GAP)
+function UIKit.menuPos(side: string, col: number, row: number, gui: Instance?): UDim2
+	local height = UIKit.touchHeight(UIKit.MENU_H, gui)
+	local y = UIKit.MENU_TOP + row * (height + UIKit.MENU_ROW_GAP)
 	local x = UIKit.MENU_EDGE + col * (UIKit.MENU_W + UIKit.MENU_COL_GAP)
 	if side == "right" then
 		return UDim2.new(1, -x, 0, y)
@@ -756,6 +758,7 @@ function UIKit.menuButton(
 	row: number,
 	onClick: (() -> ())?
 ): TextButton
+	local height = UIKit.touchHeight(UIKit.MENU_H, parent)
 	local button = UIKit.make("TextButton", {
 		Text = text,
 		Font = UIKit.FONT_TITLE,
@@ -765,8 +768,8 @@ function UIKit.menuButton(
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		AnchorPoint = if side == "right" then Vector2.new(1, 0) else nil,
-		Position = UIKit.menuPos(side, col, row),
-		Size = UDim2.fromOffset(UIKit.MENU_W, UIKit.MENU_H),
+		Position = UIKit.menuPos(side, col, row, parent),
+		Size = UDim2.fromOffset(UIKit.MENU_W, height),
 	}, parent)
 	UIKit.corner(button, UIKit.RADIUS_MD)
 	UIKit.stroke(button, UIKit.COLOR_TRIM, 1, 0.4)
@@ -824,6 +827,30 @@ function UIKit.touchHeight(height: number, gui: Instance?): number
 		scale = found.Scale
 	end
 	return math.max(height, math.ceil(UIKit.TOUCH_MIN / scale))
+end
+
+-- True on phones/tablets where the Roblox thumbstick sits in the bottom-left corner.
+function UIKit.isTouch(): boolean
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+-- Bottom-left action button position (0 = Base, 1 = Craft, 2 = Build). Desktop stacks the
+-- column above the EmoteBar; touch moves it right of the thumbstick so both stay usable.
+function UIKit.actionButtonPos(gui: Instance?, index: number): UDim2
+	local buttonHeight = UIKit.touchHeight(40, gui)
+	if UIKit.isTouch() then
+		return UDim2.new(0, 210, 1, -(12 + index * (buttonHeight + 6)))
+	end
+	local emoteBarHeight = UIKit.touchHeight(44, gui)
+	return UDim2.new(0, 12, 1, -(emoteBarHeight + 18 + index * (buttonHeight + 6)))
+end
+
+-- X offset of the panel that opens beside the action column (Crafting / Build).
+function UIKit.actionPanelX(_gui: Instance?): number
+	if UIKit.isTouch() then
+		return 330
+	end
+	return 132
 end
 
 -- "07:05" style clock from a number of seconds (rounded up so 0:00 only shows at zero).

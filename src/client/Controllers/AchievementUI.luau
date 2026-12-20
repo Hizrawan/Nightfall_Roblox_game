@@ -5,6 +5,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LIST = require(ReplicatedStorage.Shared.AchievementConfig)
+local Locale = require(ReplicatedStorage.Shared.Locale)
+local PhaseController = require(script.Parent.PhaseController)
 local ProgressionController = require(script.Parent.ProgressionController)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
@@ -18,7 +20,7 @@ function AchievementUI.Start()
 		Players.LocalPlayer:WaitForChild("PlayerGui")
 	)
 	UIKit.applyScale(gui)
-	local toggle = UIKit.menuButton(gui, "Badge", "left", 0, 0)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.badge"), "left", 0, 0)
 	local panel = UIKit.make("ScrollingFrame", {
 		Position = UDim2.fromOffset(12, 160),
 		Size = UDim2.fromOffset(300, 320),
@@ -53,6 +55,9 @@ function AchievementUI.Start()
 		end
 	end
 	toggle.Activated:Connect(function()
+		if not PhaseController.IsLobby() then
+			return
+		end
 		panel.Visible = not panel.Visible
 		if panel.Visible then
 			UIState.set("panel", "Achievements") -- other panels that share this corner close themselves
@@ -63,6 +68,15 @@ function AchievementUI.Start()
 			panel.Visible = false
 		end
 	end)
+	local function updateLobby()
+		local inLobby = PhaseController.IsLobby()
+		toggle.Visible = inLobby
+		if not inLobby then
+			panel.Visible = false
+		end
+	end
+	PhaseController.SessionChanged:Connect(updateLobby)
+	updateLobby()
 	ProgressionController.Changed:Connect(render)
 	render()
 end

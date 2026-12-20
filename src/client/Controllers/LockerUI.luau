@@ -10,6 +10,7 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local CosmeticController = require(script.Parent.CosmeticController)
 local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
@@ -50,7 +51,7 @@ function LockerUI.Start()
 	)
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, "Locker", "left", 0, 1)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.locker"), "left", 0, 1)
 
 	local panel = UIKit.make("Frame", {
 		Position = UDim2.fromOffset(12, 160),
@@ -235,6 +236,9 @@ function LockerUI.Start()
 	end
 
 	local function open()
+		if not PhaseController.IsLobby() then
+			return
+		end
 		if panel.Visible then
 			return -- our own UIState.set below re-enters this handler; render once only
 		end
@@ -249,6 +253,9 @@ function LockerUI.Start()
 		render()
 	end
 	toggle.Activated:Connect(function()
+		if not PhaseController.IsLobby() then
+			return
+		end
 		if panel.Visible then
 			panel.Visible = false
 		else
@@ -257,7 +264,12 @@ function LockerUI.Start()
 	end)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt, player: Player)
 		local station = prompt.Parent
-		if player == localPlayer and station and station:GetAttribute("StationId") == "Locker" then
+		if
+			player == localPlayer
+			and PhaseController.IsLobby()
+			and station
+			and station:GetAttribute("StationId") == "Locker"
+		then
 			open()
 		end
 	end)
@@ -273,6 +285,15 @@ function LockerUI.Start()
 			end
 		end
 	end)
+	local function updateLobby()
+		local inLobby = PhaseController.IsLobby()
+		toggle.Visible = inLobby
+		if not inLobby then
+			panel.Visible = false
+		end
+	end
+	PhaseController.SessionChanged:Connect(updateLobby)
+	updateLobby()
 	CosmeticController.Changed:Connect(function()
 		if panel.Visible then
 			render()

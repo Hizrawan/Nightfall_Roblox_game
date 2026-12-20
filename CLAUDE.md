@@ -697,3 +697,33 @@ rank/value, gold-highlighted) is pinned last; the 10th ordinary row is hidden on
 exist. Inside the top 10 nothing changes (own row already highlighted); the "Kamu: ..." footer
 line stays. Studio Play verified with synthetic LeaderboardData: 10 rows/rank 42, 12 rows/rank 4,
 3 rows/rank 27, and a value-only mine entry all render as intended.
+
+UI/tutorial/mobile + combat aim pass (20 Dec 2026; stylua clean, selene 0 errors on touched files,
+`lune run tests/run` 136, tutorial_math 101, tutorial_service 87, release_check passes, verified
+in Studio Play): tutorial rebuilt around ONE active objective (`TutorialUI`: card below the
+compass centered on wide screens / left of the right menu on narrow, contextual hints, world
+beam + billboard marker to the current target, pulsing Panduan button, one-time 25 s stuck hint,
+Details panel with first-time/returning intro from `TutorialMath.IsFirstTime(firstSeenAt, now)`
+and the five-step checklist; `TutorialConfig` Step gains Objective/Pointer/TargetTag and loses
+Hints; `TutorialMath.Payload.firstTime`; server progress/rules and reward untouched; all strings
+via Locale id+en; touch targets >= 44). Lobby: `LobbyUI` restored to the original HEAD menu
+(Play Solo / Create Team + team name / Teams / My Group / Start now (10 sec) / Wait for 4
+players; bottom `RAXLobbyHint` pill; no "Main dengan teman" keys). Lobby-only menu buttons hide
+outside Lobby via `PhaseController.IsLobby()`; `ShopUI`/`LeaderboardUI`/`ProfileUI`/
+`TutorialPanel` ScreenGuis are DisplayOrder 9 (above HUD/menu, BELOW the RAXLobby modal at 10,
+so their buttons no longer draw over the open lobby panel). UIKit gained `menuButton` touch
+heights, `actionButtonPos`/`actionPanelX` (touch clears the thumbstick) and `isTouch`; HUD
+buttons moved clear of each other. Combat: melee uses ONLY the held hotbar weapon/tool
+(`CombatService.weaponOf` never scans the bag), empty/non-weapon slot = Fists punch; bow
+crosshair lives in unscaled `RAXCombatAim` (DisplayOrder 5) and shows ONLY on PC InSession,
+alive, not building, pointer inside the viewport, while a ranged weapon (`CombatConfig.Ranged`)
+is held; it never shows in the lobby/touch/build/death. Pointer, charge bar and hit marker use
+`GetMouseLocation() - GuiService:GetGuiInset()` (fixes the 58 px top-bar offset); `aimRay` still
+uses raw GetMouseLocation + `ViewportPointToRay` (matches `WorldToViewportPoint`). `CombatAnim`
+holds the bow in the left hand (`toolHandOf`) and `SWING_POSES.Draw` was re-solved against the
+R15 joint anchors (left arm forward with an upright bow, right hand to the cheek). Studio Play
+verified: fresh lobby menu, no stale always-on CombatFeedback UI, modal layering, crosshair only
+with HuntingBow + at the pointer, charge bar under the pointer, hit marker on the pointer,
+V build mode hides it, real mouse hold/release draws and fires (`BowState`, `RangedShot`, arrow),
+empty-hand click = punch, WoodAxe click = WoodAxe swing, bow selected never bounces to a melee
+weapon, synthetic tutorial payload card/pointer/panel render in lobby and in session.

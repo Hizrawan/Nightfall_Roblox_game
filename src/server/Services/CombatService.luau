@@ -9,7 +9,8 @@
 --  * BowDraw / BowRelease / BowCancel  charged bow: hold to draw (server slows the player), release
 --                                 to fire. The charge is computed on the server clock; the shot
 --                                 charges damage, speed, range and shrinks the spread.
--- The server picks the weapon (held hotbar slot first, otherwise the best carried weapon).
+-- The weapon is always the held hotbar slot: a weapon/tool in hand fights, anything else (empty
+-- slot, resource, consumable) is a bare-hand punch. Nothing is picked from the bag automatically.
 -- `PlayerKilled` (victim, killer?, cause) fires on every death; killer is set only for a valid PvP
 -- defeat (GDD 8.4), which RecruitmentService (M15) uses.
 
@@ -158,10 +159,11 @@ local function endProtection(player: Player, state: State, now: number)
 	end
 end
 
--- Weapon used by a swing: the equipped hotbar slot first (the held tool is what you fight with),
--- otherwise the best weapon carried (hotbar preferred on ties; the bag is scanned too so a
--- crafted weapon still works when all five hotbar slots are full). Returns the weapon spec, the
--- stack it came from and its id.
+-- Weapon used by a swing: ONLY the held hotbar slot. A weapon or gathering tool in hand fights
+-- with its own spec; an empty slot or a held non-weapon (resource, consumable, placeable) is a
+-- bare-hand punch. The bag is never scanned: carrying a bow must not stop you punching and a
+-- weapon only works when it is actually selected/held. Returns the weapon spec, the stack it
+-- came from and its id (spec id nil for fists).
 local function weaponOf(player: Player): (CombatConfig.WeaponSpec, Types.InventoryItemRef?, string?)
 	local held = InventoryService.GetSelectedRef(player)
 	if held then
@@ -170,18 +172,7 @@ local function weaponOf(player: Player): (CombatConfig.WeaponSpec, Types.Invento
 			return heldSpec, held, held.id
 		end
 	end
-	local best = CombatConfig.Fists
-	local bestRef: Types.InventoryItemRef? = nil
-	local bestId: string? = nil
-	for _, ref in InventoryService.GetItemRefs(player) do
-		local spec = CombatConfig.Weapons[ref.id]
-		if spec and spec.Damage > best.Damage then
-			best = spec
-			bestRef = ref
-			bestId = ref.id
-		end
-	end
-	return best, bestRef, bestId
+	return CombatConfig.Fists, nil, nil
 end
 
 -- Horizontal unit vector from an optional client aim point, falling back to the character look.

@@ -83,10 +83,10 @@ function MoveController.Start()
 			DisplayOrder = 4,
 		}, player:WaitForChild("PlayerGui"))
 
-		local size = UIKit.touchHeight(76, root)
+		local size = UIKit.touchHeight(56, root)
 		button = UIKit.make("TextButton", {
 			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -14, 1, -150),
+			Position = UDim2.new(1, -24, 1, -238), -- above Heavy (CombatHUD), no overlap
 			Size = UDim2.fromOffset(size, size),
 			BackgroundColor3 = UIKit.COLOR_CARD,
 			BorderSizePixel = 0,

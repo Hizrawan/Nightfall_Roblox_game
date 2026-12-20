@@ -1,7 +1,8 @@
 --!strict
--- L9 pure logic of the beginner guide (GDD Phase 2 Bab 10): step progress, completion and the payload shape.
--- No Roblox APIs, so Lune can test it. The steps are passed in (shared modules cannot require siblings under Lune).
--- TutorialService owns the state and the rewards; this module only counts.
+-- L9 pure logic of the beginner guide (GDD Phase 2 Bab 10): step progress, completion, the payload shape and
+-- the first-time / returning presentation flag. No Roblox APIs, so Lune can test it. The steps are passed in
+-- (shared modules cannot require siblings under Lune). TutorialService owns the state and the rewards; this
+-- module only counts and formats.
 
 export type Step = {
 	Id: string,
@@ -9,6 +10,9 @@ export type Step = {
 	Target: number,
 	Title: string,
 	Text: string,
+	Objective: string,
+	Pointer: string,
+	TargetTag: string,
 }
 
 -- Per-player progress of the running guide.
@@ -22,23 +26,45 @@ export type StepView = {
 	id: string,
 	title: string,
 	text: string,
+	objective: string,
+	pointer: string,
+	targetTag: string,
 	progress: number,
 	target: number,
 	done: boolean,
 }
 
 -- S->C payload (remote TutorialUpdated). `current` = index (1-based) of the first unfinished step, nil when none.
+-- `firstTime` = a brand-new player's very first WIB day (derived from Progression.firstSeenAt); display only.
 export type Payload = {
 	state: State,
 	steps: { StepView },
 	current: number?,
 	doneCount: number,
+	firstTime: boolean,
 }
+
+local WIB_OFFSET = 7 * 3600
+local DAY_SECONDS = 86400
 
 local TutorialMath = {}
 
 function TutorialMath.NewRun(): Run
 	return { progress = {} }
+end
+
+-- True when the account is still on its first WIB day (`firstSeenAt` unset = brand new / not stamped yet).
+-- Mirrors LiveOpsMath.DayIndex == 0 without requiring it, so the guide payload can carry the derived flag.
+function TutorialMath.IsFirstTime(firstSeenAt: number?, now: number): boolean
+	if type(firstSeenAt) ~= "number" or firstSeenAt ~= firstSeenAt or firstSeenAt <= 0 then
+		return true
+	end
+	if type(now) ~= "number" or now ~= now or now < firstSeenAt then
+		return true
+	end
+	local firstDay = math.floor((firstSeenAt + WIB_OFFSET) / DAY_SECONDS)
+	local today = math.floor((now + WIB_OFFSET) / DAY_SECONDS)
+	return today <= firstDay
 end
 
 local function progressOf(run: Run, step: Step): number
@@ -93,7 +119,12 @@ function TutorialMath.Advance(
 	return changed, finished
 end
 
-function TutorialMath.Snapshot(run: Run?, steps: { Step }, state: State): Payload
+function TutorialMath.Snapshot(
+	run: Run?,
+	steps: { Step },
+	state: State,
+	firstTime: boolean?
+): Payload
 	local views: { StepView } = {}
 	local current: number? = nil
 	local done = 0
@@ -112,6 +143,9 @@ function TutorialMath.Snapshot(run: Run?, steps: { Step }, state: State): Payloa
 			id = step.Id,
 			title = step.Title,
 			text = step.Text,
+			objective = step.Objective or "",
+			pointer = step.Pointer or "",
+			targetTag = step.TargetTag or "",
 			progress = progress,
 			target = step.Target,
 			done = isDone,
@@ -120,11 +154,17 @@ function TutorialMath.Snapshot(run: Run?, steps: { Step }, state: State): Payloa
 	if state ~= "Active" then
 		current = nil
 	end
-	return { state = state, steps = views, current = current, doneCount = done }
+	return {
+		state = state,
+		steps = views,
+		current = current,
+		doneCount = done,
+		firstTime = firstTime == true,
+	}
 end
 
 -- Sanity check of a steps table (tests/tutorial_math and release_check use it): unique ids, positive whole targets,
--- known event kinds. Returns a list of problems (empty = fine).
+-- known event kinds and the objective / pointer / target metadata. Returns a list of problems (empty = fine).
 function TutorialMath.ValidateSteps(steps: { Step }, kinds: { string }): { string }
 	local problems: { string } = {}
 	local seen: { [string]: boolean } = {}
@@ -163,6 +203,15 @@ function TutorialMath.ValidateSteps(steps: { Step }, kinds: { string }): { strin
 			or #step.Text == 0
 		then
 			table.insert(problems, `{label}: missing text`)
+		end
+		if type(step.Objective) ~= "string" or #step.Objective == 0 then
+			table.insert(problems, `{label}: missing objective`)
+		end
+		if type(step.Pointer) ~= "string" or #step.Pointer == 0 then
+			table.insert(problems, `{label}: missing pointer`)
+		end
+		if type(step.TargetTag) ~= "string" or #step.TargetTag == 0 then
+			table.insert(problems, `{label}: missing target tag`)
 		end
 	end
 	return problems

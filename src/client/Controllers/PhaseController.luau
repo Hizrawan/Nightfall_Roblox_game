@@ -92,6 +92,11 @@ function PhaseController.GetSessionState(): Types.SessionState
 	return sessionState
 end
 
+-- True while the server is in the lobby (menu panels that only make sense there hide outside it).
+function PhaseController.IsLobby(): boolean
+	return sessionState == "Lobby"
+end
+
 function PhaseController.Start()
 	local sessionRemote = Remotes.get("SessionStateChanged")
 	local phaseRemote = Remotes.get("PhaseChanged")

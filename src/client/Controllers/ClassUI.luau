@@ -7,7 +7,9 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ClassConfig = require(ReplicatedStorage.Shared.ClassConfig)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local ClassController = require(script.Parent.ClassController)
+local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
 
 local REASONS: { [string]: string } = {
@@ -46,7 +48,7 @@ function ClassUI.Start()
 		return created
 	end
 
-	local toggle = UIKit.menuButton(gui, "Class", "right", 0, 3)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.class"), "right", 0, 3)
 	local panel = UIKit.make("Frame", {
 		Position = UDim2.fromOffset(12, 160),
 		Size = UDim2.fromOffset(460, 480),
@@ -182,6 +184,9 @@ function ClassUI.Start()
 	end
 
 	local function setOpen(open: boolean)
+		if open and not PhaseController.IsLobby() then
+			return
+		end
 		panel.Visible = open
 		confirming = ""
 		footer.Text = if next(ClassController.Get().classes) == nil
@@ -201,10 +206,23 @@ function ClassUI.Start()
 	end)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
 		local station = prompt.Parent
-		if station and station:GetAttribute("StationId") == "ClassStation" then
+		if
+			PhaseController.IsLobby()
+			and station
+			and station:GetAttribute("StationId") == "ClassStation"
+		then
 			setOpen(true)
 		end
 	end)
+	local function updateLobby()
+		local inLobby = PhaseController.IsLobby()
+		toggle.Visible = inLobby
+		if not inLobby and panel.Visible then
+			setOpen(false)
+		end
+	end
+	PhaseController.SessionChanged:Connect(updateLobby)
+	updateLobby()
 	ClassController.Changed:Connect(render)
 	ClassController.Result:Connect(function(result: any)
 		footer.Text = if result.ok

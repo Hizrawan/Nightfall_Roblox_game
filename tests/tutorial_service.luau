@@ -231,11 +231,40 @@ do
 		payload ~= nil and #payload.steps == 5 and payload.doneCount == 0
 	)
 	check("new player: current step is 1", payload ~= nil and payload.current == 1)
+	check("new player: firstTime flag is true", payload ~= nil and payload.firstTime == true)
+	check(
+		"new player: step views carry objective / pointer / target tag",
+		payload ~= nil
+			and #payload.steps[1].objective > 0
+			and #payload.steps[1].pointer > 0
+			and payload.steps[1].targetTag == "ResourceNode"
+	)
 	local before = tutorialPushes(a, p)
 	a.remotes.RequestTutorial.OnServerEvent:Fire(p)
 	settle()
 	check("RequestTutorial answers with a snapshot", tutorialPushes(a, p) == before + 1)
 	check("data still says tutorialDone = false", a.progression.Get(p).tutorialDone == false)
+
+	-- firstTime is derived from Progression.firstSeenAt (no new stored field)
+	local oldSeen = os.time() - 3 * 86400
+	local mutated = a.progression.Mutate(p, function(data)
+		data.firstSeenAt = oldSeen
+		return true
+	end)
+	check("firstTime test: firstSeenAt mutated", mutated)
+	a.remotes.RequestTutorial.OnServerEvent:Fire(p)
+	settle()
+	check(
+		"returning player on a later WIB day: firstTime false",
+		lastTutorial(a, p).firstTime == false
+	)
+	a.progression.Mutate(p, function(data)
+		data.firstSeenAt = 0
+		return true
+	end)
+	a.remotes.RequestTutorial.OnServerEvent:Fire(p)
+	settle()
+	check("unstamped firstSeenAt (0) is first-time again", lastTutorial(a, p).firstTime == true)
 end
 
 -- 2. Progress rules --------------------------------------------------------------------------------------------
@@ -302,6 +331,7 @@ do
 		"finish: final snapshot is Done with every step ticked",
 		payload.state == "Done" and payload.doneCount == 5
 	)
+	check("finish: snapshot firstTime is cleared for non-active states", payload.firstTime == false)
 	check(
 		"finish: Completed signal fired once as Finished",
 		#a.completedEvents == 1 and a.completedEvents[1].how == "Finished"
@@ -414,6 +444,7 @@ do
 		"skip: snapshot Skipped, progress kept, no current step",
 		payload.state == "Skipped" and payload.current == nil and payload.steps[1].progress == 2
 	)
+	check("skip: snapshot firstTime is false", payload.firstTime == false)
 	check(
 		"skip: Completed fired as Skipped",
 		#a.completedEvents == 1 and a.completedEvents[1].how == "Skipped"
@@ -585,7 +616,7 @@ do
 	local payload = lastTutorial(a, p)
 	check(
 		"data unavailable: the client is told so",
-		payload ~= nil and payload.state == "Unavailable"
+		payload ~= nil and payload.state == "Unavailable" and payload.firstTime == false
 	)
 	check("data unavailable: skip does nothing", a.tutorial.Skip(p) == false)
 end

@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local CosmeticController = require(script.Parent.CosmeticController)
 local PhaseController = require(script.Parent.PhaseController)
 local ProgressionController = require(script.Parent.ProgressionController)
@@ -101,7 +102,7 @@ function ShopUI.Start()
 		Name = "ShopUI",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 12, -- above the lobby menu/HUD; closed by UIState when another panel opens
+		DisplayOrder = 9, -- above the HUD/menu buttons, below the lobby modal (10)
 	}, localPlayer:WaitForChild("PlayerGui"))
 	local uiScale = UIKit.applyScale(gui)
 
@@ -235,7 +236,7 @@ function ShopUI.Start()
 	}, panel)
 
 	-- Created last and above the dim/stage/panel siblings.
-	local toggle = UIKit.menuButton(gui, "Shop", "left", 1, 1)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.shop"), "left", 1, 1)
 	toggle.ZIndex = 10
 
 	local selectedTab = FEATURED_TAB
@@ -809,6 +810,9 @@ function ShopUI.Start()
 	end
 
 	local function open()
+		if not PhaseController.IsLobby() then
+			return
+		end
 		if isOpen then
 			ShopController.Refresh()
 			return
@@ -882,6 +886,9 @@ function ShopUI.Start()
 	closeButton.ZIndex = 5
 
 	toggle.Activated:Connect(function()
+		if not PhaseController.IsLobby() then
+			return
+		end
 		if isOpen then
 			close()
 		else
@@ -892,6 +899,7 @@ function ShopUI.Start()
 		local station = prompt.Parent
 		if
 			player == localPlayer
+			and PhaseController.IsLobby()
 			and station
 			and station:GetAttribute("StationId") == "ShopKiosk"
 		then
@@ -903,6 +911,15 @@ function ShopUI.Start()
 			close()
 		end
 	end)
+	local function updateLobby()
+		local inLobby = PhaseController.IsLobby()
+		toggle.Visible = inLobby
+		if not inLobby and isOpen then
+			close()
+		end
+	end
+	PhaseController.SessionChanged:Connect(updateLobby)
+	updateLobby()
 	ShopController.Changed:Connect(function()
 		if isOpen then
 			render()

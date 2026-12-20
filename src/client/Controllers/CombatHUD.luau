@@ -5,10 +5,13 @@
 -- right click (or Q) is the heavy attack. Holding the HuntingBow turns left click into
 -- hold-to-draw / release-to-fire (BowDraw / BowRelease, BowCancel on interruption). The
 -- on-screen buttons stay for touch, R is still a light-attack fallback and a small charge bar
--- under the crosshair shows the draw.
+-- under the pointer shows the draw. On PC a small crosshair sits on the pointer ONLY while a
+-- ranged weapon (bow) is held during a live session; it is hidden in the lobby, on touch, in
+-- build mode and while dead. Hit markers and the charge bar use the same pointer.
 -- The server decides every hit and every yield; this only asks and displays.
 
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -36,6 +39,11 @@ local NODE_TAG = "ResourceNode"
 local button: any
 local heavyButton: any
 local messageLabel: any
+local aimRoot: any
+local reticle: any
+local reticleShown = false
+local lastAimX = math.huge
+local lastAimY = math.huge
 local hitMarker: any
 local chargeBar: any
 local chargeFill: any
@@ -72,12 +80,33 @@ local function nameOf(payload: Types.CombatFeedbackPayload): string
 	return payload.name or ""
 end
 
--- Small crosshair marker that flashes when a hit lands (or a kill): instant feedback that the
--- server really accepted the hit, independent of the message line.
+-- Pointer position in the unscaled aim overlay's coordinate space (same coordinate space the
+-- reticle is drawn in). GetMouseLocation is in full-screen pixels and ignores the top bar inset,
+-- while the ScreenGui starts below it, so subtract the inset before comparing. `inside` is false
+-- while the pointer is over the Roblox top bar / outside the game area.
+local function pointerInRoot(): (number, number, boolean)
+	local origin = aimRoot.AbsolutePosition
+	local size = aimRoot.AbsoluteSize
+	local location = UserInputService:GetMouseLocation()
+	local inset = GuiService:GetGuiInset()
+	local x = location.X - inset.X - origin.X
+	local y = location.Y - inset.Y - origin.Y
+	return x, y, x >= 0 and y >= 0 and x <= size.X and y <= size.Y
+end
+
+-- Small crosshair marker that flashes where the hit landed (the pointer on PC, screen centre on
+-- touch / while outside) when a hit or kill is confirmed: instant feedback independent of the
+-- message line.
 local function flashHitMarker(kill: boolean)
 	if markerTween then
 		markerTween:Cancel()
 	end
+	local x, y, inside = pointerInRoot()
+	if UserInputService.TouchEnabled or not inside then
+		local size = aimRoot.AbsoluteSize
+		x, y = size.X * 0.5, size.Y * 0.5
+	end
+	hitMarker.Position = UDim2.fromOffset(x, y)
 	hitMarker.BackgroundColor3 = if kill
 		then Color3.fromRGB(255, 90, 90)
 		else Color3.fromRGB(255, 255, 255)
@@ -176,6 +205,47 @@ local function canAct(): boolean
 	return humanoid ~= nil and humanoid.Health > 0
 end
 
+-- The bow crosshair, the charge bar and hit markers all live in an unscaled full-screen overlay
+-- and follow the pointer, which is the same point `aimRay` raycasts through. The crosshair is
+-- shown ONLY on PC while a ranged weapon is held and the player can act (InSession, alive, not
+-- building) with the pointer inside the game viewport: never in the lobby, never on touch.
+local function updateAim()
+	if not aimRoot or not reticle then
+		return
+	end
+	local touch = UserInputService.TouchEnabled
+	local x, y, inside = pointerInRoot()
+	local showReticle = not touch and inside and canAct() and heldRangedSpec() ~= nil
+	if reticleShown ~= showReticle then
+		reticleShown = showReticle
+		reticle.Visible = showReticle
+	end
+	if showReticle then
+		local px = math.floor(x + 0.5)
+		local py = math.floor(y + 0.5)
+		if px ~= lastAimX or py ~= lastAimY then
+			lastAimX, lastAimY = px, py
+			reticle.Position = UDim2.fromOffset(px, py)
+		end
+	end
+	local showCharge = drawing and heldRangedSpec() ~= nil and canAct()
+	if chargeBar.Visible ~= showCharge then
+		chargeBar.Visible = showCharge
+	end
+	if showCharge then
+		local width, height = aimRoot.AbsoluteSize.X, aimRoot.AbsoluteSize.Y
+		local cx, cy
+		if touch then
+			cx = width * 0.5
+			cy = math.min(height * 0.5 + 58, math.max(16, height - 16))
+		else
+			cx = math.clamp(x, 54, math.max(54, width - 54))
+			cy = math.clamp(y + 44, 16, math.max(16, height - 16))
+		end
+		chargeBar.Position = UDim2.fromOffset(math.floor(cx + 0.5), math.floor(cy + 0.5))
+	end
+end
+
 -- Hold-to-draw with a bow: asks the server to start the draw (it slows the player and announces
 -- the pose; the release / cancel remotes finish it).
 local function startDraw()
@@ -264,13 +334,11 @@ local function renderVisibility()
 end
 
 local function updateCharge()
-	chargeBar.Visible = drawing
 	if not drawing then
 		return
 	end
 	local spec = heldRangedSpec()
 	if not spec then
-		chargeBar.Visible = false
 		return
 	end
 	local charge =
@@ -282,6 +350,7 @@ local function updateCharge()
 end
 
 local function build()
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local gui = make("ScreenGui", {
 		Name = "RAXCombat",
 		ResetOnSpawn = false,
@@ -294,7 +363,7 @@ local function build()
 	heavyButton = make("TextButton", {
 		Name = "HeavyButton",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -110, 1, -150),
+		Position = UDim2.new(1, -24, 1, -174), -- stacked above Attack, clear of the hotbar
 		Size = UDim2.fromOffset(56, 56),
 		BackgroundColor3 = Color3.fromRGB(140, 68, 60),
 		BorderSizePixel = 0,
@@ -319,7 +388,7 @@ local function build()
 	button = make("TextButton", {
 		Name = "AttackButton",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -24, 1, -150),
+		Position = UDim2.new(1, -16, 1, -92), -- above the bottom hotbar, no Sprint overlap
 		Size = UDim2.fromOffset(72, 72),
 		BackgroundColor3 = UIKit.COLOR_DANGER,
 		BorderSizePixel = 0,
@@ -359,7 +428,58 @@ local function build()
 		end
 	end)
 
-	-- Hit marker: centre of the screen, hidden until a hit lands.
+	-- Unscaled aim overlay: bow crosshair, hit marker and draw bar lined up with the pointer.
+	local aimGui = make("ScreenGui", {
+		Name = "RAXCombatAim",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 5,
+	}, nil)
+	aimRoot = make("Frame", {
+		Name = "Root",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+	}, aimGui)
+
+	-- Bow crosshair: four short ivory ticks around a gold centre dot with a dark outline so it
+	-- stays readable over bright terrain and at night. Follows the pointer (see updateAim).
+	reticle = make("Frame", {
+		Name = "BowReticle",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(30, 30),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, aimRoot)
+	local function aimTick(name: string, position: UDim2, size: UDim2)
+		local line = make("Frame", {
+			Name = name,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = position,
+			Size = size,
+			BackgroundColor3 = Color3.fromRGB(255, 246, 222),
+			BorderSizePixel = 0,
+		}, reticle)
+		make("UICorner", { CornerRadius = UDim.new(1, 0) }, line)
+		UIKit.stroke(line, Color3.fromRGB(12, 16, 20), 1, 0.1)
+	end
+	aimTick("Top", UDim2.new(0.5, 0, 0, 5), UDim2.fromOffset(2, 8))
+	aimTick("Bottom", UDim2.new(0.5, 0, 1, -5), UDim2.fromOffset(2, 8))
+	aimTick("Left", UDim2.new(0, 5, 0.5, 0), UDim2.fromOffset(8, 2))
+	aimTick("Right", UDim2.new(1, -5, 0.5, 0), UDim2.fromOffset(8, 2))
+	local reticleDot = make("Frame", {
+		Name = "Dot",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(4, 4),
+		BackgroundColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		BorderSizePixel = 0,
+	}, reticle)
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, reticleDot)
+	UIKit.stroke(reticleDot, Color3.fromRGB(12, 16, 20), 1, 0.1)
+
+	-- Hit marker: placed on the pointer (centre on touch) when a hit lands.
 	hitMarker = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -368,22 +488,22 @@ local function build()
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Visible = false,
-		ZIndex = 5,
-	}, gui)
+		ZIndex = 6,
+	}, aimRoot)
 	make("UICorner", { CornerRadius = UDim.new(1, 0) }, hitMarker)
 
-	-- Bow draw charge bar under the crosshair.
+	-- Bow draw charge bar, placed just under the pointer (under screen centre on touch).
 	chargeBar = make("Frame", {
 		Name = "ChargeBar",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.5, 58),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(96, 8),
 		BackgroundColor3 = Color3.fromRGB(20, 22, 28),
 		BackgroundTransparency = 0.25,
 		BorderSizePixel = 0,
 		Visible = false,
-		ZIndex = 4,
-	}, gui)
+		ZIndex = 5,
+	}, aimRoot)
 	make("UICorner", { CornerRadius = UDim.new(1, 0) }, chargeBar)
 	UIKit.stroke(chargeBar, Color3.fromRGB(212, 175, 96), nil, 0.3)
 	chargeFill = make("Frame", {
@@ -393,7 +513,7 @@ local function build()
 		Size = UDim2.new(0, 0, 1, -4),
 		BackgroundColor3 = Color3.fromRGB(230, 190, 96),
 		BorderSizePixel = 0,
-		ZIndex = 5,
+		ZIndex = 6,
 	}, chargeBar)
 	make("UICorner", { CornerRadius = UDim.new(1, 0) }, chargeFill)
 
@@ -406,7 +526,8 @@ local function build()
 		Font = Enum.Font.GothamBold,
 		Visible = false,
 	})
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	gui.Parent = playerGui
+	aimGui.Parent = playerGui
 end
 
 -- Local prediction of the cast so the exported function resolves to the module table.
@@ -437,7 +558,11 @@ function CombatHUD.Start()
 
 	combatRemote.OnClientEvent:Connect(function(payload: Types.CombatFeedbackPayload)
 		if payload.kind == "Blocked" then
-			show(Locale.get("combat.blocked." .. (payload.reason or "SafeZone")), true)
+			local reason = payload.reason or "SafeZone"
+			show(Locale.get("combat.blocked." .. reason), true)
+			if drawing and reason == "NoAmmo" then
+				drawing = false -- draw refused (out of arrows): drop the charge bar at once
+			end
 		elseif payload.kind == "Kill" then
 			show(Locale.format("combat.kill", nameOf(payload)), false)
 			flashHitMarker(true)
@@ -495,6 +620,7 @@ function CombatHUD.Start()
 				bowCancelRemote:FireServer()
 			end
 		end
+		updateAim()
 		updateCharge()
 	end)
 	renderVisibility()

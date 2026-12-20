@@ -15,6 +15,8 @@ local CosmeticController = require(script.Parent.CosmeticController)
 local DailyRewardController = require(script.Parent.DailyRewardController)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LeaderboardMath = require(ReplicatedStorage.Shared.LeaderboardMath)
+local Locale = require(ReplicatedStorage.Shared.Locale)
+local PhaseController = require(script.Parent.PhaseController)
 local ProgressionController = require(script.Parent.ProgressionController)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local UIKit = require(script.Parent.UIKit)
@@ -41,11 +43,11 @@ function ProfileUI.Start()
 		Name = "ProfileUI",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 12,
+		DisplayOrder = 9, -- above the HUD/menu buttons, below the lobby modal (10)
 	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, "Profil", "left", 0, 2)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.profile"), "left", 0, 2)
 
 	local compact = false
 	local panel = UIKit.make("Frame", {
@@ -343,7 +345,7 @@ function ProfileUI.Start()
 	end
 
 	local function open()
-		if isOpen then
+		if isOpen or not PhaseController.IsLobby() then
 			return
 		end
 		updateCompact()
@@ -371,6 +373,9 @@ function ProfileUI.Start()
 	closeButton.Position = UDim2.new(1, -10, 0, 8)
 
 	toggle.Activated:Connect(function()
+		if not PhaseController.IsLobby() then
+			return
+		end
 		if isOpen then
 			close()
 		else
@@ -382,6 +387,15 @@ function ProfileUI.Start()
 			close()
 		end
 	end)
+	local function updateLobby()
+		local inLobby = PhaseController.IsLobby()
+		toggle.Visible = inLobby
+		if not inLobby then
+			close()
+		end
+	end
+	PhaseController.SessionChanged:Connect(updateLobby)
+	updateLobby()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		updateCompact()
 	end)

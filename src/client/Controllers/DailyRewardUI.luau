@@ -10,7 +10,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DailyRewardConfig = require(ReplicatedStorage.Shared.DailyRewardConfig)
 local DailyRewardMath = require(ReplicatedStorage.Shared.DailyRewardMath)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local DailyRewardController = require(script.Parent.DailyRewardController)
+local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -75,7 +77,7 @@ function DailyRewardUI.Start()
 	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, "Hadiah", "right", 1, 0)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.daily"), "right", 1, 0)
 	local toggleDot = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -5, 0, 5),
@@ -600,6 +602,9 @@ function DailyRewardUI.Start()
 	end
 
 	local function open()
+		if not PhaseController.IsLobby() then
+			return
+		end
 		panel.Visible = true
 		UIState.set("panel", PANEL)
 		toggle.BackgroundColor3 = UIKit.COLOR_ACCENT_SOFT
@@ -618,6 +623,9 @@ function DailyRewardUI.Start()
 
 	closeButton.MouseButton1Click:Connect(close)
 	toggle.MouseButton1Click:Connect(function()
+		if not PhaseController.IsLobby() then
+			return
+		end
 		if panel.Visible then
 			close()
 		else
@@ -646,9 +654,10 @@ function DailyRewardUI.Start()
 	local autoOpenedDay: number? = nil
 	local function applyPayload(nextPayload: DailyRewardMath.Payload)
 		payload = nextPayload
-		-- Auto-show once per WIB day when a claim is waiting.
+		-- Auto-show once per WIB day when a claim is waiting (lobby only; the button also hides outside it).
 		if
-			nextPayload.available
+			PhaseController.IsLobby()
+			and nextPayload.available
 			and nextPayload.enabled
 			and nextPayload.claimable
 			and autoOpenedDay ~= nextPayload.dayKey
@@ -661,6 +670,20 @@ function DailyRewardUI.Start()
 		render()
 	end
 	DailyRewardController.Changed:Connect(applyPayload)
+
+	local function updateLobby()
+		local inLobby = PhaseController.IsLobby()
+		toggle.Visible = inLobby
+		if not inLobby then
+			if panel.Visible then
+				close()
+			end
+		elseif payload then
+			applyPayload(payload :: DailyRewardMath.Payload)
+		end
+	end
+	PhaseController.SessionChanged:Connect(updateLobby)
+	updateLobby()
 
 	DailyRewardController.Result:Connect(function(result: DailyRewardMath.ResultPayload)
 		if result.ok then

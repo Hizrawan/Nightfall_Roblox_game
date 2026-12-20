@@ -73,9 +73,18 @@ local function push(player: Player, entry: Entry?)
 	if player.Parent == nil then
 		return
 	end
-	local payload = if entry
-		then TutorialMath.Snapshot(entry.run, STEPS, entry.state)
-		else TutorialMath.Snapshot(nil, STEPS, "Unavailable")
+	local firstTime = false
+	local payload: TutorialMath.Payload
+	if entry then
+		if entry.state == "Active" then
+			-- Derived presentation flag, not a new stored field: brand-new / first WIB day = first-time copy.
+			local data = ProgressionService.Get(player)
+			firstTime = data ~= nil and TutorialMath.IsFirstTime(data.firstSeenAt, os.time())
+		end
+		payload = TutorialMath.Snapshot(entry.run, STEPS, entry.state, firstTime)
+	else
+		payload = TutorialMath.Snapshot(nil, STEPS, "Unavailable", false)
+	end
 	updatedRemote:FireClient(player, payload)
 end
 

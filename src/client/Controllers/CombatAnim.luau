@@ -435,9 +435,17 @@ local function weldPart(
 	return part
 end
 
-local function rightHandOf(character: Model): (BasePart?, boolean)
+-- Hand the tool is held in: the bow is shot from the left arm (the draw pose extends the left
+-- arm forward and pulls the string with the right hand), every other tool uses the right hand.
+local function toolHandOf(character: Model, weaponId: string): (BasePart?, boolean)
 	local isR15 = character:FindFirstChild("RightHand") ~= nil
-	local hand = character:FindFirstChild(if isR15 then "RightHand" else "Right Arm")
+	local handName: string
+	if weaponId == "HuntingBow" then
+		handName = if isR15 then "LeftHand" else "Left Arm"
+	else
+		handName = if isR15 then "RightHand" else "Right Arm"
+	end
+	local hand = character:FindFirstChild(handName)
 	if hand and hand:IsA("BasePart") then
 		return hand, isR15
 	end
@@ -652,7 +660,7 @@ local function propsFor(character: Model, weaponId: string?): { Instance }
 	if entry and entry.id == weaponId and character.Parent ~= nil then
 		return {}
 	end
-	local hand, isR15 = rightHandOf(character)
+	local hand, isR15 = toolHandOf(character, weaponId)
 	if hand then
 		return buildTool(weaponId, hand, isR15)
 	end
@@ -694,7 +702,7 @@ function CombatAnim.SetHeld(itemId: string?)
 		return
 	end
 	clearHeld(character)
-	local hand, isR15 = rightHandOf(character)
+	local hand, isR15 = toolHandOf(character, itemId)
 	if not hand then
 		return
 	end
@@ -853,30 +861,36 @@ local SWING_POSES: { [string]: { windup: Pose, strike: Pose } } = {
 			lknee = a(0.3, 0, 0),
 		},
 	},
-	-- Hunting bow: windup = nock and draw to the cheek (left arm locked on the grip), strike =
-	-- the release (string hand snaps forward, body stays open toward the aim).
+	-- Hunting bow: windup = bow arm (left) extended forward with the bow upright and the string
+	-- hand (right) pulled to the cheek; strike = the release (string hand snaps back, bow arm
+	-- holds steady). Angles were solved against the R15 joint anchors so the left hand keeps the
+	-- bow vertical at chest height and the right hand lands beside the head.
 	Draw = {
 		windup = {
-			root = a(-0.04, 0, 0.05),
-			rshoulder = a(1.0, -0.35, -0.15),
-			relbow = a(2.3, 0, 0),
-			lshoulder = a(1.5, 0.12, 0),
-			lelbow = a(0.08, 0, 0),
-			waist = a(0.03, 0, -0.25),
-			neck = a(-0.02, -0.1, 0),
+			root = a(-0.03, 0, 0),
+			waist = a(0.02, 0.08, 0),
+			neck = a(-0.02, 0, 0),
+			rshoulder = a(1.514, 0.618, 1.29),
+			relbow = a(2.455, -1.2, 0),
+			rhand = a(-0.967, -0.051, 0.145),
+			lshoulder = a(1.997, 0.173, 0.525),
+			lelbow = a(0.117, 0, 0),
+			lhand = a(-2.164, 0.467, 0.078),
 			rhip = a(0.1, 0, 0),
 			lhip = a(-0.12, 0, 0),
 			rknee = a(0.14, 0, 0),
 			lknee = a(0.1, 0, 0),
 		},
 		strike = {
-			root = a(-0.02, 0, 0.02),
-			rshoulder = a(1.18, -0.15, -0.1),
-			relbow = a(1.5, 0, 0),
-			lshoulder = a(1.5, 0.1, 0),
-			lelbow = a(0.06, 0, 0),
-			waist = a(-0.03, 0, -0.1),
-			neck = a(-0.03, -0.04, 0),
+			root = a(-0.02, 0, 0),
+			waist = a(-0.02, 0.05, 0),
+			neck = a(-0.02, 0, 0),
+			rshoulder = a(2.17, 0.545, 1.285),
+			relbow = a(1.959, 1.2, 0),
+			rhand = a(0.764, -0.193, -0.148),
+			lshoulder = a(2.03, 0.175, 0.52),
+			lelbow = a(0.1, 0, 0),
+			lhand = a(-2.18, 0.47, 0.08),
 			rhip = a(0.05, 0, 0),
 			lhip = a(-0.06, 0, 0),
 			rknee = a(0.08, 0, 0),

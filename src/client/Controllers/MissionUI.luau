@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MissionConfig = require(ReplicatedStorage.Shared.MissionConfig)
 local MissionMath = require(ReplicatedStorage.Shared.MissionMath)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local ProgressionController = require(script.Parent.ProgressionController)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
@@ -46,7 +47,7 @@ function MissionUI.Start()
 	)
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, "Misi", "left", 1, 0)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.mission"), "left", 1, 0)
 	local dot = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -4, 0, 4),
