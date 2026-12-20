@@ -1,8 +1,9 @@
 --!strict
 -- CombatHUD: action input (gather / light combo / heavy / bow draw) + combat notices and loot
--- pickup notices. On PC a plain left click on the world acts: clicking a resource node swings
--- at it (GatherRequest), anything else swings the weapon at the cursor point (AttackRequest);
--- right click (or Q) is the heavy attack. Holding the HuntingBow turns left click into
+-- pickup notices. On PC a plain left click on the world acts: a tree / rock is ATTACKED with the
+-- held weapon (AttackRequest; the server needs an axe for wood, a pickaxe for stone), other
+-- resource nodes use the gather swing (GatherRequest), and anything else swings the weapon at
+-- the cursor point (AttackRequest); right click (or Q) is the heavy attack. Holding the HuntingBow turns left click into
 -- hold-to-draw / release-to-fire (BowDraw / BowRelease, BowCancel on interruption). The
 -- on-screen buttons stay for touch, R is still a light-attack fallback and a small charge bar
 -- under the pointer shows the draw. On PC a small crosshair sits on the pointer ONLY while a
@@ -146,13 +147,16 @@ end
 
 -- The world point and instance under the cursor (or the screen centre when the mouse is locked):
 -- a ray from the camera through the pointer, against everything except the local character.
+-- GetMouseLocation is full-screen pixels (includes the top bar); ViewportPointToRay expects
+-- viewport pixels, so the GuiService inset is subtracted (same as pointerInRoot).
 local function aimRay(): (Vector3?, Instance?)
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return nil, nil
 	end
 	local location = UserInputService:GetMouseLocation()
-	local ray = camera:ViewportPointToRay(location.X, location.Y)
+	local inset = GuiService:GetGuiInset()
+	local ray = camera:ViewportPointToRay(location.X - inset.X, location.Y - inset.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local character = Players.LocalPlayer.Character
@@ -164,15 +168,25 @@ local function aimRay(): (Vector3?, Instance?)
 	return ray.Origin + ray.Direction * AIM_FALLBACK_DISTANCE, nil
 end
 
-local function aimedAtNode(inst: Instance?): boolean
+-- Trees and rocks are attack targets (the normal weapon swing does the work). Other nodes stay
+-- on the gather path: click them and the server hands over their yield directly.
+local ATTACK_NODE_TYPES: { [string]: boolean } = {
+	Tree = true,
+	PineTree = true,
+	Rock = true,
+}
+
+-- Node type of the model under the cursor, or nil when the ray did not land on a node.
+local function nodeTypeAt(inst: Instance?): string?
 	local current: Instance? = inst
 	while current do
 		if CollectionService:HasTag(current, NODE_TAG) then
-			return true
+			local nodeType = current:GetAttribute("NodeType")
+			return if typeof(nodeType) == "string" then nodeType else nil
 		end
 		current = current.Parent
 	end
-	return false
+	return nil
 end
 
 -- The held hotbar weapon, if it is a ranged one (the bow): drives draw input + charge bar.
@@ -275,7 +289,8 @@ local function primaryAction()
 	end
 	local point, inst = aimRay()
 	facePoint(point)
-	if point and aimedAtNode(inst) then
+	local nodeType = nodeTypeAt(inst)
+	if point and nodeType and not ATTACK_NODE_TYPES[nodeType] then
 		gatherRemote:FireServer(point)
 	elseif point then
 		attackRemote:FireServer(point)

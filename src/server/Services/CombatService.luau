@@ -31,6 +31,7 @@ local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 local LootService = require(ServerScriptService.Services.LootService)
 local MonsterService = require(ServerScriptService.Services.MonsterService)
+local ResourceService = require(ServerScriptService.Services.ResourceService)
 local SpawnService = require(ServerScriptService.Services.SpawnService)
 local SurvivalService = require(ServerScriptService.Services.SurvivalService)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
@@ -499,6 +500,12 @@ local function resolveSwing(
 	end
 
 	if not target or not targetRoot then
+		-- Trees and rocks are normal attack targets: the swing itself gathers them, but only
+		-- with the matching tool held (the node answers NeedAxe / NeedPickaxe / HoldTool).
+		-- Other resource nodes keep the GatherRequest click path (ResourceService.gatherAttempt).
+		if ResourceService.AttackNode(player, root, look, reach, arc) then
+			return
+		end
 		if hitStructure(player, root, range, hit.damage, look) and ref then
 			InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
 		end

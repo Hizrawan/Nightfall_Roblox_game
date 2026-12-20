@@ -858,47 +858,9 @@ local function aimPointNear(aim: unknown, centre: Vector3): boolean
 	return (p - centre).Magnitude <= 16
 end
 
--- One aimed gather swing (GatherRequest). Validation ladder: session open -> rate limit ->
--- roster -> living character -> node in reach / cone -> node not depleted -> cooldown -> tool
--- held + tier -> bag space. Only then is anything granted or the node damaged.
-local function gatherAttempt(player: Player, aim: unknown)
-	if not gatheringOpen then
-		return
-	end
-	if not limiter:check(player) then
-		return
-	end
-	-- Spectators (late joiners without a group) cannot gather.
-	if GroupService.GetGroupOf(player) == nil then
-		return
-	end
-	local character = player.Character
-	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
-		return
-	end
-	local model, nodeState = findTargetNode(root, aim)
-	if not model or not nodeState then
-		return
-	end
-	local spec = nodeState.spec
-
-	local now = os.clock()
-	local last = lastGather[player]
-	if
-		last
-		and now - last < config.GatherCooldown * (1 - ClassModifiers.Get(player, "GatherSpeed"))
-	then
-		return
-	end
-
-	-- Tool and tier: the correct tool must be HELD in the hand (equipped hotbar slot), owning it
-	-- in the bag is not enough (GDD 6.3: bare hands only gather Fiber / Water). Nodes with a
-	-- ToolClass therefore always need that class equipped; MinTier still checks the tool level.
-	-- Two distinct failure codes so the client can say "you don't own one" vs "hold it first".
-	local tier = 0
-	local heldItemId: string? = nil
+-- Validates the tool HELD for a node. Returns ok, tier and the held item id; on failure sends
+-- the GatherFeedback reason (NeedAxe / NeedPickaxe / HoldTool) and returns false.
+local function nodeTool(player: Player, spec: ResourceConfig.NodeSpec): (boolean, number, string?)
 	if spec.ToolClass then
 		local held = InventoryService.GetSelectedRef(player)
 		local heldDef = if held then ItemConfig.Get(held.id) else nil
@@ -908,42 +870,49 @@ local function gatherAttempt(player: Player, aim: unknown)
 			else
 				sendFailure(player, spec.NodeType, "HoldTool")
 			end
-			return
+			return false, 0, nil
 		end
-		tier = heldDef.Tier or 1
+		local tier = heldDef.Tier or 1
 		if tier < spec.MinTier then
 			sendFailure(player, spec.NodeType, "Need" .. spec.ToolClass)
-			return
+			return false, 0, nil
 		end
-		heldItemId = held and held.id or nil
+		return true, tier, held and held.id or nil
 	end
-	local tierSpec = ResourceConfig.GetTier(tier) or ResourceConfig.GetTier(0)
-	if not tierSpec then
-		return
-	end
+	return true, 0, nil
+end
 
-	-- Wood and stone leave a physical bundle on the ground: their hits only damage the node and
-	-- accumulate the drop, which is collected later through its ProximityPrompt. Every other
-	-- resource keeps the old direct-to-bag yield, with the bag checked before the node is hit.
+-- Applies one accepted hit to a node. The tool has already been validated and the cooldown
+-- checked. Wood / stone only accumulate a physical drop (collected later); every other node
+-- puts its yield straight into the bag. Returns the amount that entered the bag (0 for wood /
+-- stone). `aimPoint` is only for the chip / shake focus.
+local function applyNodeHit(
+	player: Player,
+	model: Model,
+	nodeState: NodeState,
+	aimPoint: Vector3?,
+	tierSpec: ResourceConfig.TierSpec
+): number
+	local spec = nodeState.spec
 	local physical = PHYSICAL_DROP_TYPES[spec.NodeType] == true
 	local qty = yieldFor(player, spec, tierSpec.YieldMultiplier)
 	local added = 0
 	if not physical then
 		if not InventoryService.CanAdd(player, spec.ItemId, qty) then
 			sendFailure(player, spec.NodeType, "InventoryFull")
-			return
+			return 0
 		end
 		added = InventoryService.AddItem(player, spec.ItemId, qty)
 		if added <= 0 then
 			sendFailure(player, spec.NodeType, "InventoryFull")
-			return
+			return 0
 		end
 	end
 	local entry = softCap[player]
 	if entry then
 		entry.count += if physical then qty else added
 	end
-	lastGather[player] = now
+	lastGather[player] = os.clock()
 
 	local currentHealth = model:GetAttribute("Health")
 	local health = (if typeof(currentHealth) == "number" then currentHealth else spec.MaxHealth)
@@ -976,16 +945,146 @@ local function gatherAttempt(player: Player, aim: unknown)
 		feedbackRemote:FireClient(player, payload)
 	end
 
-	ActionAnim.Player(player, "Gather", { nodeType = spec.NodeType, weaponId = heldItemId })
-
 	-- Where the blow landed, for chips / shake focus: the aimed point when it is near the node,
-	-- otherwise a point on the node facing the player.
+	-- otherwise the node centre.
 	local centre = model:GetBoundingBox().Position
-	local point: Vector3 = if aimPointNear(aim, centre) then aim :: Vector3 else centre
+	local point: Vector3 = centre
+	if aimPoint and aimPointNear(aimPoint, centre) then
+		point = aimPoint
+	end
 	nodeRemote:FireAllClients(nodePayload(nodeState, health, depleted, nil, point))
 	if not physical then
 		ResourceService.Gathered:Fire(player, spec.NodeType, spec.ItemId, added)
 	end
+	return added
+end
+
+-- Nearest tree / rock in front of the character (used by a normal weapon swing, not the cursor
+-- aim). Only the physical nodes are attack targets: every other node keeps the gather click.
+local function findAttackNode(
+	root: BasePart,
+	look: Vector3,
+	range: number,
+	arc: number
+): (Model?, NodeState?)
+	local bestModel: Model? = nil
+	local bestState: NodeState? = nil
+	local bestDistance = math.huge
+	for model, state in nodes do
+		if
+			model.Parent
+			and model:GetAttribute("Depleted") ~= true
+			and PHYSICAL_DROP_TYPES[state.spec.NodeType] == true
+		then
+			local centre = model:GetBoundingBox().Position
+			local pivot = model:GetPivot().Position
+			local dx = centre.X - root.Position.X
+			local dz = centre.Z - root.Position.Z
+			local flatDistance = math.sqrt(dx * dx + dz * dz)
+			if
+				flatDistance <= range
+				and math.abs(pivot.Y - root.Position.Y) <= config.MaxGatherHeight
+				and CombatMath.InArc(look.X, look.Z, dx, dz, arc)
+				and flatDistance < bestDistance
+			then
+				bestDistance = flatDistance
+				bestModel = model
+				bestState = state
+			end
+		end
+	end
+	return bestModel, bestState
+end
+
+-- A normal weapon swing (CombatService.AttackRequest) at a tree / rock: the swing animation is
+-- the weapon's own attack, and the held tool still has to match the node (axe for wood, pickaxe
+-- for stone). Returns true when a node was found and handled, including a refused tool, so the
+-- combat resolver does not fall through to structures.
+function ResourceService.AttackNode(
+	player: Player,
+	root: BasePart,
+	look: Vector3,
+	range: number,
+	arc: number
+): boolean
+	if not gatheringOpen or GroupService.GetGroupOf(player) == nil then
+		return false
+	end
+	local model, nodeState = findAttackNode(root, look, range, arc)
+	if not model or not nodeState then
+		return false
+	end
+	local spec = nodeState.spec
+	local now = os.clock()
+	local last = lastGather[player]
+	if
+		last
+		and now - last < config.GatherCooldown * (1 - ClassModifiers.Get(player, "GatherSpeed"))
+	then
+		return true
+	end
+	local ok, tier, _heldItemId = nodeTool(player, spec)
+	if not ok then
+		return true
+	end
+	local tierSpec = ResourceConfig.GetTier(tier) or ResourceConfig.GetTier(0)
+	if not tierSpec then
+		return true
+	end
+	applyNodeHit(player, model, nodeState, nil, tierSpec)
+	return true
+end
+
+-- One aimed gather swing (GatherRequest). Validation ladder: session open -> rate limit ->
+-- roster -> living character -> node in reach / cone -> node not depleted -> cooldown -> tool
+-- held + tier -> bag space. Only then is anything granted or the node damaged. This path stays
+-- for the non-tree / non-rock nodes (bushes, water, crates, scrap); trees and rocks are attacked
+-- through CombatService.AttackRequest -> ResourceService.AttackNode.
+local function gatherAttempt(player: Player, aim: unknown)
+	if not gatheringOpen then
+		return
+	end
+	if not limiter:check(player) then
+		return
+	end
+	-- Spectators (late joiners without a group) cannot gather.
+	if GroupService.GetGroupOf(player) == nil then
+		return
+	end
+	local character = player.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
+		return
+	end
+	local model, nodeState = findTargetNode(root, aim)
+	if not model or not nodeState then
+		return
+	end
+	local spec = nodeState.spec
+
+	local now = os.clock()
+	local last = lastGather[player]
+	if
+		last
+		and now - last < config.GatherCooldown * (1 - ClassModifiers.Get(player, "GatherSpeed"))
+	then
+		return
+	end
+
+	local ok, tier, heldItemId = nodeTool(player, spec)
+	if not ok then
+		return
+	end
+	local tierSpec = ResourceConfig.GetTier(tier) or ResourceConfig.GetTier(0)
+	if not tierSpec then
+		return
+	end
+
+	ActionAnim.Player(player, "Gather", { nodeType = spec.NodeType, weaponId = heldItemId })
+	local centre = model:GetBoundingBox().Position
+	local point: Vector3 = if aimPointNear(aim, centre) then aim :: Vector3 else centre
+	applyNodeHit(player, model, nodeState, point, tierSpec)
 end
 
 -- ---------------------------------------------------------------------------

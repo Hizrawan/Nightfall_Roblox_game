@@ -12,6 +12,7 @@
 -- aimed floor layer travel with the request.
 
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -235,7 +236,8 @@ local function castAim(): RaycastResult?
 		return nil
 	end
 	local location = UserInputService:GetMouseLocation()
-	local ray = camera:ViewportPointToRay(location.X, location.Y)
+	local inset = GuiService:GetGuiInset()
+	local ray = camera:ViewportPointToRay(location.X - inset.X, location.Y - inset.Y)
 	local exclude = aimExclude
 	table.clear(exclude)
 	local character = Players.LocalPlayer.Character

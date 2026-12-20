@@ -9,6 +9,7 @@
 -- Presentation only: the server owns every health value and never reads anything from here.
 
 local CollectionService = game:GetService("CollectionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -291,7 +292,8 @@ local function hoveredNode(): Model?
 	end
 	local character = Players.LocalPlayer.Character
 	local location = UserInputService:GetMouseLocation()
-	local ray = camera:ViewportPointToRay(location.X, location.Y)
+	local inset = GuiService:GetGuiInset()
+	local ray = camera:ViewportPointToRay(location.X - inset.X, location.Y - inset.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = if character then { character } else {}

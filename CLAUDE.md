@@ -727,3 +727,24 @@ with HuntingBow + at the pointer, charge bar under the pointer, hit marker on th
 V build mode hides it, real mouse hold/release draws and fires (`BowState`, `RangedShot`, arrow),
 empty-hand click = punch, WoodAxe click = WoodAxe swing, bow selected never bounces to a melee
 weapon, synthetic tutorial payload card/pointer/panel render in lobby and in session.
+
+Gathering attack pass (20 Dec 2026; stylua + selene clean on touched files, `lune run tests/run`
+136 passed, release_check passes, VERIFIED in Studio Play; luau-lsp not run — no globalTypes
+definitions present): tree / rock gathering now happens through a normal weapon swing with the
+matching tool held. `CombatHUD` world click classifies the node under the pointer: `Tree` /
+`PineTree` / `Rock` go through `AttackRequest` (so the held axe / pickaxe plays its normal attack
+swing), every other resource node still fires `GatherRequest` (gather swing, direct-to-bag yield).
+`CombatService.resolveSwing` calls `ResourceService.AttackNode(player, root, look, reach, arc)`
+when no player/monster was hit, before structure damage; `AttackNode` finds the nearest
+non-depleted physical node in the swing arc, applies the gather cooldown, validates the held
+tool/tier (sends the same `GatherFeedback` reasons: `HoldTool`, `NeedAxe`, `NeedPickaxe`), and
+runs the shared `applyNodeHit` (wood / stone only accumulate pending yield; depleting spawns the
+physical drop; others pay directly). `ResourceService.gatherAttempt` reuses the extracted
+`nodeTool` + `applyNodeHit`. Also fixed the earlier wrong note: `aimRay` in `CombatHUD` and the
+cursor rays in `BuildController` / `WorldHealthUI` now subtract `GuiService:GetGuiInset()` like
+the pointer overlay — without it clicks resolved ~58 px above the pointer and could miss the
+node (hit Terrain instead). Studio Play verified: WoodAxe click on Tree = swing (`SWING WoodAxe`)
++ `NodeHit` 100->75->50->25->0 + `Drop_Wood_1` (Wood x12) + E prompt pickup adds to bag; same
+for WoodPickaxe on Rock (`Drop_Stone_2`, Stone x15); WoodPickaxe on Tree = `HoldTool` feedback
+and tree health unchanged; Claim Flag (non-weapon) click on Bush = `GatherFeedback ok Fiber x2`
+directly; no console errors.
