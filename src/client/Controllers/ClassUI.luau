@@ -99,6 +99,7 @@ function ClassUI.Start()
 		{ Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder },
 		list
 	)
+	UIKit.make("UIPadding", { PaddingTop = UDim.new(0, 4) }, list)
 	local footer = UIKit.makeLabel("", panel, {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -6),

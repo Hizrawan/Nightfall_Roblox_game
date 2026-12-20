@@ -82,6 +82,7 @@ function ReportUI.Start()
 		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
 		list
 	)
+	UIKit.make("UIPadding", { PaddingTop = UDim.new(0, 4) }, list)
 
 	local selectedId: number? = nil
 	local selectedCategory: string? = nil
@@ -129,7 +130,7 @@ function ReportUI.Start()
 		end
 		local note = UIKit.makeLabel(
 			"Laporan dicatat untuk ditinjau admin. Laporan palsu bisa membuatmu dibatasi.",
-			panel,
+			list,
 			{
 				Size = UDim2.new(1, 0, 0, 40),
 				TextWrapped = true,
@@ -225,10 +226,6 @@ function ReportUI.Start()
 		})
 		label.TextScaled = false
 		label.TextSize = 15
-
-		button("Tutup", COLOR_OFF, nextOrder(), function()
-			panel.Visible = false
-		end)
 	end
 
 	toggle.Activated:Connect(function()

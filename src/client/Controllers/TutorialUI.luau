@@ -421,8 +421,8 @@ function TutorialUI.Start()
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
-		Font = UIKit.FONT_TITLE,
-		TextSize = 18,
+		Font = Enum.Font.GothamBold,
+		TextSize = 22,
 		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		Text = "X",
 	}, panel)

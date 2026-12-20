@@ -101,6 +101,7 @@ function MissionUI.Start()
 		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
 		list
 	)
+	UIKit.make("UIPadding", { PaddingTop = UDim.new(0, 4) }, list)
 
 	local toast = UIKit.makeLabel("", gui, {
 		AnchorPoint = Vector2.new(0.5, 1),

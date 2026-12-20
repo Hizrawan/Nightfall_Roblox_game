@@ -59,6 +59,7 @@ function AchievementUI.Start()
 		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
 		list
 	)
+	UIKit.make("UIPadding", { PaddingTop = UDim.new(0, 4) }, list)
 
 	local function render()
 		local payload: any = ProgressionController.Get()
@@ -91,14 +92,14 @@ function AchievementUI.Start()
 				card,
 				{
 					Position = UDim2.fromOffset(10, 4),
-					Size = UDim2.new(1, -20, 0, 22),
+					Size = UDim2.new(1, -20, 0, 26),
 					Font = UIKit.FONT_TITLE,
 					TextSize = 16,
 					TextColor3 = if got then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_TEXT,
 				}
 			)
 			UIKit.makeLabel(def.Text, card, {
-				Position = UDim2.fromOffset(10, 26),
+				Position = UDim2.fromOffset(10, 29),
 				Size = UDim2.new(1, -20, 0, 24),
 				TextSize = 12,
 				TextWrapped = true,

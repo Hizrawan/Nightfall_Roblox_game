@@ -65,6 +65,7 @@ function AllianceUI.Start()
 		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
 		list
 	)
+	UIKit.make("UIPadding", { PaddingTop = UDim.new(0, 4) }, list)
 
 	local function row(text: string, onClick: (() -> ())?)
 		local button = UIKit.make("TextButton", {

@@ -14,7 +14,6 @@ local Locale = require(ReplicatedStorage.Shared.Locale)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
-local COLOR_OFF = UIKit.COLOR_OFF
 local COLOR_OK = UIKit.COLOR_SUCCESS
 local COLOR_NOTICE = UIKit.COLOR_GOLD_BRIGHT
 local CONFIRM_SECONDS = 4
@@ -107,6 +106,7 @@ function AdminUI.Start()
 			{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
 			list
 		)
+		UIKit.make("UIPadding", { PaddingTop = UDim.new(0, 4) }, list)
 
 		local order = 0
 		local function nextOrder(): number
@@ -114,7 +114,7 @@ function AdminUI.Start()
 			return order
 		end
 		local function label(text: string, height: number, bold: boolean?): any
-			local l = UIKit.makeLabel(if bold then string.upper(text) else text, panel, {
+			local l = UIKit.makeLabel(if bold then string.upper(text) else text, list, {
 				Size = UDim2.new(1, 0, 0, height),
 				Font = if bold then UIKit.FONT_DISPLAY else Enum.Font.Gotham,
 				TextColor3 = if bold then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_TEXT,
@@ -337,10 +337,6 @@ function AdminUI.Start()
 				else header .. "\n(kosong)"
 			setStatus("Log dimuat.", COLOR_OK)
 		end
-
-		button("Tutup", COLOR_OFF, function()
-			panel.Visible = false
-		end)
 
 		toggle.Activated:Connect(function()
 			if panel.Visible then

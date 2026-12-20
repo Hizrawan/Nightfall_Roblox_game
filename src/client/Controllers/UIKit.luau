@@ -495,20 +495,24 @@ end
 -- A small square close button for a panel header. ASCII "X" on purpose (the gothic display font
 -- has no heavy multiplication glyph).
 function UIKit.closeButton(parent: Instance, onClose: () -> (), order: number?): any
+	local gui: Instance? = if parent:IsA("ScreenGui")
+		then parent
+		else parent:FindFirstAncestorOfClass("ScreenGui")
+	local size = UIKit.touchHeight(30, gui)
 	local button = UIKit.make("TextButton", {
 		Text = "X",
 		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
-		Font = UIKit.FONT_TITLE,
-		TextSize = 18,
+		Font = Enum.Font.GothamBold,
+		TextSize = 22,
 		AutoButtonColor = false,
 		LayoutOrder = order or 99,
-		Size = UDim2.fromOffset(30, 30),
+		Size = UDim2.fromOffset(size, size),
 	}, parent)
 	UIKit.corner(button, UIKit.RADIUS_SM)
 	UIKit.stroke(button, UIKit.COLOR_TRIM, 1, 0.35)
-	button.MouseButton1Click:Connect(onClose)
+	button.Activated:Connect(onClose)
 	UIKit.hover(button, UIKit.COLOR_CARD, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
 	return button
 end
@@ -535,25 +539,11 @@ function UIKit.stationPanel(gui: Instance, opts: { [string]: any }): (any, any)
 	local closeButton: any = nil
 	local onClose = opts.OnClose
 	if onClose then
-		local size = UIKit.touchHeight(32, gui)
-		closeButton = UIKit.make("TextButton", {
-			Name = "Close",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -2, 0, 2),
-			Size = UDim2.fromOffset(size, size),
-			BackgroundColor3 = UIKit.COLOR_CARD,
-			BorderSizePixel = 0,
-			AutoButtonColor = false,
-			Font = UIKit.FONT_TITLE,
-			TextSize = 18,
-			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-			Text = "X",
-			ZIndex = 30,
-		}, panel)
-		UIKit.corner(closeButton, UIKit.RADIUS_SM)
-		UIKit.stroke(closeButton, UIKit.COLOR_TRIM, 1, 0.3)
-		UIKit.hover(closeButton)
-		closeButton.Activated:Connect(onClose)
+		closeButton = UIKit.closeButton(panel, onClose)
+		closeButton.Name = "Close"
+		closeButton.AnchorPoint = Vector2.new(1, 0)
+		closeButton.Position = UDim2.new(1, -2, 0, 2)
+		closeButton.ZIndex = 30
 	end
 	return panel, closeButton
 end

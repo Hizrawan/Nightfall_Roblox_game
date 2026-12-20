@@ -772,3 +772,32 @@ Attack are gold-rimmed gradient medallions, `LobbyUI` hint pill glass/gold wider
 desktop is 236 so Craft/Build panels no longer cover SurvivalHUD. `ShopUI` card gradients moved from the
 card CanvasGroup onto a `CardBg` frame (child text/art no longer darkened) and the discounted "dari N
 Coins" line moved up to clear the buy pill. All existing UI panels inherit the new theme through UIKit.
+
+Station/lobby panels + shared menu layer pass (20 Dec 2026; `stylua --check src` clean, `selene src`
+0 errors (pre-existing warnings), `lune run tests/run` 136 passed, `release_check.py` passes;
+VERIFIED in Studio Play; luau-lsp not run — globalTypes.d.luau absent): every stall/station/lobby panel
+is now a centered plain Frame (not edge-pinned, not CanvasGroup so the preview ViewportFrame renders):
+`UIKit.stationPanel(gui, opts)` builds a centered panel + `panelChrome` + top-right close button with
+`UISizeConstraint` and a scale/dim open-close; used by ShopUI, MissionUI, ClassUI, AchievementUI,
+ReportUI, AdminUI; AllianceUI has the same centered treatment. `UIKit.closeButton` is now a readable
+ASCII gold `X` (`Enum.Font.GothamBold`, TextSize 22, 44-px touch size derived from the ScreenGui's
+UIScale via `touchHeight`, `Activated` instead of `MouseButton1Click`); `stationPanel` reuses it and
+TutorialUI's close matches. `ShopUI` rewritten as the centered shop: left ShopPreview stage (~31%
+width), right scrolling tabs/cards, 2-column grid when the list is under 760 wide, compact portrait
+hides the preview (0.94x0.92). `LockerUI` rewritten to mirror the Shop (stage + tabs Skin/Gelar/Efek/
+Emote, `CardBg` rarity gradient, DIPAKAI ribbon, COBA preview, PAKAI/LEPAS/BELUM DIMILIKI pills,
+2-column threshold 720, compact fallback); card art shared in new `CosmeticArt.luau` (`rgb`,
+`smallLabel`, `draw`). `ShopUI`/`LockerUI` kept the existing server routes and cosmetics API
+unchanged. Mission/Class/Badges/Report/Admin/Alliance lists got a 4 px top pad so titles/headers clear
+the gothic flourishes; AdminUI's labels were reparented to the list (previously placed on the panel)
+and dead `Tutup` buttons were removed now that every panel has the X. Shared menu toggle layer: every
+`UIKit.menuButton` now parents into one `PlayerGui/RAXMenu` ScreenGui at `DisplayOrder = 8`,
+`ZIndexBehavior.Sibling`, `applyScale`; menu toggles are above HUDs (<=7) but below every panel
+ScreenGui (9) and the lobby modal (10), fixing the third-column toggles drawing over panel headers and
+close buttons and the own-toggle staying over its own panel. AllianceUI and DailyRewardUI ScreenGuis
+were set to `DisplayOrder = 9` / Sibling (Alliance was 0/Global); panels that want to sit above menus
+must use DisplayOrder 9 + Sibling, and `RAXMenu` is the only place toggles should live. Verified in
+Studio Play: Shop, Locker, Mission, Class, Badges, Report, Admin, Alliance, Daily, Profile, Papan
+Legenda all open centered with working X, toggles remain clickable behind panels, Locker/Shop preview,
+cards, COBA and PAKAI/LEPAS work, closed state returns true; no client log errors. Not in this pass:
+new art/icons, English Locale strings, mobile/portrait playtest beyond the compact layout branch.

@@ -623,7 +623,7 @@ function DailyRewardUI.Start()
 		end
 	end
 
-	closeButton.MouseButton1Click:Connect(close)
+	closeButton.Activated:Connect(close)
 	toggle.MouseButton1Click:Connect(function()
 		if not PhaseController.IsLobby() then
 			return
