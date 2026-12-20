@@ -41,29 +41,61 @@ function CompassHUD.Start()
 
 	local strip = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		-- Just below the phase box (top 8 + 0.09 height) at any aspect ratio.
-		Position = UDim2.new(0.5, 0, 0.09, 16),
-		Size = UDim2.new(0.4, 0, 0, 28),
-		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.45,
+		-- Just below the phase plaque (top 10 + 0.09 height) at any aspect ratio.
+		Position = UDim2.new(0.5, 0, 0.09, 20),
+		Size = UDim2.new(0.42, 0, 0, 28),
+		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
+		BackgroundTransparency = 0.08,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Visible = false,
 	}, gui)
-	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 6) }, strip)
+	UIKit.make("UICorner", { CornerRadius = UDim.new(0, 10) }, strip)
+	local stripStroke = UIKit.stroke(strip, UIKit.COLOR_TRIM, 1, 0.22)
+	stripStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	UIKit.make(
 		"UISizeConstraint",
-		{ MinSize = Vector2.new(260, 28), MaxSize = Vector2.new(520, 28) },
+		{ MinSize = Vector2.new(272, 28), MaxSize = Vector2.new(540, 28) },
 		strip
 	)
-	-- A fixed tick in the middle marks "straight ahead".
+	-- Fades both ends of the ribbon into the world so the strip reads like a floating compass.
+	local fade = UIKit.make("UIGradient", {
+		Rotation = 0,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.55),
+			NumberSequenceKeypoint.new(0.12, 0),
+			NumberSequenceKeypoint.new(0.88, 0),
+			NumberSequenceKeypoint.new(1, 0.55),
+		}),
+	}, strip)
+	fade.Name = "RibbonFade"
+
+	-- Subtle centre line and a gold diamond marking "straight ahead".
 	UIKit.make("Frame", {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.fromScale(0.5, 1),
-		Size = UDim2.fromOffset(2, 6),
-		BackgroundColor3 = UIKit.COLOR_TEXT,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -24, 0, 1),
+		BackgroundColor3 = UIKit.COLOR_GOLD,
+		BackgroundTransparency = 0.78,
 		BorderSizePixel = 0,
 	}, strip)
+	local needle = UIKit.make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(7, 7),
+		BackgroundColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		BorderSizePixel = 0,
+		Rotation = 45,
+		ZIndex = 3,
+	}, strip)
+	UIKit.make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(3, 3),
+		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	}, needle)
 
 	local pool: { TextLabel } = {}
 	local function labelAt(index: number): TextLabel
@@ -71,10 +103,12 @@ function CompassHUD.Start()
 		if not label then
 			label = UIKit.make("TextLabel", {
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Size = UDim2.fromOffset(86, 20),
+				Size = UDim2.fromOffset(98, 22),
 				BackgroundTransparency = 1,
-				Font = Enum.Font.GothamBold,
+				Font = UIKit.FONT_STRONG,
 				TextSize = 14,
+				TextStrokeColor3 = Color3.fromRGB(8, 10, 20),
+				TextStrokeTransparency = 0.15,
 			}, strip)
 			pool[index] = label
 		end
@@ -84,10 +118,11 @@ function CompassHUD.Start()
 	local function collect(): { Marker }
 		local markers: { Marker } = {}
 		for _, cardinal in CARDINALS do
-			table.insert(
-				markers,
-				{ label = cardinal.label, bearing = cardinal.bearing, color = UIKit.COLOR_MUTED }
-			)
+			table.insert(markers, {
+				label = cardinal.label,
+				bearing = cardinal.bearing,
+				color = Color3.fromRGB(236, 242, 255),
+			})
 		end
 		local base = BaseController.GetBase()
 		if base and base.state == "Active" then

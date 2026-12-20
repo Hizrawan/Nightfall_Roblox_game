@@ -510,8 +510,19 @@ function ShopUI.Start()
 				if big then 2 else 1.5,
 				0.35
 			)
+			group.BackgroundColor3 = UIKit.COLOR_PANEL_DEEP
+			-- A background frame carries the rarity gradient: a UIGradient on the CanvasGroup itself
+			-- would tint every child (text and art) dark.
+			local cardBg = UIKit.make("Frame", {
+				Name = "CardBg",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Color3.new(1, 1, 1),
+				BorderSizePixel = 0,
+				ZIndex = 0,
+			}, group)
+			UIKit.corner(cardBg, UIKit.RADIUS_MD)
 			UIKit.gradient(
-				group,
+				cardBg,
 				UIKit.COLOR_PANEL_DEEP:Lerp(rarity, 0.42),
 				UIKit.COLOR_PANEL_DEEP:Lerp(rarity, 0.08),
 				90
@@ -593,9 +604,9 @@ function ShopUI.Start()
 			local discounted = offer.featured and offer.price < offer.basePrice
 			if discounted then
 				smallLabel(`dari {offer.basePrice} Coins`, group, {
-					Position = UDim2.fromOffset(8, artTop + artH + 46),
-					Size = UDim2.new(1, -16, 0, 14),
-					TextSize = 12,
+					Position = UDim2.fromOffset(8, artTop + artH + 44),
+					Size = UDim2.new(1, -16, 0, 11),
+					TextSize = 11,
 					TextXAlignment = Enum.TextXAlignment.Center,
 				})
 			end

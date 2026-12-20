@@ -159,8 +159,8 @@ local function refresh()
 	end
 	demolishButton.BackgroundColor3 = if demolish then UIKit.COLOR_DANGER else UIKit.COLOR_CARD
 	demolishButton.TextColor3 = if demolish then UIKit.COLOR_TEXT else UIKit.COLOR_GOLD_BRIGHT
-	toggleButton.BackgroundColor3 = if active then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
-	toggleButton.TextColor3 = if active then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_TEXT
+	toggleButton.BackgroundColor3 = if active then UIKit.COLOR_ACCENT else UIKit.COLOR_PANEL
+	toggleButton.TextColor3 = if active then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_GOLD_BRIGHT
 
 	if BaseController.GetBase() == nil then
 		hintLabel.Text = Locale.get("build.noBase")
@@ -253,10 +253,9 @@ local function build()
 		AutoButtonColor = false,
 		Text = Locale.get("build.toggle") .. " [V]",
 	}, root)
-	UIKit.corner(toggleButton, UIKit.RADIUS_MD)
-	UIKit.stroke(toggleButton, nil, UIKit.STROKE, 0.45)
-	UIKit.hover(toggleButton)
-	make("UITextSizeConstraint", { MaxTextSize = 15 }, toggleButton)
+	UIKit.plaque(toggleButton, buttonHeight)
+	UIKit.hover(toggleButton, UIKit.COLOR_PANEL, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
+	make("UITextSizeConstraint", { MaxTextSize = 16 }, toggleButton)
 	toggleButton.Activated:Connect(BuildController.Toggle)
 
 	panel = make("Frame", {

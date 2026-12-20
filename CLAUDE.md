@@ -748,3 +748,27 @@ node (hit Terrain instead). Studio Play verified: WoodAxe click on Tree = swing 
 for WoodPickaxe on Rock (`Drop_Stone_2`, Stone x15); WoodPickaxe on Tree = `HoldTool` feedback
 and tree health unchanged; Claim Flag (non-weapon) click on Bush = `GatherFeedback ok Fiber x2`
 directly; no console errors.
+
+UI fantasy pass (20 Dec 2026; `stylua --check src` clean, selene 0 errors on touched files (pre-existing
+warnings only), `lune run tests/run` 136 passed, tutorial_math 101, tutorial_service 87,
+release_check passes; VERIFIED in Studio Play, no client log errors; luau-lsp not run — no definitions):
+`UIKit` is now a midnight-indigo / arcane-blue / antique-gold fantasy theme (palette values
+`COLOR_PANEL` 16,23,43, `COLOR_CARD` 26,36,62, `COLOR_ARCANE`, `COLOR_VIOLET`, parchment text) with
+`FONT_DISPLAY`/`FONT_TITLE` = `Enum.Font.GrenzeGotisch` (body stays GothamMedium). New helpers:
+`glassBody(frame)` (white base + vertical indigo UIGradient on normal frames; **skipped on CanvasGroup**
+because a UIGradient on a CanvasGroup tints its whole composited texture dark — canvas panels keep a flat
+COLOR_PANEL body), `plaque(button)` (dark glass + gloss + gold rim for action buttons); `goldGradient`
+and `gradient` reuse an existing UIGradient instead of stacking a second one; `goldStroke` carries a
+polished metal gradient; `ornate` adds a slim top `ChromeSheen`; `panel`/`gilded`/`panelChrome` use
+`glassBody`; `tabBar` active tab is gold gradient with dark text. `menuButton` is now a 122-wide glass
+plaque with a gold rune seal (first letter or optional 6th arg) + "Label" child (text updates must
+target the Label, see AllianceUI), hover/press tweens rim/tint/scale (no BackgroundColor3 tween).
+Restyled HUDs: `RankHUD` (level seal crest + tier name + XP bar + coin pill), `SurvivalHUD` (dark glass
+vitals plaque with colored gradient bars + gloss buttons), `PhaseHUD` (moon/sun medallion, gothic day/night
+title, bright timer), `CompassHUD` (faded-end ribbon, gold diamond needle, bold white-blue letters),
+`InventoryUI` (gilded shelf, slot key/qty chips, rarity strip, gloss), `EmoteBar` (key-seal chips),
+`BuildUI`/`CraftingUI`/`BaseUI` toggles + Inventory bag button via `plaque`, `CombatHUD` touch Heavy /
+Attack are gold-rimmed gradient medallions, `LobbyUI` hint pill glass/gold wider. `UIKit.actionPanelX`
+desktop is 236 so Craft/Build panels no longer cover SurvivalHUD. `ShopUI` card gradients moved from the
+card CanvasGroup onto a `CardBg` frame (child text/art no longer darkened) and the discounted "dari N
+Coins" line moved up to clear the buy pill. All existing UI panels inherit the new theme through UIKit.

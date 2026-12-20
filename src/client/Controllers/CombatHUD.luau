@@ -378,51 +378,63 @@ local function build()
 	heavyButton = make("TextButton", {
 		Name = "HeavyButton",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -24, 1, -174), -- stacked above Attack, clear of the hotbar
-		Size = UDim2.fromOffset(56, 56),
-		BackgroundColor3 = Color3.fromRGB(140, 68, 60),
+		Position = UDim2.new(1, -24, 1, -176), -- stacked above Attack, clear of the hotbar
+		Size = UDim2.fromOffset(58, 58),
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = UIKit.COLOR_TEXT,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		TextStrokeColor3 = Color3.fromRGB(8, 10, 20),
+		TextStrokeTransparency = 0.45,
 		TextScaled = true,
 		AutoButtonColor = false,
 		Text = Locale.get("combat.heavy"),
 		Visible = false,
 	}, gui)
-	make("UICorner", { CornerRadius = UDim.new(1, 0) }, heavyButton)
-	UIKit.stroke(heavyButton, nil, UIKit.STROKE_SELECTED, 0.3)
-	UIKit.hover(
-		heavyButton,
-		Color3.fromRGB(140, 68, 60),
-		Color3.fromRGB(170, 88, 78),
-		Color3.fromRGB(110, 50, 44)
-	)
-	make("UITextSizeConstraint", { MaxTextSize = 12 }, heavyButton)
+	UIKit.corner(heavyButton, UIKit.RADIUS_PILL)
+	UIKit.gradient(heavyButton, Color3.fromRGB(78, 102, 166), Color3.fromRGB(26, 38, 72), 90)
+	UIKit.goldStroke(heavyButton, 2, 0.08)
+	local heavyGloss = make("Frame", {
+		Position = UDim2.fromOffset(4, 3),
+		Size = UDim2.new(1, -8, 0, 20),
+		BackgroundColor3 = Color3.fromRGB(170, 196, 255),
+		BackgroundTransparency = 0.86,
+		BorderSizePixel = 0,
+		Active = false,
+	}, heavyButton)
+	UIKit.corner(heavyGloss, UIKit.RADIUS_PILL)
+	make("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }, heavyButton)
 	heavyButton.Activated:Connect(heavyAction)
 
 	button = make("TextButton", {
 		Name = "AttackButton",
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -16, 1, -92), -- above the bottom hotbar, no Sprint overlap
-		Size = UDim2.fromOffset(72, 72),
-		BackgroundColor3 = UIKit.COLOR_DANGER,
+		Size = UDim2.fromOffset(74, 74),
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = UIKit.COLOR_TEXT,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = Color3.fromRGB(255, 244, 230),
+		TextStrokeColor3 = Color3.fromRGB(46, 10, 14),
+		TextStrokeTransparency = 0.25,
 		TextScaled = true,
 		AutoButtonColor = false,
 		Text = Locale.get("combat.attack"),
 		Visible = false,
 	}, gui)
-	make("UICorner", { CornerRadius = UDim.new(1, 0) }, button)
-	UIKit.stroke(button, nil, UIKit.STROKE_SELECTED, 0.3)
-	UIKit.hover(
-		button,
-		UIKit.COLOR_DANGER,
-		Color3.fromRGB(218, 92, 92),
-		Color3.fromRGB(160, 54, 54)
-	)
-	make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
+	UIKit.corner(button, UIKit.RADIUS_PILL)
+	UIKit.gradient(button, Color3.fromRGB(226, 92, 88), Color3.fromRGB(112, 28, 38), 90)
+	UIKit.goldStroke(button, 2.4, 0.02)
+	local attackGloss = make("Frame", {
+		Position = UDim2.fromOffset(5, 4),
+		Size = UDim2.new(1, -10, 0, 26),
+		BackgroundColor3 = Color3.fromRGB(255, 214, 206),
+		BackgroundTransparency = 0.8,
+		BorderSizePixel = 0,
+		Active = false,
+	}, button)
+	UIKit.corner(attackGloss, UIKit.RADIUS_PILL)
+	make("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 10 }, button)
 	-- Press / release so the same button draws and fires the bow on touch.
 	button.InputBegan:Connect(function(input: InputObject)
 		if

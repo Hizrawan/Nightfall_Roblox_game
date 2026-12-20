@@ -27,40 +27,45 @@ end
 UIKit.with = with
 
 -- ---------------------------------------------------------------- palette
--- Deep slate / navy-green background, bronze-gold trim, warm parchment text.
-UIKit.COLOR_BACKDROP = Color3.fromRGB(12, 19, 24) -- backdrop of the whole screen
-UIKit.COLOR_PANEL = Color3.fromRGB(23, 35, 42) -- panel body (deep slate teal)
-UIKit.COLOR_PANEL_DEEP = Color3.fromRGB(16, 26, 32) -- recessed wells / panel headers
-UIKit.COLOR_CARD = Color3.fromRGB(31, 46, 55) -- rows, slots, buttons at rest
-UIKit.COLOR_CARD_HOVER = Color3.fromRGB(43, 62, 73) -- rows / buttons under the pointer
-UIKit.COLOR_CARD_ACTIVE = Color3.fromRGB(25, 38, 46) -- pressed, or a selected-but-not-accent row
-UIKit.COLOR_EDGE = Color3.fromRGB(62, 86, 97) -- subtle slate borders and separators
-UIKit.COLOR_OFF = Color3.fromRGB(56, 69, 78) -- muted / disabled / already-claimed buttons
-UIKit.COLOR_TRIM = Color3.fromRGB(196, 159, 92) -- bronze-gold panel trim
-UIKit.COLOR_TRIM_DEEP = Color3.fromRGB(126, 96, 52)
-UIKit.COLOR_GOLD = Color3.fromRGB(224, 188, 120) -- headings, highlights
-UIKit.COLOR_GOLD_BRIGHT = Color3.fromRGB(245, 220, 164)
+-- Deep midnight-indigo panels with arcane blue rim light, warm antique-gold trim and parchment
+-- text. The gold stays the primary action/focus colour; teal/blue is used only for glow and
+-- status (day/night, frost, arcane highlights).
+UIKit.COLOR_BACKDROP = Color3.fromRGB(7, 10, 20) -- backdrop of the whole screen
+UIKit.COLOR_PANEL = Color3.fromRGB(16, 23, 43) -- panel body (midnight indigo)
+UIKit.COLOR_PANEL_DEEP = Color3.fromRGB(10, 15, 30) -- recessed wells / panel headers
+UIKit.COLOR_CARD = Color3.fromRGB(26, 36, 62) -- rows, slots, buttons at rest
+UIKit.COLOR_CARD_HOVER = Color3.fromRGB(40, 55, 94) -- rows / buttons under the pointer
+UIKit.COLOR_CARD_ACTIVE = Color3.fromRGB(20, 29, 50) -- pressed, or a selected-but-not-accent row
+UIKit.COLOR_EDGE = Color3.fromRGB(60, 78, 118) -- subtle blue-slate borders and separators
+UIKit.COLOR_OFF = Color3.fromRGB(44, 53, 78) -- muted / disabled / already-claimed buttons
+UIKit.COLOR_TRIM = Color3.fromRGB(198, 160, 94) -- antique-gold panel trim
+UIKit.COLOR_TRIM_DEEP = Color3.fromRGB(118, 86, 44)
+UIKit.COLOR_GOLD = Color3.fromRGB(232, 199, 130) -- headings, highlights
+UIKit.COLOR_GOLD_BRIGHT = Color3.fromRGB(255, 236, 184)
 UIKit.COLOR_GOLD_DEEP = Color3.fromRGB(160, 120, 62)
 UIKit.COLOR_ACCENT = UIKit.COLOR_GOLD -- selection, primary action, focus
 UIKit.COLOR_ACCENT_BRIGHT = UIKit.COLOR_GOLD_BRIGHT
 UIKit.COLOR_ACCENT_DEEP = UIKit.COLOR_GOLD_DEEP
-UIKit.COLOR_ACCENT_SOFT = Color3.fromRGB(64, 55, 40) -- warm dark fill behind a gold selection
-UIKit.COLOR_DAY = Color3.fromRGB(238, 196, 110)
-UIKit.COLOR_NIGHT = Color3.fromRGB(128, 148, 224)
-UIKit.COLOR_SUCCESS = Color3.fromRGB(104, 188, 134)
-UIKit.COLOR_DANGER = Color3.fromRGB(206, 88, 82)
-UIKit.COLOR_DANGER_SOFT = Color3.fromRGB(76, 38, 38)
-UIKit.COLOR_TEXT = Color3.fromRGB(238, 231, 214) -- warm parchment body text
-UIKit.COLOR_TEXT_DARK = Color3.fromRGB(38, 28, 16) -- text on gold buttons
-UIKit.COLOR_ERROR = Color3.fromRGB(255, 156, 146) -- error / warning toast text
-UIKit.COLOR_MUTED = Color3.fromRGB(150, 164, 170) -- blue-gray secondary text
+UIKit.COLOR_ACCENT_SOFT = Color3.fromRGB(62, 50, 32) -- warm dark fill behind a gold selection
+UIKit.COLOR_ARCANE = Color3.fromRGB(98, 208, 255) -- arcane cyan rim light / highlights
+UIKit.COLOR_ARCANE_DEEP = Color3.fromRGB(34, 78, 138)
+UIKit.COLOR_VIOLET = Color3.fromRGB(154, 124, 255) -- rare/arcane violet accents
+UIKit.COLOR_DAY = Color3.fromRGB(255, 208, 120)
+UIKit.COLOR_NIGHT = Color3.fromRGB(140, 166, 255)
+UIKit.COLOR_SUCCESS = Color3.fromRGB(104, 208, 156)
+UIKit.COLOR_DANGER = Color3.fromRGB(224, 94, 96)
+UIKit.COLOR_DANGER_SOFT = Color3.fromRGB(76, 34, 42)
+UIKit.COLOR_TEXT = Color3.fromRGB(244, 236, 220) -- warm parchment body text
+UIKit.COLOR_TEXT_DARK = Color3.fromRGB(30, 22, 12) -- text on gold buttons
+UIKit.COLOR_ERROR = Color3.fromRGB(255, 168, 158) -- error / warning toast text
+UIKit.COLOR_MUTED = Color3.fromRGB(154, 168, 198) -- blue-gray secondary text
 
 -- Rarity pills / labels (COMMON gray, UNCOMMON green, RARE blue, EPIC purple, LEGENDARY gold).
-UIKit.COLOR_RARITY_COMMON = Color3.fromRGB(158, 170, 178)
-UIKit.COLOR_RARITY_UNCOMMON = Color3.fromRGB(112, 194, 140)
-UIKit.COLOR_RARITY_RARE = Color3.fromRGB(112, 166, 234)
-UIKit.COLOR_RARITY_EPIC = Color3.fromRGB(190, 136, 236)
-UIKit.COLOR_RARITY_LEGENDARY = Color3.fromRGB(240, 196, 110)
+UIKit.COLOR_RARITY_COMMON = Color3.fromRGB(164, 176, 198)
+UIKit.COLOR_RARITY_UNCOMMON = Color3.fromRGB(104, 208, 150)
+UIKit.COLOR_RARITY_RARE = Color3.fromRGB(106, 172, 248)
+UIKit.COLOR_RARITY_EPIC = Color3.fromRGB(190, 138, 246)
+UIKit.COLOR_RARITY_LEGENDARY = Color3.fromRGB(252, 208, 118)
 UIKit.RARITY_COLORS = {
 	Common = UIKit.COLOR_RARITY_COMMON,
 	Uncommon = UIKit.COLOR_RARITY_UNCOMMON,
@@ -86,10 +91,11 @@ UIKit.RADIUS_MD = 10
 UIKit.RADIUS_LG = 14
 UIKit.RADIUS_PILL = 999
 
--- Serif display font for headings and gold buttons; clean sans for dense body text.
-UIKit.FONT_DISPLAY = Enum.Font.Garamond
-UIKit.FONT_TITLE = Enum.Font.Garamond
-UIKit.FONT_BODY = Enum.Font.Gotham
+-- Gothic-fantasy display font for headings, gold buttons and menu plaques; clean sans for
+-- dense body text so small values stay readable on phones.
+UIKit.FONT_DISPLAY = Enum.Font.GrenzeGotisch
+UIKit.FONT_TITLE = Enum.Font.GrenzeGotisch
+UIKit.FONT_BODY = Enum.Font.GothamMedium
 UIKit.FONT_MEDIUM = Enum.Font.GothamMedium
 UIKit.FONT_STRONG = Enum.Font.GothamBold
 
@@ -157,13 +163,57 @@ function UIKit.stroke(
 	}, instance)
 end
 
--- A bronze-gold trim border for panels, selected cards and gold buttons.
+-- A bronze-gold trim border for panels, selected cards and gold buttons. The stroke carries a
+-- vertical bright-gold -> bronze -> bright-gold gradient so the rim reads as polished metal.
 function UIKit.goldStroke(instance: Instance, thickness: number?, transparency: number?): any
-	return UIKit.stroke(instance, UIKit.COLOR_TRIM, thickness or 1.5, transparency or 0.05)
+	local stroke = UIKit.stroke(instance, UIKit.COLOR_TRIM, thickness or 1.5, transparency or 0.05)
+	UIKit.make("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 230, 168)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(186, 144, 78)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(236, 198, 124)),
+		}),
+		Rotation = 90,
+	}, stroke)
+	return stroke
+end
+
+-- Applies the themed glass body to an existing panel frame: sets the base to white so the
+-- UIGradient colours render true (UIGradient multiplies BackgroundColor3), then lays a deep
+-- midnight-indigo vertical gradient over it. Idempotent: callers may call it repeatedly.
+function UIKit.glassBody(frame: any): any
+	-- CanvasGroup renders children into its own texture, and a UIGradient on it tints that whole
+	-- texture (text and cards included), so canvas panels get a flat midnight body instead.
+	if frame:IsA("CanvasGroup") then
+		frame.BackgroundColor3 = UIKit.COLOR_PANEL
+		return frame
+	end
+	local existing = frame:FindFirstChild("ThemeGlass")
+	if existing then
+		return frame
+	end
+	frame.BackgroundColor3 = Color3.new(1, 1, 1)
+	UIKit.make("UIGradient", {
+		Name = "ThemeGlass",
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 42, 78)),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(16, 25, 48)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 14, 29)),
+		}),
+	}, frame)
+	return frame
 end
 
 -- Vertical / angled colour gradient (UIGradient) applied to a frame or button.
 function UIKit.gradient(instance: Instance, top: Color3, bottom: Color3, rotation: number?): any
+	-- Reuse an existing gradient so a glass body and a caller tint never stack two UIGradients.
+	local existing = instance:FindFirstChildWhichIsA("UIGradient", false)
+	if existing then
+		existing.Color = ColorSequence.new(top, bottom)
+		existing.Rotation = rotation or 90
+		return existing
+	end
 	return UIKit.make("UIGradient", {
 		Color = ColorSequence.new(top, bottom),
 		Rotation = rotation or 90,
@@ -172,12 +222,19 @@ end
 
 -- The signature gold gradient (bright top -> bronze bottom) used on primary buttons and prizes.
 function UIKit.goldGradient(instance: Instance, rotation: number?): any
+	local existing = instance:FindFirstChildWhichIsA("UIGradient", false)
+	local sequence = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(250, 226, 168)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(224, 182, 108)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(166, 120, 58)),
+	})
+	if existing then
+		existing.Color = sequence
+		existing.Rotation = rotation or 90
+		return existing
+	end
 	return UIKit.make("UIGradient", {
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(246, 218, 158)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(218, 176, 102)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(170, 126, 64)),
-		}),
+		Color = sequence,
 		Rotation = rotation or 90,
 	}, instance)
 end
@@ -234,6 +291,24 @@ function UIKit.ornate(frame: any): any
 		return frame
 	end
 	local baseZ = if type(frame.ZIndex) == "number" then frame.ZIndex else 1
+
+	local hasLayout = frame:FindFirstChildWhichIsA("UIListLayout", false)
+		or frame:FindFirstChildWhichIsA("UIGridLayout", false)
+
+	-- Soft top sheen: a slim white-to-transparent vertical fade over the upper 22% of the panel.
+	if not hasLayout and not frame:FindFirstChild("ChromeSheen") then
+		local sheen = UIKit.make("Frame", {
+			Name = "ChromeSheen",
+			Position = UDim2.fromOffset(2, 2),
+			Size = UDim2.new(1, -4, 0, 22),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundTransparency = 0.94,
+			BorderSizePixel = 0,
+			Active = false,
+			ZIndex = baseZ,
+		}, frame)
+		UIKit.corner(sheen, math.max(4, UIKit.RADIUS_LG - 4))
+	end
 
 	local inner = frame:FindFirstChild("ChromeInner")
 	if not inner then
@@ -298,6 +373,7 @@ end
 -- corner diamonds. For floating cards whose children are positioned by hand (Victory summary,
 -- Night report, Recruitment...). Frames with a direct list/grid layout keep their layout only.
 function UIKit.gilded(frame: any, radius: number?): any
+	UIKit.glassBody(frame)
 	UIKit.corner(frame, radius or UIKit.RADIUS_LG)
 	UIKit.goldStroke(frame)
 	UIKit.ornate(frame)
@@ -381,6 +457,7 @@ function UIKit.panel(
 		}, props),
 		parent
 	)
+	UIKit.glassBody(frame)
 	UIKit.corner(frame, UIKit.RADIUS_LG)
 	UIKit.goldStroke(frame)
 	UIKit.ornate(frame)
@@ -617,20 +694,20 @@ function UIKit.tabBar(
 			Text = tab.label,
 			Font = if active then UIKit.FONT_TITLE else UIKit.FONT_MEDIUM,
 			TextSize = 15,
-			TextColor3 = if active then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_MUTED,
-			BackgroundColor3 = if active then UIKit.COLOR_ACCENT_SOFT else UIKit.COLOR_CARD,
+			TextColor3 = if active then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_MUTED,
+			BackgroundColor3 = if active then Color3.new(1, 1, 1) else UIKit.COLOR_CARD,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Size = UDim2.fromOffset(0, 30),
 			AutomaticSize = Enum.AutomaticSize.X,
 		}, bar)
 		UIKit.corner(button, UIKit.RADIUS_PILL)
-		UIKit.stroke(
-			button,
-			if active then UIKit.COLOR_TRIM else UIKit.COLOR_EDGE,
-			1,
-			if active then 0.1 else 0.55
-		)
+		if active then
+			UIKit.goldGradient(button, 90)
+			UIKit.stroke(button, UIKit.COLOR_GOLD_BRIGHT, 1.2, 0.15)
+		else
+			UIKit.stroke(button, UIKit.COLOR_EDGE, 1, 0.55)
+		end
 		UIKit.make(
 			"UIPadding",
 			{ PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) },
@@ -732,7 +809,7 @@ end
 -- Every top-level menu toggle lives in one of two grids so nothing overlaps the phase box
 -- (top centre), the compass or the panels below. `col`/`row` are 0-based; on the right side
 -- col 0 is the rightmost column (anchored to the screen edge).
-UIKit.MENU_W = 98
+UIKit.MENU_W = 122
 UIKit.MENU_H = 44 -- keeps the >= 44px touch target after applyScale (GDD 16)
 UIKit.MENU_COL_GAP = 6
 UIKit.MENU_ROW_GAP = 6
@@ -749,33 +826,148 @@ function UIKit.menuPos(side: string, col: number, row: number, gui: Instance?): 
 	return UDim2.fromOffset(x, y)
 end
 
--- The standard menu toggle: dark slate card, bronze-gold rim, gold serif label, hover feedback.
+-- The standard menu toggle: a dark glass plaque with a gold rune medallion (first letter of the
+-- label, or the optional `rune`), a gothic gold label, gold rim and a hover/press response that
+-- brightens the rim, lifts a soft sheen and gently scales the plaque.
 function UIKit.menuButton(
 	parent: Instance,
 	text: string,
 	side: string,
 	col: number,
 	row: number,
-	onClick: (() -> ())?
+	onClick: (() -> ())?,
+	rune: string?
 ): TextButton
 	local height = UIKit.touchHeight(UIKit.MENU_H, parent)
 	local button = UIKit.make("TextButton", {
-		Text = text,
-		Font = UIKit.FONT_TITLE,
-		TextSize = 17,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		BackgroundColor3 = UIKit.COLOR_CARD,
+		Text = "",
+		BackgroundColor3 = UIKit.COLOR_PANEL,
+		BackgroundTransparency = 0.04,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		AnchorPoint = if side == "right" then Vector2.new(1, 0) else nil,
 		Position = UIKit.menuPos(side, col, row, parent),
 		Size = UDim2.fromOffset(UIKit.MENU_W, height),
 	}, parent)
-	UIKit.corner(button, UIKit.RADIUS_MD)
-	UIKit.stroke(button, UIKit.COLOR_TRIM, 1, 0.4)
-	UIKit.hover(button)
+	UIKit.glassBody(button)
+	UIKit.corner(button, 12)
+	local stroke = UIKit.stroke(button, UIKit.COLOR_TRIM, 1.2, 0.38)
+
+	-- Soft lavender glow overlay (never intercepts clicks); brightened on hover.
+	local tint = UIKit.make("Frame", {
+		Name = "Tint",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -2, 1, -2),
+		BackgroundColor3 = Color3.fromRGB(96, 132, 224),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = 0,
+	}, button)
+	UIKit.corner(tint, 10)
+
+	-- Rune medallion: round gold seal carrying the button initial.
+	local medallion = math.clamp(math.floor(height * 0.64), 24, 34)
+	local seal = UIKit.make("Frame", {
+		Name = "Seal",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 6, 0.5, 0),
+		Size = UDim2.fromOffset(medallion, medallion),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		ZIndex = 2,
+	}, button)
+	UIKit.corner(seal, UIKit.RADIUS_PILL)
+	UIKit.goldGradient(seal, 90)
+	UIKit.stroke(seal, UIKit.COLOR_GOLD_BRIGHT, 1, 0.15)
+
+	local runeText = if rune and rune ~= "" then string.sub(rune, 1, 1) else string.sub(text, 1, 1)
+	UIKit.make("TextLabel", {
+		Text = string.upper(runeText),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_TEXT_DARK,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 3,
+	}, seal)
+	UIKit.make("UITextSizeConstraint", { MaxTextSize = 20 }, seal)
+
+	local label = UIKit.make("TextLabel", {
+		Name = "Label",
+		Text = text,
+		Position = UDim2.fromOffset(medallion + 10, 0),
+		Size = UDim2.new(1, -(medallion + 15), 1, 0),
+		BackgroundTransparency = 1,
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextWrapped = true,
+		ZIndex = 2,
+	}, button)
+	UIKit.make("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 10 }, label)
+
+	local scale = UIKit.make("UIScale", {}, button)
+	local info = TweenInfo.new(UIKit.TRANSITION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local function tweenTo(
+		border: Color3,
+		borderTransparency: number,
+		borderWidth: number,
+		glow: number,
+		zoom: number
+	)
+		TweenService:Create(stroke, info, {
+			Color = border,
+			Transparency = borderTransparency,
+			Thickness = borderWidth,
+		}):Play()
+		TweenService:Create(tint, info, { BackgroundTransparency = glow }):Play()
+		TweenService:Create(scale, info, { Scale = zoom }):Play()
+	end
+	button.MouseEnter:Connect(function()
+		tweenTo(UIKit.COLOR_GOLD_BRIGHT, 0.05, 1.9, 0.84, 1.04)
+	end)
+	button.MouseLeave:Connect(function()
+		tweenTo(UIKit.COLOR_TRIM, 0.38, 1.2, 1, 1)
+	end)
+	button.MouseButton1Down:Connect(function()
+		tweenTo(UIKit.COLOR_GOLD_BRIGHT, 0, 2.2, 0.72, 0.97)
+	end)
+	button.MouseButton1Up:Connect(function()
+		tweenTo(UIKit.COLOR_GOLD_BRIGHT, 0.05, 1.9, 0.84, 1.04)
+	end)
 	if onClick then
 		button.MouseButton1Click:Connect(onClick)
+	end
+	return button
+end
+
+-- Turns an existing TextButton into an action plaque: midnight glass, gold hairline rim, a soft
+-- top gloss and the gothic gold label. Active states may recolour `BackgroundColor3` afterwards.
+function UIKit.plaque(button: any, height: number?): any
+	button.BackgroundColor3 = UIKit.COLOR_PANEL
+	button.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
+	button.Font = UIKit.FONT_TITLE
+	button.AutoButtonColor = false
+	UIKit.corner(button, 12)
+	UIKit.goldStroke(button, 1.2, 0.4)
+	local h = height or (if button.Size.Y.Offset > 0 then button.Size.Y.Offset else 44)
+	if not button:FindFirstChild("Gloss") then
+		local gloss = UIKit.make("Frame", {
+			Name = "Gloss",
+			Position = UDim2.fromOffset(1, 1),
+			Size = UDim2.new(1, -2, 0, math.floor(h * 0.45)),
+			BackgroundColor3 = Color3.fromRGB(160, 190, 255),
+			BackgroundTransparency = 0.94,
+			BorderSizePixel = 0,
+			Active = false,
+		}, button)
+		UIKit.corner(gloss, 10)
 	end
 	return button
 end
@@ -784,6 +976,7 @@ end
 -- border, inner hairline + corner ornaments (when the frame has no list layout of its own) and
 -- inner padding, so every panel matches the same theme.
 function UIKit.panelChrome(frame: any, padding: number?)
+	UIKit.glassBody(frame)
 	UIKit.corner(frame, UIKit.RADIUS_LG)
 	local existing = frame:FindFirstChildWhichIsA("UIStroke", false)
 	if existing then
@@ -850,7 +1043,9 @@ function UIKit.actionPanelX(_gui: Instance?): number
 	if UIKit.isTouch() then
 		return 330
 	end
-	return 132
+	-- Clear of the survival vitals panel (left edge 10 + 216 wide) so opening Craft/Build never
+	-- covers the health/hunger bars and the Eat/Drink buttons.
+	return 236
 end
 
 -- "07:05" style clock from a number of seconds (rounded up so 0:00 only shows at zero).

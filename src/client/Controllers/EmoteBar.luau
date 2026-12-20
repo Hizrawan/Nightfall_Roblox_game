@@ -42,24 +42,64 @@ function EmoteBar.Start()
 	}, bar)
 
 	local buttons: { any } = {}
+	local labels: { any } = {}
 	for index = 1, CosmeticConfig.MaxEmotes do
 		local button = UIKit.make("TextButton", {
-			Size = UDim2.fromOffset(108, height),
-			BackgroundColor3 = UIKit.COLOR_CARD,
-			TextColor3 = UIKit.COLOR_TEXT,
-			Font = UIKit.FONT_TITLE,
-			TextSize = 15,
-			TextScaled = true,
+			Size = UDim2.fromOffset(112, height),
+			BackgroundColor3 = UIKit.COLOR_PANEL,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = "",
 			LayoutOrder = index,
 			Visible = false,
 		}, bar)
-		UIKit.corner(button, UIKit.RADIUS_MD)
-		UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
-		UIKit.make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
-		UIKit.hover(button)
+		UIKit.plaque(button, height)
+		UIKit.hover(button, UIKit.COLOR_PANEL, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
+
+		-- Gold key seal on the left, emote name on the right.
+		local sealSize = math.clamp(math.floor(height * 0.62), 22, 30)
+		local seal = UIKit.make("Frame", {
+			Name = "KeySeal",
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 5, 0.5, 0),
+			Size = UDim2.fromOffset(sealSize, sealSize),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			ZIndex = 2,
+		}, button)
+		UIKit.corner(seal, UIKit.RADIUS_PILL)
+		UIKit.goldGradient(seal, 90)
+		UIKit.stroke(seal, UIKit.COLOR_GOLD_BRIGHT, 1, 0.15)
+		UIKit.make("TextLabel", {
+			Text = KEY_NAMES[index],
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Font = UIKit.FONT_DISPLAY,
+			TextColor3 = UIKit.COLOR_TEXT_DARK,
+			TextScaled = true,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			ZIndex = 3,
+		}, seal)
+		UIKit.make("UITextSizeConstraint", { MaxTextSize = 18 }, seal)
+
+		local label = UIKit.make("TextLabel", {
+			Name = "Label",
+			Text = "",
+			Position = UDim2.fromOffset(sealSize + 9, 0),
+			Size = UDim2.new(1, -(sealSize + 13), 1, 0),
+			BackgroundTransparency = 1,
+			Font = UIKit.FONT_TITLE,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+			TextScaled = true,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextWrapped = true,
+			ZIndex = 2,
+		}, button)
+		UIKit.make("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 9 }, label)
+		labels[index] = label
 		button.Activated:Connect(function()
 			CosmeticController.PlayEmote(index)
 		end)
@@ -77,7 +117,7 @@ function EmoteBar.Start()
 			local item = if emotes[index] then CosmeticConfig.ById[emotes[index]] else nil
 			button.Visible = item ~= nil
 			if item then
-				button.Text = `[{KEY_NAMES[index]}] {item.Name}`
+				labels[index].Text = item.Name
 			end
 		end
 		bar.Visible = #emotes > 0

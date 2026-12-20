@@ -255,10 +255,9 @@ local function build()
 		AutoButtonColor = false,
 		Text = Locale.get("base.toggle") .. " [N]",
 	}, root)
-	UIKit.corner(toggle, UIKit.RADIUS_MD)
-	UIKit.stroke(toggle, nil, UIKit.STROKE, 0.45)
-	UIKit.hover(toggle)
-	make("UITextSizeConstraint", { MaxTextSize = 15 }, toggle)
+	UIKit.plaque(toggle, buttonHeight)
+	UIKit.hover(toggle, UIKit.COLOR_PANEL, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
+	make("UITextSizeConstraint", { MaxTextSize = 16 }, toggle)
 	toggle.Activated:Connect(togglePanel)
 
 	panel = make("Frame", {

@@ -47,7 +47,10 @@ function AllianceUI.Start()
 	end
 
 	local function render()
-		toggle.Text = Locale.get("ally.title") .. (if #state.invites > 0 then " (!)" else "")
+		local label = toggle:FindFirstChild("Label")
+		if label and label:IsA("TextLabel") then
+			label.Text = Locale.get("ally.title") .. (if #state.invites > 0 then " (!)" else "")
+		end
 		for _, child in panel:GetChildren() do
 			if child:IsA("TextButton") then
 				child:Destroy()

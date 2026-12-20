@@ -704,17 +704,18 @@ local function build()
 	hint = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -14), -- bottom centre: clear of the RankHUD and top menu buttons
-		Size = UDim2.new(0.38, 0, 0, 36),
+		Size = UDim2.new(0.5, 0, 0, 40),
 		BackgroundColor3 = COLOR_PANEL,
-		BackgroundTransparency = 0.12,
+		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
 		Visible = false,
 	}, hintGui)
-	UIKit.corner(hint, UIKit.RADIUS_MD)
-	UIKit.stroke(hint, UIKit.COLOR_TRIM, 1, 0.45)
+	UIKit.glassBody(hint)
+	UIKit.corner(hint, 14)
+	UIKit.goldStroke(hint, 1.2, 0.3)
 	make(
 		"UISizeConstraint",
-		{ MinSize = Vector2.new(250, 34), MaxSize = Vector2.new(460, 42) },
+		{ MinSize = Vector2.new(280, 38), MaxSize = Vector2.new(600, 44) },
 		hint
 	)
 	hintLabel = make("TextLabel", {
@@ -723,8 +724,8 @@ local function build()
 		Text = "",
 		TextScaled = true,
 		TextWrapped = true,
-		Font = Enum.Font.GothamMedium,
-		TextColor3 = COLOR_TEXT,
+		Font = UIKit.FONT_MEDIUM,
+		TextColor3 = Color3.fromRGB(244, 236, 220),
 		BackgroundTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
