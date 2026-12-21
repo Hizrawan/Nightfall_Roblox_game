@@ -4,9 +4,10 @@
 --     columns, on narrow/portrait screens left of the right menu column and below Profil):
 --     current step title, short objective, progress bar, a contextual hint (wide cards, also
 --     inside the panel) and a "Rincian" button.
---   * World pointer: a gold beam from the character to the current target (nearest gatherable node,
---     crafting station, own base / base flag, or the Gathering Point fallback; night points at the
---     base / gathering area) with a billboard marker and distance.
+--   * World pointer: a curved gold Beam (sparkle texture, glowing core, upward target beacon)
+--     from the character to the current target (nearest gatherable node, crafting station, own base /
+--     base flag, or the Gathering Point fallback; night points at the base / gathering area), a
+--     Billboard marker with label + distance, and a Highlight on the real target instance.
 --   * Panduan menu button (right column row 0): always available; pulses with a gold outline while
 --     the guide is active in a session.
 --   * Details panel (Panduan button or the lobby Tutorial Portal prompt): first-time / returning
@@ -100,8 +101,9 @@ local function nearestTagged(
 	tag: string,
 	origin: Vector3,
 	filter: ((Instance) -> boolean)?
-): Vector3?
+): (Vector3?, Instance?)
 	local best: Vector3? = nil
+	local bestInstance: Instance? = nil
 	local bestDistance = math.huge
 	for _, instance in CollectionService:GetTagged(tag) do
 		if instance.Parent ~= nil and (filter == nil or filter(instance)) then
@@ -111,11 +113,22 @@ local function nearestTagged(
 				if distance < bestDistance then
 					bestDistance = distance
 					best = position
+					bestInstance = instance
 				end
 			end
 		end
 	end
-	return best
+	return best, bestInstance
+end
+
+-- The flag model of the player's active base (so Highlight adorns the right base).
+local function baseFlagOf(baseId: string): Instance?
+	for _, instance in CollectionService:GetTagged("BaseFlag") do
+		if instance.Parent ~= nil and instance:GetAttribute("BaseId") == baseId then
+			return instance
+		end
+	end
+	return nil
 end
 
 local function groundPoint(x: number, z: number, fallbackY: number): Vector3
@@ -144,6 +157,14 @@ local function activeBasePosition(): Vector3?
 		return base.position
 	end
 	return nil
+end
+
+local function activeBaseFlag(): (Vector3?, Instance?)
+	local base = BaseController.GetBase()
+	if base and base.state == "Active" then
+		return base.position, baseFlagOf(base.id)
+	end
+	return nil, nil
 end
 
 local function characterRoot(): BasePart?
@@ -296,90 +317,178 @@ function TutorialUI.Start()
 	})
 
 	-- ------------------------------------------------------------ world pointer / beam
-	local runtime = workspace:FindFirstChild("Runtime")
-	local pointerParent: Instance = if runtime then runtime else workspace
+	-- Built from the Roblox Creator Docs reference for Beam and Highlight:
+	--  * Beam: Attachment0/Attachment1, curved via CurveSize0/1 (needs Segments high enough),
+	--    TextureMode Wrap + TextureLength/Speed with the docs' built-in sparkle texture, a
+	--    Transparency number sequence that fades the tip, LightEmission 1 + LightInfluence 0 so it
+	--    glows at night, FaceCamera, and ZOffset layering (glow behind the solid core).
+	--  * Highlight: Adornee the real target instance with DepthMode AlwaysOnTop so trees, rocks,
+	--    stations and the base flag stay outlined through geometry.
+	-- Parented straight under Workspace (not Workspace/Runtime, which the server clears at session
+	-- wipe) so the guide beam survives across sessions; a client-made folder is local only.
+	local pointerParent: Instance = workspace
 	local previousPointer = pointerParent:FindFirstChild("TutorialPointer")
 	if previousPointer then
 		previousPointer:Destroy()
 	end
 	local pointerFolder = UIKit.make("Folder", { Name = "TutorialPointer" }, pointerParent)
-
-	local originPart = UIKit.make("Part", {
-		Name = "Origin",
-		Anchored = true,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-		Transparency = 1,
-		Size = Vector3.new(0.2, 0.2, 0.2),
-	}, pointerFolder)
-	local targetPart = UIKit.make("Part", {
-		Name = "Target",
-		Anchored = true,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-		Transparency = 1,
-		Size = Vector3.new(0.2, 0.2, 0.2),
-	}, pointerFolder)
+	-- The beam's curve is driven by Attachment.RightVector; rotating both pointer parts 90 deg on Z
+	-- makes CurveSize0 positive / CurveSize1 negative arc the ribbon upward like the docs sample.
+	local curveRotation = CFrame.Angles(0, 0, math.pi / 2)
+	local function pointerPart(name: string): any
+		return UIKit.make("Part", {
+			Name = name,
+			Anchored = true,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+			Transparency = 1,
+			Size = Vector3.new(0.2, 0.2, 0.2),
+		}, pointerFolder)
+	end
+	local originPart = pointerPart("Origin")
+	local targetPart = pointerPart("Target")
+	local markerPart = pointerPart("Marker") -- unrotated anchor for the billboard label
+	local beaconBottomPart = pointerPart("BeaconBottom")
+	local beaconTopPart = pointerPart("BeaconTop")
 	local originAttach = UIKit.make("Attachment", { Name = "OriginAttachment" }, originPart)
 	local targetAttach = UIKit.make("Attachment", { Name = "TargetAttachment" }, targetPart)
+	local beaconBottomAttach =
+		UIKit.make("Attachment", { Name = "BeaconBottomAttachment" }, beaconBottomPart)
+	local beaconTopAttach =
+		UIKit.make("Attachment", { Name = "BeaconTopAttachment" }, beaconTopPart)
 
-	local beam = UIKit.make("Beam", {
-		Name = "GuideBeam",
+	local BEAM_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
+	-- Saturated amber for world light: the UI gold tokens are pale parchment tones and read
+	-- almost white against the night sky once LightEmission is 1.
+	local WORLD_GOLD = Color3.fromRGB(255, 190, 74)
+	local WORLD_GOLD_BRIGHT = Color3.fromRGB(255, 218, 128)
+	local goldPoints = {
+		ColorSequenceKeypoint.new(0, WORLD_GOLD_BRIGHT),
+		ColorSequenceKeypoint.new(0.7, WORLD_GOLD),
+		ColorSequenceKeypoint.new(1, WORLD_GOLD_BRIGHT),
+	}
+	local beamGlow = UIKit.make("Beam", {
+		Name = "GuideBeamGlow",
 		Attachment0 = originAttach,
 		Attachment1 = targetAttach,
-		Color = ColorSequence.new(UIKit.COLOR_GOLD_BRIGHT, UIKit.COLOR_GOLD),
+		Color = ColorSequence.new(goldPoints),
 		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.15),
-			NumberSequenceKeypoint.new(1, 0.75),
+			NumberSequenceKeypoint.new(0, 0.34),
+			NumberSequenceKeypoint.new(0.72, 0.2),
+			NumberSequenceKeypoint.new(1, 1),
 		}),
-		Width0 = 1.1,
-		Width1 = 0.35,
+		Width0 = 0.26,
+		Width1 = 1.85,
 		FaceCamera = true,
-		LightEmission = 0.8,
+		LightEmission = 1,
 		LightInfluence = 0,
-		Segments = 12,
-		CurveSize0 = 0,
-		CurveSize1 = 0,
+		Brightness = 1,
+		Segments = 32,
+		CurveSize0 = 6,
+		CurveSize1 = -6,
+		Texture = BEAM_TEXTURE,
+		TextureMode = Enum.TextureMode.Wrap,
+		TextureLength = 3,
+		TextureSpeed = 1.4,
+		ZOffset = 0.05,
 		Enabled = false,
 	}, originPart)
+	local beamCore = UIKit.make("Beam", {
+		Name = "GuideBeamCore",
+		Attachment0 = originAttach,
+		Attachment1 = targetAttach,
+		Color = ColorSequence.new(Color3.fromRGB(255, 246, 214), WORLD_GOLD_BRIGHT),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.12),
+			NumberSequenceKeypoint.new(0.72, 0.24),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+		Width0 = 0.13,
+		Width1 = 0.78,
+		FaceCamera = true,
+		LightEmission = 1,
+		LightInfluence = 0,
+		Segments = 32,
+		CurveSize0 = 6,
+		CurveSize1 = -6,
+		ZOffset = 0.06,
+		Enabled = false,
+	}, originPart)
+	local beacon = UIKit.make("Beam", {
+		Name = "TargetBeacon",
+		Attachment0 = beaconBottomAttach,
+		Attachment1 = beaconTopAttach,
+		Color = ColorSequence.new(goldPoints),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.15),
+			NumberSequenceKeypoint.new(0.4, 0.5),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+		Width0 = 1.6,
+		Width1 = 0.2,
+		FaceCamera = true,
+		LightEmission = 1,
+		LightInfluence = 0,
+		Segments = 2,
+		CurveSize0 = 0,
+		CurveSize1 = 0,
+		Texture = BEAM_TEXTURE,
+		TextureMode = Enum.TextureMode.Wrap,
+		TextureLength = 4,
+		TextureSpeed = 0.8,
+		ZOffset = 0.04,
+		Enabled = false,
+	}, beaconBottomPart)
+	local highlight = UIKit.make("Highlight", {
+		Name = "GuideHighlight",
+		DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+		FillColor = WORLD_GOLD_BRIGHT,
+		OutlineColor = WORLD_GOLD,
+		FillTransparency = 0.82,
+		OutlineTransparency = 0.02,
+		Enabled = false,
+	}, pointerFolder)
 
 	local marker = UIKit.make("BillboardGui", {
 		Name = "GuideMarker",
-		Adornee = targetPart,
-		AlwaysOnTop = true,
-		Size = UDim2.fromOffset(220, 48),
-		StudsOffsetWorldSpace = Vector3.new(0, 2.5, 0),
+		Adornee = markerPart,
+		-- AlwaysOnTop stays false: in Studio Play an AlwaysOnTop BillboardGui on a client-made
+		-- part did not draw at all, while the default depth-tested billboard renders reliably.
+		-- Uses the unrotated Marker part because the curved-beam parts are rotated 90 deg on Z
+		-- and a StudsOffset on a rotated part followed its local axes (moved sideways, not up).
+		AlwaysOnTop = false,
+		Size = UDim2.fromOffset(320, 76),
 		MaxDistance = 800,
 		Enabled = false,
-	}, targetPart)
+	}, markerPart)
 
 	local pointerLabel = UIKit.makeLabel("", marker, {
 		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.new(1, 0, 0.58, 0),
+		Size = UDim2.new(1, 0, 0.56, 0),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		TextScaled = false,
+		TextSize = 19,
 		Font = UIKit.FONT_TITLE,
 		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextStrokeTransparency = 0.35,
+		TextStrokeTransparency = 0.3,
 		TextStrokeColor3 = UIKit.COLOR_BACKDROP,
 	})
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 10 }, pointerLabel)
 
 	local distanceLabel = UIKit.makeLabel("", marker, {
-		Position = UDim2.new(0, 0, 0.58, 0),
-		Size = UDim2.new(1, 0, 0.42, 0),
+		Position = UDim2.new(0, 0, 0.56, 0),
+		Size = UDim2.new(1, 0, 0.44, 0),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		TextScaled = false,
+		TextSize = 14,
 		Font = Enum.Font.GothamBold,
 		TextColor3 = UIKit.COLOR_TEXT,
-		TextStrokeTransparency = 0.35,
+		TextStrokeTransparency = 0.3,
 		TextStrokeColor3 = UIKit.COLOR_BACKDROP,
 	})
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }, distanceLabel)
 
 	-- ------------------------------------------------------------ details panel (separate ScreenGui, above HUD)
 	local panelGui = UIKit.make("ScreenGui", {
@@ -580,62 +689,79 @@ function TutorialUI.Start()
 		return loc("tutorial.step." .. step.id .. ".pointer", step.pointer)
 	end
 
-	local function resolveTarget(step: TutorialMath.StepView, rootPos: Vector3): Vector3
+	local function resolveTarget(
+		step: TutorialMath.StepView,
+		rootPos: Vector3
+	): (Vector3, Instance?)
 		if step.id == "Gather" then
-			local node = nearestTagged("ResourceNode", rootPos, function(instance: Instance)
-				return instance:GetAttribute("Depleted") ~= true
-			end)
+			local node, nodeInstance = nearestTagged(
+				"ResourceNode",
+				rootPos,
+				function(instance: Instance)
+					return instance:GetAttribute("Depleted") ~= true
+				end
+			)
 			if node then
-				return node
+				return node, nodeInstance
 			end
-			return gatheringPosition(rootPos)
+			return gatheringPosition(rootPos), nil
 		elseif step.id == "Craft" then
-			local station = nearestTagged("CraftingStation", rootPos, nil)
+			local station, stationInstance = nearestTagged("CraftingStation", rootPos, nil)
 			if station then
-				return station
+				return station, stationInstance
 			end
-			local base = activeBasePosition()
+			local base, flag = activeBaseFlag()
 			if base then
-				return base
+				return base, flag
 			end
-			return gatheringPosition(rootPos)
+			return gatheringPosition(rootPos), nil
 		elseif step.id == "Claim" or step.id == "Build" then
-			local base = activeBasePosition()
+			local base, flag = activeBaseFlag()
 			if base then
-				return base
+				return base, flag
 			end
-			local flag = nearestTagged("BaseFlag", rootPos, nil)
-			if flag then
-				return flag
+			local flagPos, flagInstance = nearestTagged("BaseFlag", rootPos, nil)
+			if flagPos then
+				return flagPos, flagInstance
 			end
-			return gatheringPosition(rootPos)
+			return gatheringPosition(rootPos), nil
 		elseif step.id == "Night" then
-			local base = activeBasePosition()
+			local base, flag = activeBaseFlag()
 			if base then
-				return base
+				return base, flag
 			end
-			return gatheringPosition(rootPos)
+			return gatheringPosition(rootPos), nil
 		end
-		return gatheringPosition(rootPos)
+		return gatheringPosition(rootPos), nil
 	end
 
 	local targetCachePos: Vector3? = nil
+	local targetCacheInstance: Instance? = nil
 	local targetCacheStep = ""
 	local targetCacheAt = -math.huge
-	local function cachedTarget(step: TutorialMath.StepView, rootPos: Vector3): Vector3
+	local function cachedTarget(step: TutorialMath.StepView, rootPos: Vector3): (Vector3, Instance?)
 		local now = os.clock()
+		local instanceAlive = targetCacheInstance == nil or targetCacheInstance.Parent ~= nil
 		if
 			targetCachePos ~= nil
+			and instanceAlive
 			and targetCacheStep == step.id
 			and now - targetCacheAt < TARGET_REFRESH_SECONDS
 		then
-			return targetCachePos
+			return targetCachePos, targetCacheInstance
 		end
-		local position = resolveTarget(step, rootPos)
+		local position, instance = resolveTarget(step, rootPos)
 		targetCachePos = position
+		targetCacheInstance = instance
 		targetCacheStep = step.id
 		targetCacheAt = now
-		return position
+		return position, instance
+	end
+
+	local function clearTargetCache()
+		targetCachePos = nil
+		targetCacheInstance = nil
+		targetCacheStep = ""
 	end
 
 	-- ------------------------------------------------------------ card layout / refresh
@@ -1046,8 +1172,7 @@ function TutorialUI.Start()
 			skipArmed = false
 			confirmToken += 1
 		end
-		targetCachePos = nil
-		targetCacheStep = ""
+		clearTargetCache()
 		renderCard()
 		lastHint = "\0" -- force a hint refresh
 		refreshHint()
@@ -1079,19 +1204,53 @@ function TutorialUI.Start()
 	local function updatePointer(step: TutorialMath.StepView?)
 		local root = if step then characterRoot() else nil
 		if not step or not root then
-			beam.Enabled = false
+			beamGlow.Enabled = false
+			beamCore.Enabled = false
+			beacon.Enabled = false
+			highlight.Enabled = false
+			highlight.Adornee = nil
 			marker.Enabled = false
-			targetCachePos = nil
-			targetCacheStep = ""
+			clearTargetCache()
 			return
 		end
 		local origin = root.Position + Vector3.new(0, 2.5, 0)
-		originPart.CFrame = CFrame.new(origin)
-		local targetPos = cachedTarget(step, root.Position)
-		targetPart.CFrame = CFrame.new(targetPos + Vector3.new(0, 1.5, 0))
+		local targetPos, targetInstance = cachedTarget(step, root.Position)
 		local distance = (targetPos - root.Position).Magnitude
-		beam.Enabled = distance > 3
+		local markerPos = targetPos + Vector3.new(0, 1.5, 0)
+		originPart.CFrame = CFrame.new(origin) * curveRotation
+		targetPart.CFrame = CFrame.new(markerPos) * curveRotation
+		markerPart.CFrame = CFrame.new(markerPos + Vector3.new(0, 2.4, 0))
+		beaconBottomPart.CFrame = CFrame.new(markerPos)
+		beaconTopPart.CFrame = CFrame.new(markerPos + Vector3.new(0, 26, 0))
+		local far = distance > 3
+		beamGlow.Enabled = far
+		beamCore.Enabled = far
+		beacon.Enabled = distance > 4
 		marker.Enabled = true
+		if far then
+			local wave = 0.5 + 0.5 * math.sin(os.clock() * 3)
+			local arc = math.clamp(distance * 0.16, 2.5, 14) + wave * 0.35
+			beamGlow.CurveSize0 = arc
+			beamGlow.CurveSize1 = -arc
+			beamCore.CurveSize0 = arc
+			beamCore.CurveSize1 = -arc
+			beamGlow.Width1 = 1.75 + wave * 0.45
+			beamCore.Width1 = 0.72 + wave * 0.22
+			beacon.Width0 = 1.35 + wave * 0.5
+		end
+		if
+			targetInstance
+			and targetInstance.Parent ~= nil
+			and (targetInstance:IsA("Model") or targetInstance:IsA("BasePart"))
+		then
+			if highlight.Adornee ~= targetInstance then
+				highlight.Adornee = targetInstance
+			end
+			highlight.Enabled = true
+		else
+			highlight.Enabled = false
+			highlight.Adornee = nil
+		end
 		local pointerText = pointerTextFor(step)
 		if pointerText ~= lastPointerText then
 			lastPointerText = pointerText
