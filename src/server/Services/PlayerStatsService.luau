@@ -105,6 +105,8 @@ local function keyOf(userId: number): string
 	return "Player_" .. userId
 end
 
+local save: (number, Entry) -> boolean
+
 local function load(userId: number, entry: Entry)
 	local dataStore = if CONFIG.Enabled then getStore() else nil
 	if dataStore then
@@ -132,6 +134,9 @@ local function load(userId: number, entry: Entry)
 	if entry.pendingRelease and entries[userId] == entry then
 		-- The player left while the load was still running: save and forget the entry now.
 		task.spawn(function()
+			if entries[userId] ~= entry or not entry.pendingRelease then
+				return -- already adopted by a rejoin or replaced
+			end
 			local saved = save(userId, entry)
 			if entries[userId] ~= entry then
 				return
@@ -150,7 +155,7 @@ local function restoreDelta(entry: Entry, snapshot: Counts)
 	end
 end
 
-local function save(userId: number, entry: Entry): boolean
+save = function(userId: number, entry: Entry): boolean
 	-- Single-flight: never start a second writer while one is in flight.
 	local waited = 0
 	while (entry.loading or entry.saving) and waited < CONFIG.FlushTimeoutSeconds do
@@ -283,6 +288,9 @@ local function onPlayerRemoving(player: Player)
 	-- Set synchronously so a rejoin that arrives before the last save finishes sees it.
 	entry.pendingRelease = true
 	task.spawn(function()
+		if entries[userId] ~= entry or not entry.pendingRelease then
+			return -- adopted by a rejoin before this task ran
+		end
 		local saved = save(userId, entry)
 		if entries[userId] ~= entry then
 			return

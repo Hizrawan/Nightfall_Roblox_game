@@ -357,7 +357,9 @@ end
 -- Idempotency key for the Coins refund of a duplicate Robux purchase. The "RB:" prefix of the cosmetic
 -- receipt is replaced by "SR:" so the result is never longer than the 64-char reward id limit.
 local function refundRewardId(receiptId: string): string
-	local suffix = if string.sub(receiptId, 1, 3) == "RB:" then string.sub(receiptId, 4) else receiptId
+	local suffix = if string.sub(receiptId, 1, 3) == "RB:"
+		then string.sub(receiptId, 4)
+		else receiptId
 	local id = "SR:" .. suffix
 	if #id > 64 then
 		id = string.sub(id, 1, 64)

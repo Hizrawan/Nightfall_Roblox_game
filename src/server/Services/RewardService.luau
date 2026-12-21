@@ -138,7 +138,8 @@ function RewardService.Grant(player: Player, request: GrantRequest): GrantResult
 		end
 		local current = usageOf(player.UserId, sessionId)
 		usage = current
-		local capCoins = LiveOpsService.GetTunable("Rewards.SessionCapCoins", CONFIG.SessionCapCoins)
+		local capCoins =
+			LiveOpsService.GetTunable("Rewards.SessionCapCoins", CONFIG.SessionCapCoins)
 		local capXp = LiveOpsService.GetTunable("Rewards.SessionCapXp", CONFIG.SessionCapXp)
 		payCoins, payXp, clipped = RewardMath.ApplyCap(
 			wantCoins,

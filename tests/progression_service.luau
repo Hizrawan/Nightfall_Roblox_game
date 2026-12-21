@@ -740,6 +740,48 @@ do
 	)
 end
 
+-- 19. An ambiguous commit (store wrote the record, then the call errored) is reported Saved after retry,
+--     without writing a second time or losing write access.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend, overrides())
+	local p = a.join(1)
+	waitFor(function()
+		return a.service.IsAvailable(p)
+	end)
+	a.service.Mutate(p, function(d)
+		d.coins = 40
+	end)
+	local armed = true
+	backend.afterUpdate = function(name, key)
+		if name == "default" and key == KEY and armed then
+			armed = false
+			error("simulated timeout after commit")
+		end
+	end
+	check("ambiguous commit reports saved after retry", a.service.Flush(p) == true)
+	backend.afterUpdate = nil
+	check(
+		"ambiguous commit stored once and bumped the revision once",
+		backend.data[KEY].coins == 40
+			and backend.data[KEY].revision == 2
+			and a.service.IsAvailable(p)
+	)
+	a.service.Mutate(p, function(d)
+		d.coins = 50
+	end)
+	check(
+		"the next save still writes normally",
+		a.service.Flush(p) == true
+			and backend.data[KEY].coins == 50
+			and backend.data[KEY].revision == 3
+	)
+	a.leave(p)
+	waitFor(function()
+		return backend.data[KEY].lock == nil
+	end)
+end
+
 print(`{passed} passed, {failed} failed`)
 if failed > 0 then
 	process.exit(1)

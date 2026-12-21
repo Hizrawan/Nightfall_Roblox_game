@@ -47,7 +47,7 @@ local FAST_COSMETICS = {
 }
 local REWARD_COINS = 100
 
-local function makeServer(jobId: string, backend, tutorial)
+local function makeServer(jobId: string, backend, tutorial, liveops)
 	local control = { inSession = true, completed = {} }
 	local session = {
 		Ended = signalMock(),
@@ -85,6 +85,21 @@ local function makeServer(jobId: string, backend, tutorial)
 		MonsterService = { MonsterKilled = signalMock() },
 		NightRecordService = { NightSurvived = signalMock() },
 	}
+	if liveops then
+		local tunables = liveops.tunables or {}
+		mocks.LiveOpsService = {
+			GetMultiplier = function()
+				return 1
+			end,
+			GetTunable = function(path, fallback)
+				local value = tunables[path]
+				if type(value) == "number" then
+					return value
+				end
+				return fallback
+			end,
+		}
+	end
 	backend.separate = true
 	local tutorialConfig = {
 		CompletionRetrySeconds = 0.05,
@@ -636,6 +651,17 @@ do
 		"rejoin mid-guide: a fresh run (progress is per visit)",
 		lastTutorial(a, q).doneCount == 0
 	)
+end
+
+-- 13. A live override changes the tutorial reward paid; the shipped config is untouched.
+do
+	local backend = newBackend()
+	local a = makeServer("A", backend, nil, { tunables = { ["Tutorial.RewardCoins"] = 333 } })
+	local p = joined(a, 1)
+	finishAll(a, p)
+	check("override: the guide finishes", waitDone(a, p))
+	check("override: the override amount is paid", coins(a, p) == 333)
+	check("override: the shipped config keeps its value", a.config.Tutorial.RewardCoins == 100)
 end
 
 print(`{passed} passed, {failed} failed`)

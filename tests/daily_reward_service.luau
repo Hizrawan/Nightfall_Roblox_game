@@ -446,7 +446,7 @@ do
 	)
 end
 
--- 6. Disabled mode refuses claims until re-enabled.
+-- 6. Disabled mode refuses claims; a server running with the feature enabled can claim the same data.
 do
 	local backend = newBackend()
 	local a = makeServer("A", backend, START, { Enabled = false })
@@ -459,15 +459,19 @@ do
 	local result = claim(a, p)
 	check("disabled: claim refused", result.ok == false and result.code == "Disabled")
 	check("disabled: nothing paid", a.progression.Get(p).coins == 0 and #a.reward.GetLog() == 0)
+	check("disabled: shipped config is not mutated", a.config.DailyReward.Enabled == false)
 
-	a.config.DailyReward.Enabled = true
-	local nextPayload = request(a, p)
+	a.leave(p)
+	task.wait(0.3)
+	local b = makeServer("B", backend)
+	local q = joined(b, 1)
+	local nextPayload = request(b, q)
 	check(
-		"re-enabled: claimable again",
+		"enabled server: claimable again",
 		nextPayload.enabled == true and nextPayload.claimable == true
 	)
-	local paid = claim(a, p)
-	check("re-enabled: claim pays", paid.ok == true and paid.coins == rewardFor(1))
+	local paid = claim(b, q)
+	check("enabled server: claim pays once", paid.ok == true and paid.coins == rewardFor(1))
 end
 
 -- 7. A failed streak save after the payment heals on retry without paying twice.

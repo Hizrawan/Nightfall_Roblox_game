@@ -186,11 +186,10 @@ local function tryLoad(
 				return nil
 			end
 			local data = CosmeticData.Migrate(old, CATALOG)
-			local oldRevision = if
-				type(old) == "table"
-				and type(old.revision) == "number"
-				and old.revision >= 0
-				and old.revision == math.floor(old.revision)
+			local oldRevision = if type(old) == "table"
+					and type(old.revision) == "number"
+					and old.revision >= 0
+					and old.revision == math.floor(old.revision)
 				then old.revision
 				else 0
 			loadedRevision = oldRevision + 1
@@ -264,6 +263,9 @@ local function load(userId: number, entry: Entry)
 	push(entry)
 	if entry.pendingRelease and entries[userId] == entry then
 		task.spawn(function()
+			if entries[userId] ~= entry or not entry.pendingRelease then
+				return -- already adopted by a rejoin or replaced
+			end
 			save(userId, entry, true, true)
 			if entries[userId] == entry and (entry.released or not entry.available) then
 				entries[userId] = nil
@@ -325,16 +327,23 @@ save = function(userId: number, entry: Entry, release: boolean, force: boolean):
 					outcome = "LockLost" -- another server or a later visit owns it: never overwrite
 					return nil
 				end
-				local storedRevision = if
-					type(old.revision) == "number" and old.revision >= 0
+				local storedRevision = if type(old.revision) == "number"
+						and old.revision >= 0
 					then old.revision
 					else 0
-				if storedRevision > entry.revision then
+				if storedRevision > snapshotRevision then
 					outcome = "LockLost" -- a newer snapshot was already saved: never write an older one
 					return nil
+				elseif storedRevision == snapshotRevision then
+					-- An earlier attempt of this same save committed but its reply was lost (timeout):
+					-- the exact snapshot is already stored under this visit's lock. Report Saved, write nothing.
+					outcome = "Saved"
+					return old
 				end
 				outcome = "Saved"
-				local lock = if release then nil else ProgressionData.NewLock(serverId, now, entry.visit)
+				local lock = if release
+					then nil
+					else ProgressionData.NewLock(serverId, now, entry.visit)
 				return CosmeticData.Encode(old, snapshot, lock, now, snapshotRevision)
 			end)
 		end)
@@ -524,14 +533,15 @@ local function onPlayerRemoving(player: Player)
 	-- Set synchronously so a rejoin that arrives before the release save finishes sees it.
 	entry.pendingRelease = true
 	task.spawn(function()
+		if entries[userId] ~= entry or not entry.pendingRelease then
+			return -- adopted by a rejoin before this task ran
+		end
 		save(userId, entry, true, true)
 		if entries[userId] ~= entry then
 			return
 		end
-		if entry.released then
-			entries[userId] = nil
-		elseif not entry.available and not entry.loading then
-			entries[userId] = nil -- the lock is gone: nothing can be saved any more
+		if entry.released or (not entry.available and not entry.loading) then
+			entries[userId] = nil -- released, or the lock is gone: nothing can be saved any more
 		end
 	end)
 end

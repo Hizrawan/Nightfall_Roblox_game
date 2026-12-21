@@ -38,7 +38,13 @@ local OFFERS: { Offer } = {
 	{ ItemId = "SkinDusk", Currency = "Coins", Price = 450, Pool = true },
 	-- Robux (Developer Products). ProductId 0 until the products exist in Creator Hub.
 	{ ItemId = "TrailMoon", Currency = "Robux", Price = 99, ProductId = 0, RefundCoins = 600 },
-	{ ItemId = "SkinNightwalker", Currency = "Robux", Price = 149, ProductId = 0, RefundCoins = 900 },
+	{
+		ItemId = "SkinNightwalker",
+		Currency = "Robux",
+		Price = 149,
+		ProductId = 0,
+		RefundCoins = 900,
+	},
 }
 
 local byItem: { [string]: Offer } = {}

@@ -71,8 +71,8 @@ local function makeServer(jobId: string, backend, liveops)
 		mocks = {
 			SessionService = session,
 			GroupService = {
-				GetGroupOf = function()
-					return nil
+				GetGroupOf = function(player)
+					return { id = "g" .. player.UserId }
 				end,
 			},
 			TelemetryService = telemetry,
@@ -463,6 +463,40 @@ do
 	check(
 		"disabled: rewards pay the plain amount",
 		server.reward.Grant(p, { rewardId = "x", source = "XpNight", xp = 100 }).xp == 100
+	)
+end
+
+-- 7. An override is read at call time by the real RewardService (session-end coins).
+do
+	local backend = newBackend()
+	local server = makeServer("A", backend)
+	local store = liveopsStore(backend)
+	store.data.Config = {
+		schemaVersion = 1,
+		overrides = { ["Rewards.SessionEndCoins"] = 80 },
+	}
+	check("override refresh", server.liveops.Refresh() == true)
+	local p = joined(server, 1)
+	server.session.Ended:Fire("Finished")
+	check(
+		"the real session-end payment uses the override",
+		waitFor(function()
+			return server.progression.Get(p).coins == 80
+		end)
+	)
+	check(
+		"the shipped config still holds its original value",
+		server.config.Rewards.SessionEndCoins == 50
+	)
+	local paid = nil
+	for _, entry in server.reward.GetLog(1) do
+		if entry.source == "SessionEnd" then
+			paid = entry
+		end
+	end
+	check(
+		"the audit log records the overridden amount",
+		paid ~= nil and paid.coins == 80 and paid.requestedCoins == 80
 	)
 end
 

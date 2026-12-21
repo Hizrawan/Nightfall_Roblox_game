@@ -772,5 +772,40 @@ do
 	)
 end
 
+-- 16. An ambiguous commit is reported Saved after retry without a double write or lost access.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend)
+	local p = a.joinPlayer(1)
+	check("available", ready(a, p))
+	check("first grant", a.service.Grant(p, "TrailSpark", "Test") == "Granted")
+	local armed = true
+	backend.afterUpdate = function(name, key)
+		if name == "default" and key == KEY and armed then
+			armed = false
+			error("simulated timeout after commit")
+		end
+	end
+	check("ambiguous commit reports saved after retry", a.service.Flush(p) == true)
+	backend.afterUpdate = nil
+	check(
+		"ambiguous commit stored once and bumped the revision once",
+		backend.data[KEY].owned.TrailSpark ~= nil
+			and backend.data[KEY].revision == 2
+			and a.service.IsAvailable(p)
+	)
+	check("next grant", a.service.Grant(p, "SkinRaider", "Test") == "Granted")
+	check(
+		"the next save still writes normally",
+		a.service.Flush(p) == true
+			and backend.data[KEY].owned.SkinRaider ~= nil
+			and backend.data[KEY].revision == 3
+	)
+	a.leave(p)
+	waitFor(function()
+		return backend.data[KEY].lock == nil
+	end)
+end
+
 print(`cosmetic_service: {passed} passed, {failed} failed`)
 process.exit(if failed > 0 then 1 else 0) -- the services' autosave loops would keep Lune alive

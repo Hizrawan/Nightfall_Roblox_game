@@ -101,7 +101,11 @@ function ShopMath.ValidateOffers(offers: { OfferLike }, catalog: CatalogLike): {
 			table.insert(problems, `{label}: a Coins offer must not have a ProductId`)
 		end
 		if offer.RefundCoins ~= nil then
-			if not isInteger(offer.RefundCoins) or offer.RefundCoins < 0 or offer.RefundCoins > MAX_COINS_PRICE then
+			if
+				not isInteger(offer.RefundCoins)
+				or offer.RefundCoins < 0
+				or offer.RefundCoins > MAX_COINS_PRICE
+			then
 				table.insert(
 					problems,
 					`{label}: RefundCoins must be a whole number from 0 to {MAX_COINS_PRICE}`

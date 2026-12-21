@@ -235,5 +235,48 @@ backend.failNext = 0
 check("retry saves and grants", other.receipt(q, "r2", 501) == "PurchaseGranted")
 check("granted once", backend.data.Player_2.classes.Forager == 1)
 
+do
+	-- A receipt that can not be applied because the previous level is missing is refunded too.
+	local skip = other.enter(3)
+	other.give(skip, 0, 30)
+	check(
+		"skipped previous level is refunded, class unchanged",
+		other.receipt(skip, "r-skip", 502) == "PurchaseGranted"
+			and other.data(skip).classes.Forager == nil
+			and other.data(skip).coins == level2Cost
+			and other.data(skip).classReceipts["RB:r-skip"] ~= nil
+	)
+	check(
+		"skipped level replay pays nothing more",
+		other.receipt(skip, "r-skip", 502) == "PurchaseGranted"
+			and other.data(skip).coins == level2Cost
+	)
+
+	-- A failed save during a refund: NotProcessedYet, retry saves and pays exactly once.
+	local retry = other.enter(4)
+	backend.failNext = 10
+	check(
+		"saved refund failure answers NotProcessedYet",
+		other.receipt(retry, "r-refund-retry", 502) == "NotProcessedYet"
+	)
+	backend.failNext = 0
+	check(
+		"refund retry is PurchaseGranted",
+		other.receipt(retry, "r-refund-retry", 502) == "PurchaseGranted"
+	)
+	check(
+		"refund retry paid and saved exactly once",
+		other.data(retry).classes.Forager == nil
+			and other.data(retry).coins == level2Cost
+			and backend.data.Player_4.coins == level2Cost
+			and backend.data.Player_4.classReceipts["RB:r-refund-retry"] ~= nil
+	)
+	check(
+		"refund retry replay pays nothing more",
+		other.receipt(retry, "r-refund-retry", 502) == "PurchaseGranted"
+			and other.data(retry).coins == level2Cost
+	)
+end
+
 print(`class_service: {passed} passed, {failed} failed`)
 process.exit(if failed == 0 then 0 else 1)
