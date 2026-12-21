@@ -76,6 +76,9 @@ export type ProgressionPayload = {
 export type SessionLock = {
 	serverId: string,
 	at: number,
+	-- Per-visit token (L1 save safety): two visits on the same server (rejoin) use different tokens,
+	-- so a late write from an old visit is rejected even though its serverId still matches.
+	visit: string?,
 }
 
 -- Free: nobody holds it. Own: this server holds it. Stale: another server held it but stopped
@@ -298,8 +301,14 @@ function ProgressionData.ClientView(data: PlayerProgression): ClientProgression
 	}
 end
 
-function ProgressionData.NewLock(serverId: string, now: number): SessionLock
-	return { serverId = serverId, at = now }
+function ProgressionData.NewLock(serverId: string, now: number, visit: string?): SessionLock
+	return { serverId = serverId, at = now, visit = visit }
+end
+
+-- True only for the exact lock this visit took: the same server AND the same visit token. A write
+-- from an older visit of this server (a slow save that landed after a rejoin) fails this check.
+function ProgressionData.OwnsLock(lock: any, serverId: string, visit: string): boolean
+	return type(lock) == "table" and lock.serverId == serverId and lock.visit == visit
 end
 
 function ProgressionData.CheckLock(
@@ -329,7 +338,8 @@ function ProgressionData.Encode(
 	old: any,
 	data: PlayerProgression,
 	lock: SessionLock?,
-	now: number
+	now: number,
+	revision: number?
 ): { [string]: any }
 	local record: { [string]: any } = if type(old) == "table" then table.clone(old) else {}
 	for key, value in deepClone(data) :: any do
@@ -338,17 +348,45 @@ function ProgressionData.Encode(
 	record.schemaVersion = SCHEMA_VERSION
 	record.lock = lock
 	record.savedAt = now
+	if type(revision) == "number" then
+		record.revision = revision
+	end
 	return record
 end
 
--- Keeps the `maxCount` newest idempotency keys. Returns the same table when it is small enough.
+-- Reward ids that back a paid purchase or a one-time grant and must never be pruned: losing one
+-- would let a crash-recovery retry charge again or pay twice (Shop Coins crash recovery, rank levels,
+-- achievements, tutorial, class receipts).
+local PROTECTED_PREFIXES: { string } = {
+	"Shop:",
+	"SR:", -- ShopService duplicate Robux purchase refund
+	"CR:", -- ClassService refunded class receipt
+	"Level:",
+	"Ach:",
+	"Tutorial",
+	"Class:",
+}
+
+function ProgressionData.IsProtectedRewardId(id: string): boolean
+	for _, prefix in PROTECTED_PREFIXES do
+		if string.sub(id, 1, #prefix) == prefix then
+			return true
+		end
+	end
+	return false
+end
+
+-- Keeps the `maxCount` newest unprotected idempotency keys plus every protected key (purchases and
+-- one-time grants). Returns the same table when nothing would be dropped.
 function ProgressionData.PruneRewardIds(
 	ids: { [string]: number },
 	maxCount: number
 ): { [string]: number }
 	local keys: { string } = {}
 	for key in ids do
-		table.insert(keys, key)
+		if not ProgressionData.IsProtectedRewardId(key) then
+			table.insert(keys, key)
+		end
 	end
 	if #keys <= maxCount then
 		return ids
@@ -361,6 +399,11 @@ function ProgressionData.PruneRewardIds(
 		return a < b
 	end)
 	local kept: { [string]: number } = {}
+	for key, value in ids do
+		if ProgressionData.IsProtectedRewardId(key) then
+			kept[key] = value
+		end
+	end
 	for index = 1, math.max(0, maxCount) do
 		kept[keys[index]] = ids[keys[index]]
 	end

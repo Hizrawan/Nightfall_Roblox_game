@@ -119,6 +119,15 @@ local function logLine(server, event: string)
 	return nil
 end
 
+-- GameConfig is deep-frozen: live overrides are read through LiveOpsService.GetTunable, never by
+-- mutating the config table. These helpers assert that the shipped value stays untouched.
+local function endCoins(server)
+	return server.liveops.GetTunable("Rewards.SessionEndCoins", server.config.Rewards.SessionEndCoins)
+end
+local function tutorialCoins(server)
+	return server.liveops.GetTunable("Tutorial.RewardCoins", server.config.Tutorial.RewardCoins)
+end
+
 -- 1. Built-in weekend double XP, through the real RewardService.
 do
 	local backend = newBackend()
@@ -189,7 +198,7 @@ do
 	local backend = newBackend()
 	local server = makeServer("A", backend)
 	local store = liveopsStore(backend)
-	check("shipped value before any record", server.config.Rewards.SessionEndCoins == 50)
+	check("shipped value before any record", endCoins(server) == 50)
 
 	store.data.Config = {
 		schemaVersion = 1,
@@ -210,8 +219,12 @@ do
 	end)
 	check("Refresh applies a good record", server.liveops.Refresh() == true)
 	check(
-		"override applied to the shared config",
-		server.config.Rewards.SessionEndCoins == 80 and server.config.Tutorial.RewardCoins == 250
+		"override applied through GetTunable",
+		endCoins(server) == 80 and tutorialCoins(server) == 250
+	)
+	check(
+		"the frozen shipped config is untouched",
+		server.config.Rewards.SessionEndCoins == 50 and server.config.Tutorial.RewardCoins == 100
 	)
 	check("GetOverrides lists them", server.liveops.GetOverrides()["Rewards.SessionEndCoins"] == 80)
 	check(
@@ -229,17 +242,17 @@ do
 
 	store.data.Config.overrides = { ["Rewards.SessionEndCoins"] = 90 }
 	server.liveops.Refresh()
-	check("changing an override updates it", server.config.Rewards.SessionEndCoins == 90)
+	check("changing an override updates it", endCoins(server) == 90)
 	check(
 		"an override that disappeared is restored to the shipped value",
-		server.config.Tutorial.RewardCoins == 100
+		tutorialCoins(server) == 100
 	)
 
 	store.data.Config = nil
 	server.liveops.Refresh()
 	check(
 		"deleting the record restores everything",
-		server.config.Rewards.SessionEndCoins == 50 and next(server.liveops.GetOverrides()) == nil
+		endCoins(server) == 50 and next(server.liveops.GetOverrides()) == nil
 	)
 	check(
 		"deleting the record removes the remote events",
@@ -259,23 +272,23 @@ do
 		events = {},
 	}
 	server.liveops.Refresh()
-	check("baseline record applied", server.config.Rewards.SessionEndCoins == 70)
+	check("baseline record applied", endCoins(server) == 70)
 
 	store.data.Config = "garbage"
 	check("a garbled record is refused", server.liveops.Refresh() == false)
-	check("...and the current state stays", server.config.Rewards.SessionEndCoins == 70)
+	check("...and the current state stays", endCoins(server) == 70)
 	check("...with a warning", warned(server, "garbled"))
 
 	store.data.Config = { schemaVersion = 99, overrides = { ["Rewards.SessionEndCoins"] = 5 } }
 	check(
 		"a newer schema is refused",
-		server.liveops.Refresh() == false and server.config.Rewards.SessionEndCoins == 70
+		server.liveops.Refresh() == false and endCoins(server) == 70
 	)
 
 	store.data.Config = { overrides = { ["Rewards.SessionEndCoins"] = 5 } }
 	check(
 		"a record without a schemaVersion is refused",
-		server.liveops.Refresh() == false and server.config.Rewards.SessionEndCoins == 70
+		server.liveops.Refresh() == false and endCoins(server) == 70
 	)
 
 	-- An unreadable store keeps the current state.
@@ -285,10 +298,10 @@ do
 		error("simulated DataStore failure")
 	end
 	check("a failed read is not applied", server.liveops.Refresh() == false)
-	check("...the previous value stays", server.config.Rewards.SessionEndCoins == 70)
+	check("...the previous value stays", endCoins(server) == 70)
 	store.store.GetAsync = realGet
 	server.liveops.Refresh()
-	check("the next good read applies", server.config.Rewards.SessionEndCoins == 60)
+	check("the next good read applies", endCoins(server) == 60)
 
 	-- Bad entries are dropped, good ones still apply.
 	store.data.Config = {
@@ -324,10 +337,13 @@ do
 		},
 	}
 	server.liveops.Refresh()
-	check("the valid override applied", server.config.Rewards.SessionEndCoins == 75)
+	check("the valid override applied", endCoins(server) == 75)
 	check("a non-whitelisted number never changes", server.config.Rewards.MaxSingleGrant == 5000)
-	check("an out-of-range number never changes", server.config.Rewards.SessionCapXp == 1500)
-	check("a wrong type never changes", server.config.Tutorial.RewardCoins == 100)
+	check(
+		"an out-of-range number never changes",
+		server.liveops.GetTunable("Rewards.SessionCapXp", server.config.Rewards.SessionCapXp) == 1500
+	)
+	check("a wrong type never changes", tutorialCoins(server) == 100)
 	check("an absurd multiplier is dropped", server.liveops.GetMultiplier("Xp", "XpNight") == 2)
 	check(
 		"an event on a forbidden source is dropped",
@@ -355,7 +371,7 @@ do
 		#server.messaging.published == 1
 			and server.messaging.published[1].topic == "NightfallLiveOps"
 	)
-	check("and applied here at once", server.config.Rewards.SessionEndCoins == 90)
+	check("and applied here at once", endCoins(server) == 90)
 
 	local writes = backend.writes
 	local bad, reasons = server.liveops.Publish({ ["Rewards.SessionEndCoins"] = 90000 }, nil)
@@ -387,7 +403,7 @@ do
 	check("a valid event publishes", goodEvent == true)
 	check(
 		"it replaced the old overrides (a record is a whole)",
-		server.config.Rewards.SessionEndCoins == 50
+		endCoins(server) == 50
 	)
 	check("and the dated event runs", server.liveops.GetMultiplier("Xp", "XpNight") == 2) -- Saturday 01:00: before 20 Dec? it is 19 Dec, built-in x2
 	server.clock.now = 1797613200 + 86400 + 3600 -- Sunday 20 Dec 01:00 WIB
@@ -422,10 +438,10 @@ do
 	check(
 		"a ping makes server B re-read the record",
 		waitFor(function()
-			return b.config.Rewards.SessionEndCoins == 65
+			return endCoins(b) == 65
 		end)
 	)
-	check("server A did not change until it is pinged", a.config.Rewards.SessionEndCoins == 50)
+	check("server A did not change until it is pinged", endCoins(a) == 50)
 end
 
 -- 6. Disabled.
@@ -441,7 +457,7 @@ do
 	check("disabled: no active events", #server.liveops.GetActiveEvents() == 0)
 	check(
 		"disabled: Refresh does nothing",
-		server.liveops.Refresh() == false and server.config.Rewards.SessionEndCoins == 50
+		server.liveops.Refresh() == false and endCoins(server) == 50
 	)
 	local p = joined(server, 1)
 	check(

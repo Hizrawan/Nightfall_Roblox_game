@@ -14,6 +14,7 @@
 -- every player simply plays with stats "not saved".
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -44,6 +45,10 @@ type Entry = {
 	base: Counts,
 	delta: Counts,
 	saving: boolean,
+	pendingRelease: boolean, -- the player left; the last save is still owed (retried / adopted on rejoin)
+	wasLoaded: boolean, -- a load succeeded at some point
+	visit: string, -- this visit's token (tags each write in the record)
+	writeSeq: number, -- bumped for each save batch
 }
 
 local PlayerStatsService = {}
@@ -51,6 +56,13 @@ local PlayerStatsService = {}
 local entries: { [number]: Entry } = {}
 local store: DataStore? = nil
 local storeTried = false
+local serverId: string = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
+local visitCounter = 0
+
+local function newVisitId(): string
+	visitCounter += 1
+	return serverId .. "#" .. visitCounter
+end
 
 local function emptyCounts(): Counts
 	local counts: Counts = { schemaVersion = SCHEMA_VERSION }
@@ -103,6 +115,7 @@ local function load(userId: number, entry: Entry)
 			if ok then
 				entry.base = migrate(result) -- nil = a new player: starts from zero, and may save
 				entry.available = true
+				entry.wasLoaded = true
 				break
 			end
 			warn(
@@ -116,23 +129,48 @@ local function load(userId: number, entry: Entry)
 		end
 	end
 	entry.loading = false
+	if entry.pendingRelease and entries[userId] == entry then
+		-- The player left while the load was still running: save and forget the entry now.
+		task.spawn(function()
+			local saved = save(userId, entry)
+			if entries[userId] ~= entry then
+				return
+			end
+			if saved or (not entry.available and not entry.loading) then
+				entries[userId] = nil
+			end
+		end)
+	end
 end
 
 -- Adds the pending delta to the stored value. Returns true when nothing is left to save.
+local function restoreDelta(entry: Entry, snapshot: Counts)
+	for field, amount in snapshot do
+		entry.delta[field] = (entry.delta[field] or 0) + amount
+	end
+end
+
 local function save(userId: number, entry: Entry): boolean
+	-- Single-flight: never start a second writer while one is in flight.
 	local waited = 0
 	while (entry.loading or entry.saving) and waited < CONFIG.FlushTimeoutSeconds do
 		task.wait(0.2)
 		waited += 0.2
 	end
+	if entry.loading or entry.saving then
+		return false -- busy: caller/autosave retries later
+	end
 	if not entry.available then
 		return false
 	end
+	-- Move the pending delta out BEFORE yielding. Any Increment that happens during the yield
+	-- lands in the fresh `delta`; on failure the snapshot is added back, never double-counted.
 	local snapshot: Counts = {}
 	local any = false
 	for field, amount in entry.delta do
 		if amount > 0 then
 			snapshot[field] = amount
+			entry.delta[field] = 0
 			any = true
 		end
 	end
@@ -141,10 +179,13 @@ local function save(userId: number, entry: Entry): boolean
 	end
 	local dataStore = getStore()
 	if not dataStore then
+		restoreDelta(entry, snapshot)
 		return false
 	end
 
 	entry.saving = true
+	entry.writeSeq += 1
+	local writeId = entry.visit .. ":" .. tostring(entry.writeSeq)
 	local merged: Counts? = nil
 	for attempt = 1, CONFIG.Retries do
 		local ok, result = pcall(function()
@@ -158,6 +199,11 @@ local function save(userId: number, entry: Entry): boolean
 					if type(stored) == "number" and stored > SCHEMA_VERSION then
 						return nil
 					end
+					-- This exact batch already landed (an earlier attempt errored after committing):
+					-- never add the same delta twice.
+					if old.lastWrite == writeId then
+						return old
+					end
 				end
 				-- Keep unknown fields of the stored record; only the known counters are touched.
 				local counts: Counts = if type(old) == "table" then table.clone(old) else {}
@@ -167,6 +213,7 @@ local function save(userId: number, entry: Entry): boolean
 				for field, amount in snapshot do
 					counts[field] = (counts[field] or 0) + amount
 				end
+				(counts :: any).lastWrite = writeId
 				return counts
 			end)
 		end)
@@ -184,24 +231,45 @@ local function save(userId: number, entry: Entry): boolean
 	entry.saving = false
 
 	if not merged then
-		return false -- the delta stays; the next autosave retries
+		restoreDelta(entry, snapshot) -- keep the counters for the next try
+		return false
 	end
 	entry.base = merged
-	for field, amount in snapshot do
-		entry.delta[field] = math.max(0, (entry.delta[field] or 0) - amount)
-	end
 	return true
 end
 
-local function onPlayerAdded(player: Player)
-	local userId = player.UserId
-	local entry: Entry = {
+local function newEntry(): Entry
+	return {
 		available = false,
 		loading = true,
 		base = emptyCounts(),
 		delta = {},
 		saving = false,
+		pendingRelease = false,
+		wasLoaded = false,
+		visit = newVisitId(),
+		writeSeq = 0,
 	}
+end
+
+local function onPlayerAdded(player: Player)
+	local userId = player.UserId
+	local previous = entries[userId]
+	if previous then
+		-- A rejoin while the old visit is still here: wait for its in-flight load/save to finish.
+		while previous.loading or previous.saving do
+			task.wait(0.05)
+		end
+		if entries[userId] == previous then
+			if previous.pendingRelease and previous.available then
+				-- The last save failed transiently: adopt the counters instead of reloading.
+				previous.pendingRelease = false
+				return
+			end
+			entries[userId] = nil -- saved and released, or nothing usable is left
+		end
+	end
+	local entry = newEntry()
 	entries[userId] = entry
 	load(userId, entry)
 end
@@ -212,11 +280,18 @@ local function onPlayerRemoving(player: Player)
 	if not entry then
 		return
 	end
+	-- Set synchronously so a rejoin that arrives before the last save finishes sees it.
+	entry.pendingRelease = true
 	task.spawn(function()
-		save(userId, entry)
-		if entries[userId] == entry then
+		local saved = save(userId, entry)
+		if entries[userId] ~= entry then
+			return
+		end
+		if saved or (not entry.available and not entry.loading) then
 			entries[userId] = nil
 		end
+		-- Otherwise a transient failure: keep the entry (pendingRelease) so the autosave retries
+		-- or a same-server rejoin adopts the counters.
 	end)
 end
 
@@ -294,7 +369,23 @@ function PlayerStatsService.Start()
 			end
 			for _, item in list do
 				local entry = item.entry
-				if not entry.available and not entry.loading and not entry.saving then
+				if entries[item.userId] ~= entry then
+					continue
+				end
+				if entry.pendingRelease then
+					local saved = save(item.userId, entry)
+					if
+						entries[item.userId] == entry
+						and (saved or (not entry.available and not entry.loading))
+					then
+						entries[item.userId] = nil
+					end
+				elseif
+					not entry.available
+					and not entry.loading
+					and not entry.saving
+					and not entry.wasLoaded
+				then
 					-- The first load failed (DataStore blip): try again instead of dropping stats all session.
 					entry.loading = true
 					task.spawn(load, item.userId, entry)

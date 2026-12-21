@@ -192,6 +192,31 @@ do
 		)
 	)
 	check(
+		"a Robux offer with a valid RefundCoins passes",
+		#withB({ ItemId = "B", Currency = "Robux", Price = 99, ProductId = 5, RefundCoins = 600 }) == 0
+	)
+	check(
+		"negative RefundCoins is caught",
+		contains(
+			withB({ ItemId = "B", Currency = "Robux", Price = 99, ProductId = 5, RefundCoins = -1 }),
+			"RefundCoins"
+		)
+	)
+	check(
+		"fractional RefundCoins is caught",
+		contains(
+			withB({ ItemId = "B", Currency = "Robux", Price = 99, ProductId = 5, RefundCoins = 1.5 }),
+			"RefundCoins"
+		)
+	)
+	check(
+		"a Coins offer can not have RefundCoins",
+		contains(
+			withB({ ItemId = "B", Currency = "Coins", Price = 10, RefundCoins = 100 }),
+			"RefundCoins"
+		)
+	)
+	check(
 		"one product on two items is caught",
 		contains(
 			problemsOf({

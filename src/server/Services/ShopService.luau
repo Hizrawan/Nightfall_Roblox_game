@@ -40,6 +40,7 @@ local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local Services = ServerScriptService.Services
 local CosmeticService = require(Services.CosmeticService)
 local ProgressionService = require(Services.ProgressionService)
+local RewardService = require(Services.RewardService)
 local SessionService = require(Services.SessionService)
 local TelemetryService = require(Services.TelemetryService)
 
@@ -353,6 +354,83 @@ local function onPurchase(player: Player, itemId: any)
 	end
 end
 
+-- Idempotency key for the Coins refund of a duplicate Robux purchase. The "RB:" prefix of the cosmetic
+-- receipt is replaced by "SR:" so the result is never longer than the 64-char reward id limit.
+local function refundRewardId(receiptId: string): string
+	local suffix = if string.sub(receiptId, 1, 3) == "RB:" then string.sub(receiptId, 4) else receiptId
+	local id = "SR:" .. suffix
+	if #id > 64 then
+		id = string.sub(id, 1, 64)
+	end
+	return id
+end
+
+-- A Robux receipt arrived for an item the player already owns (a second purchase of the same product,
+-- or another grant won the race). The item is not granted twice; the offer's RefundCoins are credited
+-- idempotently through RewardService, and PurchaseGranted is returned only after the balance is saved.
+local function compensateOwned(
+	player: Player,
+	offer: ShopConfig.Offer,
+	receiptId: string,
+	purchaseId: string,
+	spent: any
+): Enum.ProductPurchaseDecision
+	local notYet = Enum.ProductPurchaseDecision.NotProcessedYet
+	local refundCoins = offer.RefundCoins or 0
+	if refundCoins <= 0 then
+		return notYet
+	end
+	-- A receipt already in the saved record (and not waiting for a retried save) means this duplicate
+	-- purchase was fully handled before: a plain replay, nothing more to pay or audit.
+	if CosmeticService.HasReceipt(player, receiptId) and not unsavedReceipts[receiptId] then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+	-- Refund the Coins FIRST and save progression, then record the cosmetic receipt and save it. A
+	-- crash between the two saves leaves the receipt absent, so the retry finds the refund id in
+	-- appliedRewardIds (Duplicate) and only finishes recording the receipt: no double refund and no
+	-- lost refund. The reverse order could lose the refund forever.
+	local granted = RewardService.Grant(player, {
+		rewardId = refundRewardId(receiptId),
+		source = "ShopRefund",
+		coins = refundCoins,
+	})
+	if granted.status ~= "Granted" and granted.status ~= "Duplicate" then
+		warn(
+			`[ShopService] refund for duplicate receipt {receiptId} ({offer.ItemId}) failed ({granted.status}); will be retried`
+		)
+		return notYet
+	end
+	if not ProgressionService.Flush(player) then
+		unsavedReceipts[receiptId] = true
+		return notYet
+	end
+	local status = CosmeticService.Grant(player, offer.ItemId, "ShopRobux", receiptId)
+	if status ~= "Granted" and status ~= "AlreadyOwned" and status ~= "Duplicate" then
+		warn(
+			`[ShopService] receipt {receiptId} for owned {offer.ItemId} could not be recorded ({status}); will be retried`
+		)
+		return notYet
+	end
+	if not CosmeticService.Flush(player) then
+		unsavedReceipts[receiptId] = true
+		return notYet
+	end
+	if status ~= "Duplicate" or unsavedReceipts[receiptId] then
+		unsavedReceipts[receiptId] = nil
+		record(
+			player,
+			offer,
+			if type(spent) == "number" then spent else offer.Price,
+			"ShopRobux",
+			true,
+			purchaseId,
+			`item already owned; refunded {refundCoins} Coins`
+		)
+		reply(player, true, nil, "Robux", offer.ItemId, true)
+	end
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
 -- The game's only ProcessReceipt (GDD 15.5). Never throws; see the header for the contract.
 local function processReceipt(receiptInfo: { [string]: any }): Enum.ProductPurchaseDecision
 	local notYet = Enum.ProductPurchaseDecision.NotProcessedYet
@@ -397,12 +475,30 @@ local function processReceipt(receiptInfo: { [string]: any }): Enum.ProductPurch
 		task.wait(CONFIG.ReceiptPollSeconds)
 	end
 
+	if CosmeticService.Owns(player, offer.ItemId) and (offer.RefundCoins or 0) > 0 then
+		return compensateOwned(
+			player,
+			offer,
+			receiptId,
+			tostring(receiptInfo.PurchaseId),
+			receiptInfo.CurrencySpent
+		)
+	end
 	local status = CosmeticService.Grant(player, offer.ItemId, "ShopRobux", receiptId)
 	if status ~= "Granted" and status ~= "AlreadyOwned" and status ~= "Duplicate" then
 		warn(
 			`[ShopService] receipt {receiptId} for {offer.ItemId} was not granted ({status}); will be retried`
 		)
 		return notYet
+	end
+	if status == "AlreadyOwned" and (offer.RefundCoins or 0) > 0 then
+		return compensateOwned(
+			player,
+			offer,
+			receiptId,
+			tostring(receiptInfo.PurchaseId),
+			receiptInfo.CurrencySpent
+		)
 	end
 	-- PurchaseGranted only after the item and the receipt id are SAVED (GDD 15.5).
 	if not CosmeticService.Flush(player) then

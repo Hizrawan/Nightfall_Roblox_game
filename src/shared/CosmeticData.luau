@@ -370,7 +370,8 @@ function CosmeticData.Encode(
 	old: any,
 	data: PlayerCosmetics,
 	lock: any,
-	now: number
+	now: number,
+	revision: number?
 ): { [string]: any }
 	local record: { [string]: any } = if type(old) == "table" then table.clone(old) else {}
 	for key, value in deepClone(data) :: any do
@@ -379,6 +380,9 @@ function CosmeticData.Encode(
 	record.schemaVersion = SCHEMA_VERSION
 	record.lock = lock
 	record.savedAt = now
+	if type(revision) == "number" then
+		record.revision = revision
+	end
 	return record
 end
 

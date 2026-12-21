@@ -53,7 +53,11 @@ type Entry = {
 	loading: boolean,
 	saving: boolean,
 	released: boolean, -- the lock was freed; no more writes
+	pendingRelease: boolean, -- the player left; the release save is still owed (retried / adopted on rejoin)
+	wasLoaded: boolean, -- the load is settled (worked, or a definitive refusal); only a failed request/lock retries
 	memoryOnly: boolean, -- Studio fallback: never saved
+	visit: string, -- this visit's token inside the lock (a late write from an old visit is rejected)
+	revision: number, -- monotonic save revision stored in the record (rejects an older snapshot)
 	version: number, -- bumped by every committed Mutate
 	savedVersion: number, -- the version that last reached the DataStore
 	pushQueued: boolean,
@@ -67,9 +71,15 @@ ProgressionService.Loaded = Signal.new()
 local entries: { [number]: Entry } = {}
 local store: DataStore? = nil
 local storeTried = false
+local visitCounter = 0
 local updatedRemote: RemoteEvent
 local requestRemote: RemoteEvent
 local requestLimiter = RateLimiter.new(5, 10)
+
+local function newVisitId(): string
+	visitCounter += 1
+	return serverId .. "#" .. visitCounter
+end
 
 local function getStore(): DataStore?
 	if not storeTried then
@@ -120,14 +130,17 @@ end
 -- than once, so it resets the captured results every time.
 local function tryLoad(
 	dataStore: DataStore,
-	userId: number
-): (boolean, LoadOutcome, ProgressionData.PlayerProgression?)
+	userId: number,
+	visit: string
+): (boolean, LoadOutcome, ProgressionData.PlayerProgression?, number)
 	local outcome: LoadOutcome = "Unreadable"
 	local loaded: ProgressionData.PlayerProgression? = nil
+	local loadedRevision = 0
 	local ok, err = pcall(function()
 		dataStore:UpdateAsync(keyOf(userId), function(old: any)
 			outcome = "Unreadable"
 			loaded = nil
+			loadedRevision = 0
 			if old ~= nil and type(old) ~= "table" then
 				return nil -- garbled: never replace it
 			end
@@ -150,16 +163,32 @@ local function tryLoad(
 				return nil
 			end
 			local data = ProgressionData.Migrate(old) -- nil = a new player: starts from defaults
+			local oldRevision = if
+				type(old) == "table"
+				and type(old.revision) == "number"
+				and old.revision >= 0
+				and old.revision == math.floor(old.revision)
+				then old.revision
+				else 0
+			loadedRevision = oldRevision + 1
 			loaded = data
 			outcome = "Granted"
-			return ProgressionData.Encode(old, data, ProgressionData.NewLock(serverId, now), now)
+			return ProgressionData.Encode(
+				old,
+				data,
+				ProgressionData.NewLock(serverId, now, visit),
+				now,
+				loadedRevision
+			)
 		end)
 	end)
 	if not ok then
 		warn(`[ProgressionService] load request failed for {userId}: {tostring(err)}`)
 	end
-	return ok, outcome, loaded
+	return ok, outcome, loaded, loadedRevision
 end
+
+local save: (number, Entry, boolean, boolean) -> boolean
 
 local function load(userId: number, entry: Entry)
 	local dataStore = if CONFIG.Enabled then getStore() else nil
@@ -167,16 +196,19 @@ local function load(userId: number, entry: Entry)
 		local lockDeadline = os.clock() + CONFIG.LockWaitSeconds
 		local failures = 0
 		while true do
-			local ok, outcome, data = tryLoad(dataStore, userId)
+			local ok, outcome, data, revision = tryLoad(dataStore, userId, entry.visit)
 			if ok and outcome == "Granted" and data then
 				entry.data = data
 				entry.available = true
+				entry.wasLoaded = true
+				entry.revision = revision
 				entry.savedVersion = entry.version
 				break
 			elseif ok and (outcome == "NewerSchema" or outcome == "Unreadable") then
 				warn(
 					`[ProgressionService] record of {userId} is {outcome}; playing without progression, nothing will be saved`
 				)
+				entry.wasLoaded = true -- definitive answer: never retried as a fresh load
 				break
 			elseif ok then -- Held: the previous server is still saving or the player is on another server
 				if os.clock() >= lockDeadline then
@@ -206,16 +238,30 @@ local function load(userId: number, entry: Entry)
 		ProgressionService.Loaded:Fire(entry.player)
 	end
 	push(entry)
+	if entry.pendingRelease and entries[userId] == entry then
+		-- The player left while the load was still running: release the lock we just took.
+		task.spawn(function()
+			save(userId, entry, true, true)
+			if entries[userId] == entry and (entry.released or not entry.available) then
+				entries[userId] = nil
+			end
+		end)
+	end
 end
 
 -- Writes the live data. Returns true when the DataStore holds everything (or, with memory-only
 -- data, when there is nothing to write). `release` also frees the lock (last save of a visit);
 -- `force` writes even when nothing changed (autosave: it renews the lock).
-local function save(userId: number, entry: Entry, release: boolean, force: boolean): boolean
+save = function(userId: number, entry: Entry, release: boolean, force: boolean): boolean
+	-- Single-flight: wait for any in-flight load or save, then give up (return false) instead of
+	-- starting a second writer. Two overlapping writers could apply an older snapshot last.
 	local waited = 0
 	while (entry.loading or entry.saving) and waited < CONFIG.FlushTimeoutSeconds do
 		task.wait(0.2)
 		waited += 0.2
+	end
+	if entry.loading or entry.saving then
+		return false -- still busy: caller/autosave retries later
 	end
 	if entry.released then
 		return true
@@ -234,12 +280,12 @@ local function save(userId: number, entry: Entry, release: boolean, force: boole
 		return false
 	end
 
-	-- No yield between the wait loop above and this flag: two callers can not both get here.
 	entry.saving = true
 	local snapshotVersion = entry.version
 	local snapshot = ProgressionData.Clone(entry.data)
 	snapshot.appliedRewardIds =
 		ProgressionData.PruneRewardIds(snapshot.appliedRewardIds, CONFIG.MaxAppliedRewardIds)
+	local snapshotRevision = entry.revision + 1
 
 	local result: SaveOutcome = "Failed"
 	for attempt = 1, CONFIG.Retries do
@@ -257,15 +303,21 @@ local function save(userId: number, entry: Entry, release: boolean, force: boole
 					return nil
 				end
 				local now = os.time()
-				local state =
-					ProgressionData.CheckLock(old.lock, serverId, now, CONFIG.LockStaleSeconds)
-				if state ~= "Own" then
-					outcome = "LockLost" -- another server took over; writing now would overwrite it
+				if not ProgressionData.OwnsLock(old.lock, serverId, entry.visit) then
+					outcome = "LockLost" -- another server or a later visit owns it: never overwrite
+					return nil
+				end
+				local storedRevision = if
+					type(old.revision) == "number" and old.revision >= 0
+					then old.revision
+					else 0
+				if storedRevision > entry.revision then
+					outcome = "LockLost" -- a newer snapshot was already saved: never write an older one
 					return nil
 				end
 				outcome = "Saved"
-				local lock = if release then nil else ProgressionData.NewLock(serverId, now)
-				return ProgressionData.Encode(old, snapshot, lock, now)
+				local lock = if release then nil else ProgressionData.NewLock(serverId, now, entry.visit)
+				return ProgressionData.Encode(old, snapshot, lock, now, snapshotRevision)
 			end)
 		end)
 		if ok then
@@ -286,8 +338,10 @@ local function save(userId: number, entry: Entry, release: boolean, force: boole
 
 	if result == "Saved" then
 		entry.savedVersion = snapshotVersion
+		entry.revision = snapshotRevision
 		if release then
 			entry.released = true
+			entry.pendingRelease = false
 			entry.available = false
 		end
 		return entry.version == snapshotVersion
@@ -304,29 +358,47 @@ local function save(userId: number, entry: Entry, release: boolean, force: boole
 	return false -- a failed request keeps the data in memory; the next autosave tries again
 end
 
-local function onPlayerAdded(player: Player)
-	local userId = player.UserId
-	local previous = entries[userId]
-	if previous then
-		-- Rejoined this server while the last visit is still saving: let it release the lock first.
-		local waited = 0
-		while entries[userId] == previous and waited < CONFIG.FlushTimeoutSeconds do
-			task.wait(0.2)
-			waited += 0.2
-		end
-	end
-	local entry: Entry = {
+local function newEntry(player: Player): Entry
+	return {
 		player = player,
 		data = ProgressionData.Default(),
 		available = false,
 		loading = true,
 		saving = false,
 		released = false,
+		pendingRelease = false,
+		wasLoaded = false,
 		memoryOnly = false,
+		visit = newVisitId(),
+		revision = 0,
 		version = 0,
 		savedVersion = 0,
 		pushQueued = false,
 	}
+end
+
+local function onPlayerAdded(player: Player)
+	local userId = player.UserId
+	local previous = entries[userId]
+	if previous then
+		-- A rejoin while the old visit is still here: wait for its in-flight load/save to finish.
+		while previous.loading or previous.saving do
+			task.wait(0.05)
+		end
+		if entries[userId] == previous then
+			if previous.pendingRelease and previous.available and not previous.memoryOnly then
+				-- The release save failed transiently: the old visit still holds the lock and the
+				-- latest unsaved data. Adopt it for the new player instead of reloading over it.
+				previous.player = player
+				previous.pendingRelease = false
+				push(previous)
+				ProgressionService.Loaded:Fire(player)
+				return
+			end
+			entries[userId] = nil -- released, or nothing usable is left: load fresh
+		end
+	end
+	local entry = newEntry(player)
 	entries[userId] = entry
 	load(userId, entry)
 end
@@ -338,11 +410,20 @@ local function onPlayerRemoving(player: Player)
 	if not entry then
 		return
 	end
+	-- Set synchronously so a rejoin that arrives before the release save finishes sees it.
+	entry.pendingRelease = true
 	task.spawn(function()
 		save(userId, entry, true, true)
-		if entries[userId] == entry then
-			entries[userId] = nil
+		if entries[userId] ~= entry then
+			return
 		end
+		if entry.released then
+			entries[userId] = nil
+		elseif not entry.available and not entry.loading then
+			entries[userId] = nil -- the lock is gone: nothing can be saved any more
+		end
+		-- Otherwise (transient failure or still loading): keep the entry so the autosave retries
+		-- the release or a same-server rejoin adopts the data.
 	end)
 end
 
@@ -458,11 +539,24 @@ function ProgressionService.Start()
 			for _, item in list do
 				local entry = item.entry
 				if entries[item.userId] ~= entry or entry.released then
-					continue -- left meanwhile
+					continue -- gone meanwhile
 				end
-				if not entry.available and not entry.loading and not entry.saving then
-					-- The first load failed or the lock was lost: try again instead of
-					-- giving up for the whole session.
+				if entry.pendingRelease then
+					-- The player left but the release save failed earlier: try again.
+					save(item.userId, entry, true, true)
+					if
+						entries[item.userId] == entry
+						and (entry.released or not entry.available)
+					then
+						entries[item.userId] = nil
+					end
+				elseif
+					not entry.available
+					and not entry.loading
+					and not entry.saving
+					and not entry.wasLoaded
+				then
+					-- The first load failed: try again instead of giving up for the whole session.
 					entry.loading = true
 					task.spawn(load, item.userId, entry)
 				elseif entry.available then

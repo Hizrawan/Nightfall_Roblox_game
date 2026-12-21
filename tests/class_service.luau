@@ -153,7 +153,19 @@ check("second class costs Coins", server.data(p).classes.Builder == nil)
 server.give(p, 5000, 1)
 server.send("ClassUpgrade", p, "Forager", 2, "Coins")
 check("rank gate on Coins", server.data(p).classes.Forager == 1 and server.data(p).coins == 5000)
-check("rank gate: receipt waits", server.receipt(p, "r-low", 502) == "NotProcessedYet")
+local level2Cost = config.Classes.Forager.Levels[2].CoinCost
+check(
+	"rank gate: receipt is consumed and refunded, not retried forever",
+	server.receipt(p, "r-low", 502) == "PurchaseGranted"
+		and server.data(p).classes.Forager == 1
+		and server.data(p).coins == 5000 + level2Cost
+)
+check(
+	"rank gate: receipt id stored so a replay pays nothing",
+	backend.data.Player_1.classReceipts["RB:r-low"] ~= nil
+		and server.receipt(p, "r-low", 502) == "PurchaseGranted"
+		and server.data(p).coins == 5000 + level2Cost
+)
 server.give(p, 5000, 30)
 server.send("ClassUpgrade", p, "Forager", 3, "Coins")
 check(
@@ -183,10 +195,25 @@ check(
 	"replay is harmless",
 	server.receipt(p, "r1", 502) == "PurchaseGranted" and server.data(p).classes.Forager == 2
 )
+local beforeDup = server.data(p).coins
+check(
+	"duplicate purchase of an owned level is consumed and refunded",
+	server.receipt(p, "r1-dup", 502) == "PurchaseGranted"
+		and server.data(p).classes.Forager == 2
+		and server.data(p).coins == beforeDup + level2Cost
+)
+check(
+	"duplicate purchase replay pays nothing more",
+	server.receipt(p, "r1-dup", 502) == "PurchaseGranted"
+		and server.data(p).coins == beforeDup + level2Cost
+)
 server.send("ClassUpgrade", p, "Forager", 2, "Coins")
-check("Coins cannot rebuy a Robux level", server.data(p).coins == 5000)
+check("Coins cannot rebuy a Robux level", server.data(p).coins == 5000 + level2Cost)
 server.send("ClassUpgrade", p, "Forager", 3, "Coins")
-check("Coins upgrade", server.data(p).classes.Forager == 3 and server.data(p).coins == 3000)
+check(
+	"Coins upgrade",
+	server.data(p).classes.Forager == 3 and server.data(p).coins == 5000 + level2Cost - 2000
+)
 
 server.leave(p)
 task.wait(0.2)

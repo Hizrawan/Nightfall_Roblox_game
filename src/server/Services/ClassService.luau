@@ -11,6 +11,9 @@
 --     can open a Developer Product prompt by itself, so ProcessReceipt checks both again.
 --   * The first class (level 1) is free while the player owns none.
 --   * A receipt id is stored in classReceipts in the same commit as the level; PurchaseGranted only after Flush.
+--     A receipt that can not be applied (already owned at that level or higher, rank too low, previous level
+--     missing) is consumed and its CoinCost is refunded in Coins (idempotent `ClassRefund` reward id), so
+--     Roblox never retries it forever and a duplicate purchase is never lost.
 --
 -- Remotes: RequestClass, ClassSelect(classId), ClassUnlock(classId, currency), ClassUpgrade(classId, level,
 -- currency) C->S; ClassUpdated, ClassResult S->C. The client never sends a price.
@@ -28,6 +31,7 @@ local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local Services = ServerScriptService.Services
 local InventoryService = require(Services.InventoryService)
 local ProgressionService = require(Services.ProgressionService)
+local RewardService = require(Services.RewardService)
 local SessionService = require(Services.SessionService)
 local ShopService = require(Services.ShopService)
 local TelemetryService = require(Services.TelemetryService)
@@ -218,7 +222,16 @@ local function purchase(player: Player, classId: any, target: any, currency: any
 	)
 end
 
--- true = the receipt is granted AND saved. false = Roblox delivers it again later.
+local function refundRewardId(receiptId: string): string
+	local suffix = if string.sub(receiptId, 1, 3) == "RB:" then string.sub(receiptId, 4) else receiptId
+	local id = "CR:" .. suffix
+	if #id > 64 then
+		id = string.sub(id, 1, 64)
+	end
+	return id
+end
+
+-- true = the receipt is granted (or compensated) AND saved. false = Roblox delivers it again later.
 local function onReceipt(
 	player: Player,
 	receiptId: string,
@@ -233,25 +246,58 @@ local function onReceipt(
 			return false
 		end
 		local owned = data.classes[classId] or 0
-		if owned >= target then
-			outcome = "AlreadyOwned" -- bought with Coins while the prompt was open
+		if owned == target - 1 and data.level >= def.Levels[target].RequiredRank then
+			data.classes[classId] = target
+			data.activeClass = data.activeClass or classId
 			data.classReceipts[receiptId] = os.time()
+			outcome = "Granted"
 			return true
 		end
-		if owned ~= target - 1 or data.level < def.Levels[target].RequiredRank then
-			return false -- never skip a level or the rank gate
-		end
-		data.classes[classId] = target
-		data.activeClass = data.activeClass or classId
-		data.classReceipts[receiptId] = os.time()
-		outcome = "Granted"
-		return true
+		-- Already owned at this level or higher (a second purchase, or bought with Coins while the
+		-- prompt was open), or this receipt can not skip a level / the rank gate. Never retry forever:
+		-- the receipt is consumed and its CoinCost refunded in Coins through RewardService.
+		outcome = "Refund"
+		return false
 	end)
-	if outcome == "Wait" or not ProgressionService.Flush(player) then
+	if outcome == "Wait" then
+		return false
+	end
+	if outcome == "Refund" then
+		local coinCost = def.Levels[target].CoinCost
+		local refund = RewardService.Grant(player, {
+			rewardId = refundRewardId(receiptId),
+			source = "ClassRefund",
+			coins = coinCost,
+		})
+		if refund.status ~= "Granted" and refund.status ~= "Duplicate" then
+			return false
+		end
+		local stored = false
+		ProgressionService.Mutate(player, function(data)
+			if data.classReceipts[receiptId] then
+				stored = true
+				return false
+			end
+			data.classReceipts[receiptId] = os.time()
+			stored = true
+			return true
+		end)
+		if not stored then
+			return false
+		end
+		outcome = "Refunded"
+	end
+	if not ProgressionService.Flush(player) then
 		return false
 	end
 	if outcome ~= "Duplicate" then
-		record(player, classId, target, if outcome == "Granted" then "Robux" else "Robux_owned", 0)
+		record(
+			player,
+			classId,
+			target,
+			if outcome == "Granted" then "Robux" else "Robux_refund",
+			if outcome == "Refunded" then def.Levels[target].CoinCost else 0
+		)
 		push(player)
 		reply(player, true, nil, classId)
 	end

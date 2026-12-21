@@ -31,6 +31,7 @@ local TutorialConfig = require(ReplicatedStorage.Shared.TutorialConfig)
 local TutorialMath = require(ReplicatedStorage.Shared.TutorialMath)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local Services = ServerScriptService.Services
+local LiveOpsService = require(Services.LiveOpsService)
 local BaseService = require(Services.BaseService)
 local BuildingService = require(Services.BuildingService)
 local CosmeticService = require(Services.CosmeticService)
@@ -127,11 +128,12 @@ end
 -- Pays and saves the finish. Returns true only when everything is stored; every step is idempotent, so a retry after a
 -- partial failure never pays twice.
 local function payAndSave(player: Player): boolean
-	if CONFIG.RewardCoins > 0 then
+	local rewardCoins = LiveOpsService.GetTunable("Tutorial.RewardCoins", CONFIG.RewardCoins)
+	if rewardCoins > 0 then
 		local paid = RewardService.Grant(player, {
 			rewardId = CONFIG.RewardId,
 			source = CONFIG.RewardSource,
-			coins = CONFIG.RewardCoins,
+			coins = rewardCoins,
 		})
 		if not isPaid(paid.status) then
 			return false

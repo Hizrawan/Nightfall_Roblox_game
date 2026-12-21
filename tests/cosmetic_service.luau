@@ -39,7 +39,7 @@ local FAST = {
 }
 
 -- A server with controllable session / progression mocks.
-local function newServer(jobId: string, backend)
+local function newServer(jobId: string, backend, cosmeticOverrides)
 	local control = {
 		state = "Lobby",
 		spectators = {},
@@ -47,8 +47,12 @@ local function newServer(jobId: string, backend)
 		loaded = Harness.signalMock(),
 		granted = Harness.signalMock(),
 	}
+	local cosmeticsConfig = deepClone(FAST)
+	for key, value in cosmeticOverrides or {} do
+		cosmeticsConfig[key] = value
+	end
 	local server = Harness.newServer(jobId, backend, {
-		config = { Cosmetics = FAST },
+		config = { Cosmetics = cosmeticsConfig },
 		mocks = {
 			SessionService = {
 				GetState = function()
@@ -515,6 +519,256 @@ do
 				and backend.data[KEY].owned.TrailSpark ~= nil
 				and backend.data[KEY].lock == nil
 		end)
+	)
+end
+
+-- 11. Save safety: single-flight writer, monotonic revision, old-visit release rejection, retention.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend)
+	local p = a.joinPlayer(1)
+	check("available", ready(a, p))
+	check("load stamps revision 1", backend.data[KEY].revision == 1)
+	check("load stamps a visit token", type(backend.data[KEY].lock.visit) == "string")
+
+	local hold = { entered = false, open = false, active = 0, maxActive = 0 }
+	backend.beforeUpdate = function(name, key)
+		if name == "default" and key == KEY then
+			hold.active += 1
+			if hold.active > hold.maxActive then
+				hold.maxActive = hold.active
+			end
+			if not hold.entered then
+				hold.entered = true
+				while not hold.open do
+					task.wait(0.02)
+				end
+			end
+		end
+	end
+	backend.afterUpdate = function(name, key)
+		if name == "default" and key == KEY then
+			hold.active -= 1
+		end
+	end
+	check("first grant", a.service.Grant(p, "TrailSpark", "Test") == "Granted")
+	local firstDone, firstResult = false, nil
+	task.spawn(function()
+		firstResult = a.service.Flush(p)
+		firstDone = true
+	end)
+	check(
+		"first save reached the store",
+		waitFor(function()
+			return hold.entered
+		end)
+	)
+	check("second grant while saving", a.service.Grant(p, "SkinRaider", "Test") == "Granted")
+	local secondDone, secondResult = false, nil
+	task.spawn(function()
+		secondResult = a.service.Flush(p)
+		secondDone = true
+	end)
+	task.wait(0.25)
+	check("second save waits while the first is in flight", hold.active == 1 and not secondDone)
+	hold.open = true
+	check(
+		"both saves finish",
+		waitFor(function()
+			return firstDone and secondDone
+		end)
+	)
+	check("single-flight: never two UpdateAsync at once", hold.maxActive == 1)
+	check("the second save stores the newer snapshot", secondResult == true)
+	check(
+		"both grants and revision 3 are stored",
+		backend.data[KEY].owned.TrailSpark ~= nil
+			and backend.data[KEY].owned.SkinRaider ~= nil
+			and backend.data[KEY].revision == 3
+	)
+	check("first save did not report all stored", firstResult == false)
+	backend.beforeUpdate = nil
+	backend.afterUpdate = nil
+	a.leave(p)
+	waitFor(function()
+		return backend.data[KEY].lock == nil
+	end)
+end
+
+-- 12. A late release save from an old visit is rejected after another server took the stale lock.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend)
+	local p = a.joinPlayer(1)
+	check("available", ready(a, p))
+	a.service.Grant(p, "TrailSpark", "Test")
+	check("flushed before leave", a.service.Flush(p) and backend.data[KEY].owned.TrailSpark ~= nil)
+	check("stored revision 2 after flush", backend.data[KEY].revision == 2)
+
+	local hold = { entered = false, open = false }
+	backend.beforeUpdate = function(name, key)
+		if name == "default" and key == KEY and not hold.entered then
+			hold.entered = true
+			while not hold.open do
+				task.wait(0.02)
+			end
+		end
+	end
+	a.leave(p)
+	check(
+		"release save is in flight",
+		waitFor(function()
+			return hold.entered
+		end)
+	)
+	local b = newServer("B", backend, { LockStaleSeconds = 0, LockWaitSeconds = 0.1 })
+	local q = b.joinPlayer(1)
+	check("B loads after taking the stale lock", ready(b, q))
+	check("B sees A's item", b.service.Owns(q, "TrailSpark"))
+	check(
+		"B holds the lock with its own visit",
+		backend.data[KEY].lock.serverId == "B"
+			and backend.data[KEY].lock.visit ~= nil
+			and backend.data[KEY].revision == 3
+	)
+	check("B grants a new item", b.service.Grant(q, "SkinRaider", "Test") == "Granted")
+	check("B saves", b.service.Flush(q) and backend.data[KEY].owned.SkinRaider ~= nil)
+
+	hold.open = true
+	check(
+		"A's late release finishes without write access",
+		waitFor(function()
+			return not a.service.IsAvailable(p)
+		end)
+	)
+	task.wait(0.15)
+	check(
+		"B's data, lock and revision are untouched",
+		backend.data[KEY].owned.SkinRaider ~= nil
+			and backend.data[KEY].lock ~= nil
+			and backend.data[KEY].lock.serverId == "B"
+			and backend.data[KEY].revision == 4
+	)
+	backend.beforeUpdate = nil
+	b.leave(q)
+	waitFor(function()
+		return backend.data[KEY].lock == nil
+	end)
+end
+
+-- 13. Revision guard: a save with an older revision than the stored record is refused even with the lock.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend)
+	local p = a.joinPlayer(1)
+	check("available", ready(a, p))
+	a.service.Grant(p, "TrailSpark", "Test")
+	local hold = { entered = false, open = false }
+	backend.beforeUpdate = function(name, key)
+		if name == "default" and key == KEY and not hold.entered then
+			hold.entered = true
+			while not hold.open do
+				task.wait(0.02)
+			end
+		end
+	end
+	local done, result = false, nil
+	task.spawn(function()
+		result = a.service.Flush(p)
+		done = true
+	end)
+	waitFor(function()
+		return hold.entered
+	end)
+	backend.data[KEY].revision = 99
+	hold.open = true
+	check(
+		"stale save finishes",
+		waitFor(function()
+			return done
+		end)
+	)
+	check(
+		"revision guard refused the older write",
+		result == false
+			and backend.data[KEY].revision == 99
+			and backend.data[KEY].owned.TrailSpark == nil
+	)
+	check("service stops writing after losing the lock", not a.service.IsAvailable(p))
+	backend.beforeUpdate = nil
+end
+
+-- 14. Failed release keeps the entry; a same-server rejoin adopts it, then releases.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend)
+	local p = a.joinPlayer(1)
+	check("available", ready(a, p))
+	a.service.Grant(p, "TrailSpark", "Test")
+	local requestsBefore = backend.requests
+	backend.failNext = 100
+	a.leave(p)
+	check(
+		"release attempt hit the failing store",
+		waitFor(function()
+			return backend.requests > requestsBefore
+		end)
+	)
+	task.wait(0.2)
+	check("failed release kept the lock", backend.data[KEY].lock ~= nil)
+	backend.failNext = 0
+	local q = a.joinPlayer(1)
+	check(
+		"same-server rejoin adopts the pending entry",
+		waitFor(function()
+			return a.service.IsAvailable(q)
+		end)
+	)
+	check("adopted data keeps the unsaved grant", a.service.Owns(q, "TrailSpark"))
+	a.leave(q)
+	check(
+		"adopted entry releases and saves",
+		waitFor(function()
+			return backend.data[KEY].lock == nil
+				and backend.data[KEY].owned.TrailSpark ~= nil
+		end)
+	)
+end
+
+-- 15. A failed release is retried by the autosave loop even without a rejoin.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend, {
+		AutosaveSeconds = 0.2,
+		Retries = 1,
+		BackoffSeconds = 0.01,
+		LockWaitSeconds = 0.1,
+	})
+	local p = a.joinPlayer(1)
+	check("available", ready(a, p))
+	a.service.Grant(p, "TrailSpark", "Test")
+	local requestsBefore = backend.requests
+	backend.failNext = 100
+	a.leave(p)
+	waitFor(function()
+		return backend.requests > requestsBefore
+	end)
+	task.wait(0.1)
+	check("after failure the entry is still known", a.service.IsAvailable(p))
+	backend.failNext = 0
+	check(
+		"autosave retries the release and saves",
+		waitFor(function()
+			return backend.data[KEY] ~= nil
+				and backend.data[KEY].lock == nil
+				and backend.data[KEY].owned.TrailSpark ~= nil
+		end, 3)
+	)
+	check(
+		"the released entry is forgotten",
+		waitFor(function()
+			return not a.service.IsAvailable(p)
+		end, 2)
 	)
 end
 

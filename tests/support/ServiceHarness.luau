@@ -24,6 +24,18 @@ function Harness.deepClone(value)
 end
 local deepClone = Harness.deepClone
 
+-- Deep-freezes a table, like GameConfig does at runtime: writing to a tunable now raises instead of
+-- silently working in tests while failing in the real game.
+function Harness.deepFreeze(value)
+	if type(value) == "table" and not table.isfrozen(value) then
+		for _, child in value do
+			Harness.deepFreeze(child)
+		end
+		table.freeze(value)
+	end
+	return value
+end
+
 function Harness.waitFor(condition: () -> boolean, timeout: number?): boolean
 	local deadline = os.clock() + (timeout or 3)
 	while os.clock() < deadline do
@@ -41,6 +53,9 @@ function Harness.newBackend()
 	local store = {}
 	function store:UpdateAsync(key, callback)
 		backend.requests += 1
+		if backend.beforeUpdate then
+			backend.beforeUpdate("default", key)
+		end
 		if backend.failNext > 0 then
 			backend.failNext -= 1
 			error("simulated DataStore failure")
@@ -51,6 +66,9 @@ function Harness.newBackend()
 		end
 		backend.data[key] = deepClone(result)
 		backend.writes += 1
+		if backend.afterUpdate then
+			backend.afterUpdate("default", key)
+		end
 		return result
 	end
 	function store:GetAsync(key)
@@ -71,6 +89,9 @@ function Harness.newBackend()
 		local namedStore = {}
 		function namedStore:UpdateAsync(key, callback)
 			backend.requests += 1
+			if backend.beforeUpdate then
+				backend.beforeUpdate(name, key)
+			end
 			if backend.failNext > 0 then
 				backend.failNext -= 1
 				error("simulated DataStore failure")
@@ -81,6 +102,9 @@ function Harness.newBackend()
 			end
 			named.data[key] = deepClone(result)
 			backend.writes += 1
+			if backend.afterUpdate then
+				backend.afterUpdate(name, key)
+			end
 			return result
 		end
 		function namedStore:GetAsync(key)
@@ -298,6 +322,7 @@ function Harness.newServer(jobId: string, backend, options)
 						config[section][key] = value
 					end
 				end
+				Harness.deepFreeze(config) -- the real GameConfig is frozen too
 				server.config = config
 			end
 			return server.config

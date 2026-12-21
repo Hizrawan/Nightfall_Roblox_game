@@ -571,6 +571,10 @@ local GameConfig = {
 			Achievement = { Capped = false }, -- L4
 			Tutorial = { Capped = false }, -- L9 (paid once per account: id "Tutorial:done", see GameConfig.Tutorial)
 			Admin = { Capped = false }, -- L10 (admin panel: GameConfig.Moderation.MaxAdminGrant limits one grant)
+			-- Compensation when a Robux purchase can not be delivered (duplicate shop item, class receipt
+			-- that no longer matches the rank/level gate). Paid in Coins, idempotent by receipt id.
+			ShopRefund = { Capped = false },
+			ClassRefund = { Capped = false },
 		},
 		-- Sources that may TAKE Coins away through RewardService.Revoke (L10). Nothing else can debit a balance this way
 		-- (the shop spends Coins in ShopService, in its own atomic commit).

@@ -138,13 +138,15 @@ function RewardService.Grant(player: Player, request: GrantRequest): GrantResult
 		end
 		local current = usageOf(player.UserId, sessionId)
 		usage = current
+		local capCoins = LiveOpsService.GetTunable("Rewards.SessionCapCoins", CONFIG.SessionCapCoins)
+		local capXp = LiveOpsService.GetTunable("Rewards.SessionCapXp", CONFIG.SessionCapXp)
 		payCoins, payXp, clipped = RewardMath.ApplyCap(
 			wantCoins,
 			wantXp,
 			current.coins,
 			current.xp,
-			CONFIG.SessionCapCoins * coinMultiplier,
-			CONFIG.SessionCapXp * xpMultiplier
+			capCoins * coinMultiplier,
+			capXp * xpMultiplier
 		)
 		if payCoins == 0 and payXp == 0 then
 			return result("CapReached", 0, 0, true)
@@ -273,7 +275,8 @@ end
 -- second Ended for the same session (or the same player twice) can never pay twice.
 local function onSessionEnded(_reason: string)
 	local sessionId = SessionService.GetSessionId()
-	if not sessionId or CONFIG.SessionEndCoins <= 0 then
+	local endCoins = LiveOpsService.GetTunable("Rewards.SessionEndCoins", CONFIG.SessionEndCoins)
+	if not sessionId or endCoins <= 0 then
 		return
 	end
 	for _, player in Players:GetPlayers() do
@@ -281,7 +284,7 @@ local function onSessionEnded(_reason: string)
 			RewardService.Grant(player, {
 				rewardId = "SessionEnd:" .. sessionId,
 				source = "SessionEnd",
-				coins = CONFIG.SessionEndCoins,
+				coins = endCoins,
 			})
 		end
 	end

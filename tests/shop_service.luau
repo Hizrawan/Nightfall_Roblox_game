@@ -124,7 +124,6 @@ local function newServer(jobId: string, backend, options)
 					return control.sessionId
 				end,
 			},
-			RewardService = { Granted = Harness.signalMock() },
 			TelemetryService = {
 				Log = function(event, fields)
 					table.insert(control.telemetry, { event = event, fields = fields })
@@ -818,8 +817,14 @@ do
 		receipts += 1
 	end
 	check("replay: still one receipt stored", receipts == 1)
+	check(
+		"replay: a real replay never refunds",
+		a.coins(p) == 321 and a.prog.Get(p).appliedRewardIds["SR:p-1"] == nil
+	)
 
-	-- a second purchase of the same product is a different receipt: the item is already owned, the money was spent
+	-- a second purchase of the same product is a different receipt: the item is already owned, the
+	-- money was spent, so the offer's RefundCoins are credited once and the receipt consumed.
+	local refundCoins = RealShopConfig.ByItem["TrailMoon"].RefundCoins or 0
 	local second = a.receipt(receiptFor("p-2", PRODUCT_MOON, 1))
 	check("second receipt for an owned item: PurchaseGranted", second == "PurchaseGranted")
 	check(
@@ -829,6 +834,21 @@ do
 	check(
 		"second receipt: audited with a note",
 		#a.shop.GetLog(1) == 2 and a.shop.GetLog(1)[2].note ~= nil
+	)
+	check(
+		"second receipt: Coins refunded by RefundCoins",
+		refundCoins > 0 and a.coins(p) == 321 + refundCoins and storedCoins(backend, 1) == 321 + refundCoins
+	)
+	check(
+		"second receipt: refund idempotency key saved",
+		a.prog.Get(p).appliedRewardIds["SR:p-2"] ~= nil and storedKey(backend, 1, "SR:p-2")
+	)
+	local coinsAfterSecond = a.coins(p)
+	check(
+		"second receipt replay: PurchaseGranted, pays nothing more",
+		a.receipt(receiptFor("p-2", PRODUCT_MOON, 1)) == "PurchaseGranted"
+			and a.coins(p) == coinsAfterSecond
+			and #a.shop.GetLog(1) == 2
 	)
 	local owned = 0
 	for _ in a.cos.Get(p).owned do
@@ -935,6 +955,90 @@ do
 		"and the receipt works afterwards",
 		a.receipt(receiptFor("err-1", PRODUCT_NIGHTWALKER, 1)) == "PurchaseGranted"
 			and a.cos.Owns(p, "SkinNightwalker")
+	)
+end
+
+do
+	-- a duplicate Robux purchase whose refund progression save fails first: nothing saved, no
+	-- cosmetic receipt yet, and the retry pays the refund exactly once
+	local backend = newBackendSeparate()
+	local a = newServer("A", backend)
+	local p = a.joinPlayer(1)
+	a.ready(p)
+	a.setCoins(p, 500)
+	check("refund save: first purchase", a.receipt(receiptFor("dupe-1", PRODUCT_MOON, 1)) == "PurchaseGranted")
+	local refundCoins = RealShopConfig.ByItem["TrailMoon"].RefundCoins or 0
+	backend.failNext = 50
+	local first = a.receipt(receiptFor("dupe-2", PRODUCT_MOON, 1))
+	check("refund save: failure answers NotProcessedYet", first == "NotProcessedYet")
+	check(
+		"refund save: receipt was not stored yet",
+		backend.stores[COSMETICS].data["Player_1"].receipts["RB:dupe-2"] == nil
+	)
+	check("refund save: not audited yet", #a.shop.GetLog(1) == 1)
+	backend.failNext = 0
+	check(
+		"refund save: retry is PurchaseGranted",
+		a.receipt(receiptFor("dupe-2", PRODUCT_MOON, 1)) == "PurchaseGranted"
+	)
+	check(
+		"refund save: paid and saved exactly once",
+		a.coins(p) == 500 + refundCoins and storedCoins(backend, 1) == 500 + refundCoins
+	)
+	check(
+		"refund save: receipt saved",
+		backend.stores[COSMETICS].data["Player_1"].receipts["RB:dupe-2"] == true
+	)
+	check(
+		"refund save: audited once and client told",
+		#a.shop.GetLog(1) == 2 and #a.results(p) == 2
+	)
+	check(
+		"refund save: replay after success pays nothing more",
+		a.receipt(receiptFor("dupe-2", PRODUCT_MOON, 1)) == "PurchaseGranted"
+			and a.coins(p) == 500 + refundCoins
+			and #a.shop.GetLog(1) == 2
+	)
+end
+
+do
+	-- the refund was saved but the cosmetic receipt save failed: the retry flushes the receipt and
+	-- audits once without paying the refund again
+	local backend = newBackendSeparate()
+	local a = newServer("A", backend)
+	local p = a.joinPlayer(1)
+	a.ready(p)
+	a.setCoins(p, 700)
+	check("refund flush: first purchase", a.receipt(receiptFor("flush-1", PRODUCT_MOON, 1)) == "PurchaseGranted")
+	local refundCoins = RealShopConfig.ByItem["TrailMoon"].RefundCoins or 0
+	local armed = true
+	backend.beforeUpdate = function(name, _key)
+		if name == COSMETICS and armed then
+			error("simulated cosmetic store outage")
+		end
+	end
+	check(
+		"refund flush: failure answers NotProcessedYet",
+		a.receipt(receiptFor("flush-2", PRODUCT_MOON, 1)) == "NotProcessedYet"
+	)
+	check(
+		"refund flush: refund already saved, receipt not saved yet",
+		storedCoins(backend, 1) == 700 + refundCoins
+			and backend.stores[COSMETICS].data["Player_1"].receipts["RB:flush-2"] == nil
+	)
+	check("refund flush: not audited yet", #a.shop.GetLog(1) == 1)
+	armed = false
+	backend.beforeUpdate = nil
+	check(
+		"refund flush: retry is PurchaseGranted",
+		a.receipt(receiptFor("flush-2", PRODUCT_MOON, 1)) == "PurchaseGranted"
+	)
+	check(
+		"refund flush: saved once, audit once",
+		a.coins(p) == 700 + refundCoins
+			and storedCoins(backend, 1) == 700 + refundCoins
+			and backend.stores[COSMETICS].data["Player_1"].receipts["RB:flush-2"] == true
+			and #a.shop.GetLog(1) == 2
 	)
 end
 

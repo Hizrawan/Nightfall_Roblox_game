@@ -41,6 +41,11 @@ local CATALOG: CosmeticData.Catalog = (CosmeticConfig :: any) :: CosmeticData.Ca
 local MEMORY_ONLY = RunService:IsStudio() and GameConfig.Dev.CosmeticsMemoryOnly
 
 local serverId: string = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
+local visitCounter = 0
+local function newVisitId(): string
+	visitCounter += 1
+	return serverId .. "#" .. visitCounter
+end
 
 type LoadOutcome = "Granted" | "Held" | "NewerSchema" | "Unreadable"
 type SaveOutcome = "Saved" | "LockLost" | "NewerSchema" | "Failed"
@@ -52,7 +57,11 @@ type Entry = {
 	loading: boolean,
 	saving: boolean,
 	released: boolean,
+	pendingRelease: boolean, -- the player left; the release save is still owed (retried / adopted on rejoin)
+	wasLoaded: boolean, -- the load is settled (worked, or a definitive refusal); only a failed request/lock retries
 	memoryOnly: boolean,
+	visit: string, -- this visit's token inside the lock (a late write from an old visit is rejected)
+	revision: number, -- monotonic save revision stored in the record (rejects an older snapshot)
 	version: number,
 	savedVersion: number,
 	pushQueued: boolean,
@@ -144,14 +153,17 @@ end
 
 local function tryLoad(
 	dataStore: DataStore,
-	userId: number
-): (boolean, LoadOutcome, CosmeticData.PlayerCosmetics?)
+	userId: number,
+	visit: string
+): (boolean, LoadOutcome, CosmeticData.PlayerCosmetics?, number)
 	local outcome: LoadOutcome = "Unreadable"
 	local loaded: CosmeticData.PlayerCosmetics? = nil
+	local loadedRevision = 0
 	local ok, err = pcall(function()
 		dataStore:UpdateAsync(keyOf(userId), function(old: any)
 			outcome = "Unreadable"
 			loaded = nil
+			loadedRevision = 0
 			if old ~= nil and type(old) ~= "table" then
 				return nil -- garbled: never replace it
 			end
@@ -174,16 +186,32 @@ local function tryLoad(
 				return nil
 			end
 			local data = CosmeticData.Migrate(old, CATALOG)
+			local oldRevision = if
+				type(old) == "table"
+				and type(old.revision) == "number"
+				and old.revision >= 0
+				and old.revision == math.floor(old.revision)
+				then old.revision
+				else 0
+			loadedRevision = oldRevision + 1
 			loaded = data
 			outcome = "Granted"
-			return CosmeticData.Encode(old, data, ProgressionData.NewLock(serverId, now), now)
+			return CosmeticData.Encode(
+				old,
+				data,
+				ProgressionData.NewLock(serverId, now, visit),
+				now,
+				loadedRevision
+			)
 		end)
 	end)
 	if not ok then
 		warn(`[CosmeticService] load request failed for {userId}: {tostring(err)}`)
 	end
-	return ok, outcome, loaded
+	return ok, outcome, loaded, loadedRevision
 end
+
+local save: (number, Entry, boolean, boolean) -> boolean
 
 local function load(userId: number, entry: Entry)
 	local dataStore = if CONFIG.Enabled then getStore() else nil
@@ -191,16 +219,19 @@ local function load(userId: number, entry: Entry)
 		local lockDeadline = os.clock() + CONFIG.LockWaitSeconds
 		local failures = 0
 		while true do
-			local ok, outcome, data = tryLoad(dataStore, userId)
+			local ok, outcome, data, revision = tryLoad(dataStore, userId, entry.visit)
 			if ok and outcome == "Granted" and data then
 				entry.data = data
 				entry.available = true
+				entry.wasLoaded = true
+				entry.revision = revision
 				entry.savedVersion = entry.version
 				break
 			elseif ok and (outcome == "NewerSchema" or outcome == "Unreadable") then
 				warn(
 					`[CosmeticService] record of {userId} is {outcome}; playing without cosmetics, nothing will be saved`
 				)
+				entry.wasLoaded = true -- definitive answer: never retried as a fresh load
 				break
 			elseif ok then -- Held
 				if os.clock() >= lockDeadline then
@@ -231,13 +262,26 @@ local function load(userId: number, entry: Entry)
 		CosmeticService.Loaded:Fire(entry.player)
 	end
 	push(entry)
+	if entry.pendingRelease and entries[userId] == entry then
+		task.spawn(function()
+			save(userId, entry, true, true)
+			if entries[userId] == entry and (entry.released or not entry.available) then
+				entries[userId] = nil
+			end
+		end)
+	end
 end
 
-local function save(userId: number, entry: Entry, release: boolean, force: boolean): boolean
+save = function(userId: number, entry: Entry, release: boolean, force: boolean): boolean
+	-- Single-flight: wait for any in-flight load or save, then give up (return false) instead of
+	-- starting a second writer. Two overlapping writers could apply an older snapshot last.
 	local waited = 0
 	while (entry.loading or entry.saving) and waited < CONFIG.FlushTimeoutSeconds do
 		task.wait(0.2)
 		waited += 0.2
+	end
+	if entry.loading or entry.saving then
+		return false -- still busy: caller/autosave retries later
 	end
 	if entry.released then
 		return true
@@ -259,6 +303,7 @@ local function save(userId: number, entry: Entry, release: boolean, force: boole
 	entry.saving = true
 	local snapshotVersion = entry.version
 	local snapshot = CosmeticData.Clone(entry.data)
+	local snapshotRevision = entry.revision + 1
 
 	local result: SaveOutcome = "Failed"
 	for attempt = 1, CONFIG.Retries do
@@ -276,15 +321,21 @@ local function save(userId: number, entry: Entry, release: boolean, force: boole
 					return nil
 				end
 				local now = os.time()
-				local state =
-					ProgressionData.CheckLock(old.lock, serverId, now, CONFIG.LockStaleSeconds)
-				if state ~= "Own" then
-					outcome = "LockLost"
+				if not ProgressionData.OwnsLock(old.lock, serverId, entry.visit) then
+					outcome = "LockLost" -- another server or a later visit owns it: never overwrite
+					return nil
+				end
+				local storedRevision = if
+					type(old.revision) == "number" and old.revision >= 0
+					then old.revision
+					else 0
+				if storedRevision > entry.revision then
+					outcome = "LockLost" -- a newer snapshot was already saved: never write an older one
 					return nil
 				end
 				outcome = "Saved"
-				local lock = if release then nil else ProgressionData.NewLock(serverId, now)
-				return CosmeticData.Encode(old, snapshot, lock, now)
+				local lock = if release then nil else ProgressionData.NewLock(serverId, now, entry.visit)
+				return CosmeticData.Encode(old, snapshot, lock, now, snapshotRevision)
 			end)
 		end)
 		if ok then
@@ -303,8 +354,10 @@ local function save(userId: number, entry: Entry, release: boolean, force: boole
 
 	if result == "Saved" then
 		entry.savedVersion = snapshotVersion
+		entry.revision = snapshotRevision
 		if release then
 			entry.released = true
+			entry.pendingRelease = false
 			entry.available = false
 		end
 		return entry.version == snapshotVersion
@@ -406,30 +459,52 @@ local function canEditLoadout(player: Player): boolean
 	return SessionService.GetState() == "Lobby" or SessionService.IsSpectator(player)
 end
 
-local function onPlayerAdded(player: Player)
-	local userId = player.UserId
-	local previous = entries[userId]
-	if previous then
-		local waited = 0
-		while entries[userId] == previous and waited < CONFIG.FlushTimeoutSeconds do
-			task.wait(0.2)
-			waited += 0.2
-		end
-	end
-	local entry: Entry = {
+local function newEntry(player: Player): Entry
+	return {
 		player = player,
 		data = CosmeticData.Default(CATALOG),
 		available = false,
 		loading = true,
 		saving = false,
 		released = false,
+		pendingRelease = false,
+		wasLoaded = false,
 		memoryOnly = false,
+		visit = newVisitId(),
+		revision = 0,
 		version = 0,
 		savedVersion = 0,
 		pushQueued = false,
 		syncQueued = false,
 		lastEmoteAt = 0,
 	}
+end
+
+local function onPlayerAdded(player: Player)
+	local userId = player.UserId
+	local previous = entries[userId]
+	if previous then
+		-- A rejoin while the old visit is still here: wait for its in-flight load/save to finish.
+		while previous.loading or previous.saving do
+			task.wait(0.05)
+		end
+		if entries[userId] == previous then
+			if previous.pendingRelease and previous.available and not previous.memoryOnly then
+				-- The release save failed transiently: adopt the data and the lock for the new player.
+				previous.player = player
+				previous.pendingRelease = false
+				player.CharacterAppearanceLoaded:Connect(function()
+					applyAppearance(previous)
+				end)
+				applyAppearance(previous)
+				push(previous)
+				CosmeticService.Loaded:Fire(player)
+				return
+			end
+			entries[userId] = nil -- released, or nothing usable is left: load fresh
+		end
+	end
+	local entry = newEntry(player)
 	entries[userId] = entry
 	player.CharacterAppearanceLoaded:Connect(function()
 		applyAppearance(entry)
@@ -446,10 +521,17 @@ local function onPlayerRemoving(player: Player)
 	if not entry then
 		return
 	end
+	-- Set synchronously so a rejoin that arrives before the release save finishes sees it.
+	entry.pendingRelease = true
 	task.spawn(function()
 		save(userId, entry, true, true)
-		if entries[userId] == entry then
+		if entries[userId] ~= entry then
+			return
+		end
+		if entry.released then
 			entries[userId] = nil
+		elseif not entry.available and not entry.loading then
+			entries[userId] = nil -- the lock is gone: nothing can be saved any more
 		end
 	end)
 end
@@ -472,6 +554,12 @@ end
 function CosmeticService.Owns(player: Player, itemId: string): boolean
 	local entry = entries[player.UserId]
 	return entry ~= nil and entry.available and CosmeticData.Owns(entry.data, itemId, CATALOG)
+end
+
+-- True when this player's receipt id is already recorded (a replayed Robux purchase).
+function CosmeticService.HasReceipt(player: Player, receiptId: string): boolean
+	local entry = entries[player.UserId]
+	return entry ~= nil and entry.available and entry.data.receipts[receiptId] == true
 end
 
 -- Gives a player an item (ShopService / tutorial / admin). Idempotent: with a `receiptId` the same receipt is
@@ -669,7 +757,20 @@ function CosmeticService.Start()
 				if entries[item.userId] ~= entry or entry.released then
 					continue
 				end
-				if not entry.available and not entry.loading and not entry.saving then
+				if entry.pendingRelease then
+					save(item.userId, entry, true, true)
+					if
+						entries[item.userId] == entry
+						and (entry.released or not entry.available)
+					then
+						entries[item.userId] = nil
+					end
+				elseif
+					not entry.available
+					and not entry.loading
+					and not entry.saving
+					and not entry.wasLoaded
+				then
 					entry.loading = true
 					task.spawn(load, item.userId, entry)
 				elseif entry.available then

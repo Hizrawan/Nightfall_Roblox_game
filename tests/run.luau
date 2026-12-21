@@ -265,7 +265,20 @@ do
 		ProgressionData.CheckLock({ serverId = "B", at = 1200 }, "A", 1000, STALE) == "Held"
 	)
 
-	-- Reward id pruning keeps the newest.
+	-- Per-visit lock token and revision stamp.
+	local visitLock = ProgressionData.NewLock("A", 500, "A#1")
+	check("own visit token matches", ProgressionData.OwnsLock(visitLock, "A", "A#1"))
+	check(
+		"same server, newer visit rejected",
+		not ProgressionData.OwnsLock(visitLock, "A", "A#2")
+	)
+	check("other server rejected", not ProgressionData.OwnsLock(visitLock, "B", "A#1"))
+	check("missing lock rejected", not ProgressionData.OwnsLock(nil, "A", "A#1"))
+	check("old lock without visit encodes nil visit", record.lock.visit == nil)
+	local revRecord = ProgressionData.Encode(old, good, visitLock, 500, 7)
+	check("encode stamps the revision", revRecord.revision == 7)
+
+	-- Reward id pruning keeps the newest, and never drops a paid/one-time key.
 	local ids = { a = 1, b = 5, c = 3, d = 4 }
 	check(
 		"prune below the cap returns the same table",
@@ -277,6 +290,61 @@ do
 		pruned.b == 5 and pruned.d == 4 and pruned.a == nil and pruned.c == nil
 	)
 	check("prune to zero empties", next(ProgressionData.PruneRewardIds(ids, 0)) == nil)
+
+	local mixed = {
+		["Shop:TrailMoon"] = 1,
+		["SR:purchase1"] = 2,
+		["CR:receipt1"] = 3,
+		["Level:5"] = 4,
+		["Ach:FirstNight"] = 5,
+		["Tutorial:done"] = 6,
+		["Class:Forager:2"] = 7,
+		old = 8,
+		older = 9,
+		newest = 10,
+		middle = 11,
+	}
+	for _, key in
+		{
+			"Shop:TrailMoon",
+			"SR:purchase1",
+			"CR:receipt1",
+			"Level:5",
+			"Ach:FirstNight",
+			"Tutorial:done",
+			"Class:Forager:2",
+		}
+	do
+		check("protected reward id " .. key, ProgressionData.IsProtectedRewardId(key))
+	end
+	check("ordinary reward id is not protected", not ProgressionData.IsProtectedRewardId("Mission:D1"))
+	local mixedKept = ProgressionData.PruneRewardIds(mixed, 2)
+	check(
+		"prune keeps every protected key and the newest ordinary ones",
+		mixedKept["Shop:TrailMoon"] == 1
+			and mixedKept["SR:purchase1"] == 2
+			and mixedKept["CR:receipt1"] == 3
+			and mixedKept["Level:5"] == 4
+			and mixedKept["Ach:FirstNight"] == 5
+			and mixedKept["Tutorial:done"] == 6
+			and mixedKept["Class:Forager:2"] == 7
+			and mixedKept.middle == 11
+			and mixedKept.newest == 10
+			and mixedKept.old == nil
+			and mixedKept.older == nil
+	)
+	check(
+		"protected keys never count toward the ordinary cap",
+		(function()
+			for _, maxCount in { 0, 1, 2, 5 } do
+				local kept = ProgressionData.PruneRewardIds(mixed, maxCount)
+				if kept["Shop:TrailMoon"] == nil or kept["Tutorial:done"] == nil then
+					return false
+				end
+			end
+			return true
+		end)()
+	)
 
 	-- Client view hides the idempotency keys.
 	local view = ProgressionData.ClientView(good)

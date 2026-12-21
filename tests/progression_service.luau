@@ -448,6 +448,298 @@ do
 	check("rejoin keeps the data", a.service.Get(q).level == 1)
 end
 
+-- 14. Save safety: single-flight writer, monotonic revision, late old-visit release rejected,
+--     failed release retained / retried / adopted on a same-server rejoin.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend, overrides())
+	local p = a.join(1)
+	waitFor(function()
+		return a.service.IsAvailable(p)
+	end)
+	check("load stamps revision 1", backend.data[KEY].revision == 1)
+	check("load stamps a visit token", type(backend.data[KEY].lock.visit) == "string")
+
+	-- Hold the first save inside UpdateAsync; a second Flush must wait, not start a second writer.
+	local hold = { entered = false, open = false, active = 0, maxActive = 0 }
+	backend.beforeUpdate = function(name, key)
+		if name == "default" and key == KEY then
+			hold.active += 1
+			if hold.active > hold.maxActive then
+				hold.maxActive = hold.active
+			end
+			if not hold.entered then
+				hold.entered = true
+				while not hold.open do
+					task.wait(0.02)
+				end
+			end
+		end
+	end
+	backend.afterUpdate = function(name, key)
+		if name == "default" and key == KEY then
+			hold.active -= 1
+		end
+	end
+	a.service.Mutate(p, function(d)
+		d.coins = 10
+	end)
+	local firstDone, firstResult = false, nil
+	task.spawn(function()
+		firstResult = a.service.Flush(p)
+		firstDone = true
+	end)
+	check(
+		"first save reached the store",
+		waitFor(function()
+			return hold.entered
+		end)
+	)
+	a.service.Mutate(p, function(d)
+		d.coins = 20
+	end)
+	local secondDone, secondResult = false, nil
+	task.spawn(function()
+		secondResult = a.service.Flush(p)
+		secondDone = true
+	end)
+	task.wait(0.25)
+	check("second save waits while the first is in flight", hold.active == 1 and not secondDone)
+	hold.open = true
+	check(
+		"both saves finish",
+		waitFor(function()
+			return firstDone and secondDone
+		end)
+	)
+	check("single-flight: never two UpdateAsync at once", hold.maxActive == 1)
+	check("the second save stores the newer snapshot", secondResult == true)
+	check(
+		"the newer snapshot won",
+		backend.data[KEY].coins == 20 and backend.data[KEY].revision == 3
+	)
+	check("first save did not report all stored", firstResult == false)
+	check("still available after concurrent saves", a.service.IsAvailable(p))
+	a.leave(p)
+	waitFor(function()
+		return backend.data[KEY].lock == nil
+	end)
+	backend.beforeUpdate = nil
+	backend.afterUpdate = nil
+end
+
+-- 15. A late release save from an old visit is rejected after another server took the stale lock.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend, overrides())
+	local p = a.join(1)
+	waitFor(function()
+		return a.service.IsAvailable(p)
+	end)
+	a.service.Mutate(p, function(d)
+		d.coins = 100
+	end)
+	check("flushed before leave", a.service.Flush(p) and backend.data[KEY].coins == 100)
+
+	local hold = { entered = false, open = false }
+	backend.beforeUpdate = function(name, key)
+		if name == "default" and key == KEY and not hold.entered then
+			hold.entered = true
+			while not hold.open do
+				task.wait(0.02)
+			end
+		end
+	end
+	a.leave(p)
+	check(
+		"release save is in flight",
+		waitFor(function()
+			return hold.entered
+		end)
+	)
+	-- Server B sees the stale lock, takes over with its own visit token and writes newer data.
+	local b = newServer("B", backend, overrides({ LockStaleSeconds = 0, LockWaitSeconds = 0.1 }))
+	local q = b.join(1)
+	check(
+		"B loads after taking the stale lock",
+		waitFor(function()
+			return b.service.IsAvailable(q)
+		end)
+	)
+	check("B starts from A's saved data", b.service.Get(q).coins == 100)
+	check(
+		"B holds the lock with its own visit",
+		backend.data[KEY].lock.serverId == "B"
+			and backend.data[KEY].lock.visit ~= nil
+			and backend.data[KEY].revision == 3
+	)
+	b.service.Mutate(q, function(d)
+		d.coins = 500
+	end)
+	check("B saves its data", b.service.Flush(q) and backend.data[KEY].coins == 500)
+
+	hold.open = true
+	check(
+		"A's late release finishes without overwriting B",
+		waitFor(function()
+			return not a.service.IsAvailable(p)
+		end)
+	)
+	task.wait(0.15)
+	check(
+		"B's data and lock are untouched by the old visit",
+		backend.data[KEY].coins == 500
+			and backend.data[KEY].lock ~= nil
+			and backend.data[KEY].lock.serverId == "B"
+			and backend.data[KEY].revision == 4
+	)
+	local lostWarned = false
+	for _, line in a.warnings do
+		if string.find(line, "LockLost", 1, true) then
+			lostWarned = true
+		end
+	end
+	check("the rejected release is logged", lostWarned)
+	backend.beforeUpdate = nil
+	b.leave(q)
+	waitFor(function()
+		return backend.data[KEY].lock == nil
+	end)
+end
+
+-- 16. Revision guard: a save with an older revision than the stored record is refused even with the lock.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend, overrides())
+	local p = a.join(1)
+	waitFor(function()
+		return a.service.IsAvailable(p)
+	end)
+	a.service.Mutate(p, function(d)
+		d.coins = 30
+	end)
+	local hold = { entered = false, open = false }
+	backend.beforeUpdate = function(name, key)
+		if name == "default" and key == KEY and not hold.entered then
+			hold.entered = true
+			while not hold.open do
+				task.wait(0.02)
+			end
+		end
+	end
+	local done, result = false, nil
+	task.spawn(function()
+		result = a.service.Flush(p)
+		done = true
+	end)
+	waitFor(function()
+		return hold.entered
+	end)
+	-- Pretend a newer snapshot was written while this save was waiting.
+	backend.data[KEY].revision = 99
+	backend.data[KEY].coins = 777
+	hold.open = true
+	check(
+		"stale save finishes",
+		waitFor(function()
+			return done
+		end)
+	)
+	check(
+		"revision guard refused the older write",
+		result == false
+			and backend.data[KEY].coins == 777
+			and backend.data[KEY].revision == 99
+	)
+	check("service stops writing after losing the lock", not a.service.IsAvailable(p))
+	backend.beforeUpdate = nil
+end
+
+-- 17. Failed release keeps the entry and its data; a same-server rejoin adopts it, then releases.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend, overrides())
+	local p = a.join(1)
+	waitFor(function()
+		return a.service.IsAvailable(p)
+	end)
+	a.service.Mutate(p, function(d)
+		d.coins = 55
+	end)
+	local requestsBefore = backend.requests
+	backend.failNext = 100
+	a.leave(p)
+	check(
+		"release attempt hit the failing store",
+		waitFor(function()
+			return backend.requests > requestsBefore
+		end)
+	)
+	task.wait(0.2) -- let the release retries finish failing
+	check("failed release kept the lock", backend.data[KEY].lock ~= nil and backend.data[KEY].coins ~= 55)
+	backend.failNext = 0
+	local q = a.join(1)
+	check(
+		"same-server rejoin adopts the pending entry",
+		waitFor(function()
+			return a.service.IsAvailable(q)
+		end)
+	)
+	check("adopted data keeps the unsaved change", a.service.Get(q).coins == 55)
+	check(
+		"adoption issued no extra load write",
+		backend.data[KEY].coins ~= 55 and backend.data[KEY].lock.serverId == "A"
+	)
+	a.leave(q)
+	check(
+		"adopted entry releases after the last save",
+		waitFor(function()
+			return backend.data[KEY].lock == nil and backend.data[KEY].coins == 55
+		end)
+	)
+end
+
+-- 18. A failed release is retried by the autosave loop even without a rejoin.
+do
+	local backend = newBackend()
+	local a = newServer("A", backend, overrides({
+		AutosaveSeconds = 0.2,
+		Retries = 1,
+		BackoffSeconds = 0.01,
+		LockWaitSeconds = 0.1,
+	}))
+	local p = a.join(1)
+	waitFor(function()
+		return a.service.IsAvailable(p)
+	end)
+	a.service.Mutate(p, function(d)
+		d.coins = 66
+	end)
+	local requestsBefore = backend.requests
+	backend.failNext = 100
+	a.leave(p)
+	waitFor(function()
+		return backend.requests > requestsBefore
+	end)
+	task.wait(0.1)
+	check("after failure the entry is still known", a.service.IsAvailable(p))
+	backend.failNext = 0
+	check(
+		"autosave retries the release and saves the data",
+		waitFor(function()
+			return backend.data[KEY] ~= nil
+				and backend.data[KEY].lock == nil
+				and backend.data[KEY].coins == 66
+		end, 3)
+	)
+	check(
+		"the released entry is forgotten",
+		waitFor(function()
+			return not a.service.IsAvailable(p)
+		end, 2)
+	)
+end
+
 print(`{passed} passed, {failed} failed`)
 if failed > 0 then
 	process.exit(1)

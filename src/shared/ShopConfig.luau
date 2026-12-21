@@ -23,6 +23,9 @@ export type Offer = {
 	Price: number,
 	ProductId: number?, -- Robux offers only
 	Pool: boolean?,
+	-- Robux offers only: Coins credited when a receipt arrives for an item the player already owns
+	-- (a second purchase of the same product, or a race with another grant). 0 / nil = none.
+	RefundCoins: number?,
 }
 
 local OFFERS: { Offer } = {
@@ -34,8 +37,8 @@ local OFFERS: { Offer } = {
 	{ ItemId = "EmoteDance", Currency = "Coins", Price = 400, Pool = true },
 	{ ItemId = "SkinDusk", Currency = "Coins", Price = 450, Pool = true },
 	-- Robux (Developer Products). ProductId 0 until the products exist in Creator Hub.
-	{ ItemId = "TrailMoon", Currency = "Robux", Price = 99, ProductId = 0 },
-	{ ItemId = "SkinNightwalker", Currency = "Robux", Price = 149, ProductId = 0 },
+	{ ItemId = "TrailMoon", Currency = "Robux", Price = 99, ProductId = 0, RefundCoins = 600 },
+	{ ItemId = "SkinNightwalker", Currency = "Robux", Price = 149, ProductId = 0, RefundCoins = 900 },
 }
 
 local byItem: { [string]: Offer } = {}

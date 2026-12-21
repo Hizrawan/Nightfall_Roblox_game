@@ -40,6 +40,7 @@ export type OfferLike = {
 	Price: number,
 	ProductId: number?,
 	Pool: boolean?,
+	RefundCoins: number?,
 }
 export type CatalogLike = {
 	Items: { { Id: string, Source: string } },
@@ -98,6 +99,16 @@ function ShopMath.ValidateOffers(offers: { OfferLike }, catalog: CatalogLike): {
 		end
 		if offer.Currency == "Coins" and offer.ProductId ~= nil then
 			table.insert(problems, `{label}: a Coins offer must not have a ProductId`)
+		end
+		if offer.RefundCoins ~= nil then
+			if not isInteger(offer.RefundCoins) or offer.RefundCoins < 0 or offer.RefundCoins > MAX_COINS_PRICE then
+				table.insert(
+					problems,
+					`{label}: RefundCoins must be a whole number from 0 to {MAX_COINS_PRICE}`
+				)
+			elseif offer.Currency ~= "Robux" then
+				table.insert(problems, `{label}: only a Robux offer may have RefundCoins`)
+			end
 		end
 		if offer.Currency == "Robux" then
 			local product = offer.ProductId

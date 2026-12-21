@@ -47,7 +47,6 @@ local builtinEvents: { LiveOpsMath.Event } = {}
 local builtinIds: { [string]: boolean } = {}
 local remoteEvents: { LiveOpsMath.Event } = {}
 local appliedOverrides: { [string]: number } = {}
-local originals: { [string]: number } = {} -- path -> the shipped value, kept while an override is active
 local store: DataStore? = nil
 local refreshing = false
 local function clock(): number
@@ -69,33 +68,23 @@ local function readTunable(path: string): number?
 	return if type(value) == "number" then value else nil
 end
 
-local function writeTunable(path: string, value: number)
-	local group, key = splitPath(path)
-	local section: any = (GameConfig :: any)[group]
-	section[key] = value
-end
-
--- Makes `overrides` the active set: restores every value that is no longer overridden, then applies the new ones.
+-- Makes `overrides` the active set. The shipped GameConfig is never modified (it is deep-frozen
+-- and shared by every service): readers ask LiveOpsService.GetTunable(path, fallback), so removing
+-- an override restores the shipped value.
 local function applyOverrides(overrides: { [string]: number }): boolean
 	local changed = false
+	local nextApplied: { [string]: number } = {}
 	for path in appliedOverrides do
-		if overrides[path] == nil and originals[path] ~= nil then
-			writeTunable(path, originals[path])
-			originals[path] = nil
+		if overrides[path] == nil then
 			changed = true
 		end
 	end
-	local nextApplied: { [string]: number } = {}
 	for path, value in overrides do
 		local current = readTunable(path)
 		if current == nil then
 			warn(`[LiveOpsService] tunable {path} does not exist in GameConfig, skipped`)
 		else
-			if originals[path] == nil then
-				originals[path] = current
-			end
-			if current ~= value then
-				writeTunable(path, value)
+			if appliedOverrides[path] ~= value then
 				changed = true
 			end
 			nextApplied[path] = value
@@ -294,6 +283,19 @@ end
 
 function LiveOpsService.GetOverrides(): { [string]: number }
 	return table.clone(appliedOverrides)
+end
+
+-- The live value of a whitelisted GameConfig tunable: the active override if an enabled remote
+-- record set one, otherwise the shipped `fallback` (GameConfig itself is never modified).
+function LiveOpsService.GetTunable(path: string, fallback: number): number
+	if not CONFIG.Enabled then
+		return fallback
+	end
+	local value = appliedOverrides[path]
+	if type(value) == "number" then
+		return value
+	end
+	return fallback
 end
 
 function LiveOpsService.Init()
