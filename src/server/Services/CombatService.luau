@@ -389,7 +389,9 @@ local function applyPlayerHit(
 	local blocked: string? = nil
 	local friendlyFire = (relation == "Team" and GameConfig.Social.FriendlyFire.Team)
 		or (relation == "Alliance" and GameConfig.Social.FriendlyFire.Alliance)
-	if relation ~= "Enemy" and relation ~= "Neutral" and not friendlyFire then
+	-- Relation is "Self" | "Team" | "Alliance" | "Hostile" (Types.Relation); only Hostile (and any
+	-- relation whose friendly-fire switch is on) may be hit.
+	if relation ~= "Hostile" and not friendlyFire then
 		blocked = "Teammate"
 	elseif inSafeZone(attackerRoot.Position) or inSafeZone(targetRoot.Position) then
 		blocked = "SafeZone"

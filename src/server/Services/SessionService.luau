@@ -513,10 +513,16 @@ function SessionService.BeginSession(): boolean
 
 	-- Starting (GDD Bab 14): setState closes group formation first.
 	setState("Starting")
-	GroupService.AssignUnassignedAsSolo(Players:GetPlayers())
-	GroupService.LockAll()
+	safe("GroupService.AssignUnassignedAsSolo", function()
+		GroupService.AssignUnassignedAsSolo(Players:GetPlayers())
+	end)
+	safe("GroupService.LockAll", function()
+		GroupService.LockAll()
+	end)
 	created.groups = GroupService.GetGroups()
-	SpawnService.AllocateInitialSpawns(created.groups)
+	safe("SpawnService.AllocateInitialSpawns", function()
+		SpawnService.AllocateInitialSpawns(created.groups)
+	end)
 
 	setState("InSession")
 	-- Scheduled first: whatever fails below, the session can still end by itself.
