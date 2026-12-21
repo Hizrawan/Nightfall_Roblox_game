@@ -1,0 +1,101 @@
+{
+  "name": "RaptorLizard",
+  "tris": 18300,
+  "verts": 9346,
+  "bones": 30,
+  "materials": 1,
+  "bboxMin": [
+    -3.721,
+    -10.894,
+    0.18
+  ],
+  "bboxMax": [
+    3.722,
+    13.971,
+    15.12
+  ],
+  "size": [
+    7.443,
+    24.865,
+    14.94
+  ],
+  "textures": {
+    "color": "2048px",
+    "normal": "2048px",
+    "rough": "2048px"
+  },
+  "clips": [
+    {
+      "name": "Idle",
+      "frames": 90,
+      "seconds": 3.0,
+      "loop": true
+    },
+    {
+      "name": "Walk",
+      "frames": 36,
+      "seconds": 1.2,
+      "loop": true
+    },
+    {
+      "name": "Run",
+      "frames": 20,
+      "seconds": 0.667,
+      "loop": true
+    },
+    {
+      "name": "Attack",
+      "frames": 24,
+      "seconds": 0.8,
+      "loop": false
+    },
+    {
+      "name": "Bite",
+      "frames": 30,
+      "seconds": 1.0,
+      "loop": false
+    },
+    {
+      "name": "ClawSlash",
+      "frames": 28,
+      "seconds": 0.933,
+      "loop": false
+    },
+    {
+      "name": "TailWhip",
+      "frames": 36,
+      "seconds": 1.2,
+      "loop": false
+    },
+    {
+      "name": "Roar",
+      "frames": 50,
+      "seconds": 1.667,
+      "loop": false
+    },
+    {
+      "name": "Charge",
+      "frames": 48,
+      "seconds": 1.6,
+      "loop": false
+    },
+    {
+      "name": "Leap",
+      "frames": 36,
+      "seconds": 1.2,
+      "loop": false
+    },
+    {
+      "name": "Hurt",
+      "frames": 18,
+      "seconds": 0.6,
+      "loop": false
+    },
+    {
+      "name": "Death",
+      "frames": 42,
+      "seconds": 1.4,
+      "loop": false
+    }
+  ]
+}

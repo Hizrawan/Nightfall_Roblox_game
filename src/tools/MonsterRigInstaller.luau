@@ -5,6 +5,7 @@
 --
 --   require(game.ServerStorage.Tools.MonsterRigInstaller).install("WildBoar")
 --   require(game.ServerStorage.Tools.MonsterRigInstaller).install("NightStalker")
+--   require(game.ServerStorage.Tools.MonsterRigInstaller).install("RaptorLizard")
 --
 -- Prerequisite: the Blender mesh must already be in ServerStorage.MonsterMeshes.<Id>
 -- (File > Import 3D on assets/monsters/<Id>.fbx, then add its SurfaceAppearance textures from
@@ -39,6 +40,15 @@ local SPECS: { [string]: { HipHeight: number, RootSize: Vector3, TargetLen: numb
 			RootSize = Vector3.new(1.9, 3.4, 5),
 			TargetLen = 8.22,
 			WalkSpeed = 20,
+		},
+		-- Skinned rig ~3x the other monsters (docs/RAPTOR_LIZARD.md). TargetLen is informational
+		-- for jointed imports (install() never rescales them); if Studio imports the rig at a
+		-- different size, scale the model in the importer so nose-to-tail is ~24.9 studs.
+		RaptorLizard = {
+			HipHeight = 0.5,
+			RootSize = Vector3.new(4.2, 6, 10.5),
+			TargetLen = 24.87,
+			WalkSpeed = 24,
 		},
 	}
 

@@ -163,6 +163,53 @@ local DEFS: { [string]: MonsterDef } = {
 		AgentHeight = 5,
 		AgentCanJump = true,
 	},
+	-- RAX Raptor Lizard: skinned Blender rig (docs/RAPTOR_LIZARD.md), ~25 studs long / 15 tall.
+	-- Not part of populate() yet (it spawns only WildBoar by day and NightStalker by night); spawn
+	-- it on purpose in Studio via the debug spawn helper (docs/RAPTOR_LIZARD.md), or add it to the
+	-- population mix when tuned.
+	RaptorLizard = {
+		Id = "RaptorLizard",
+		Kind = "Monster",
+		Aggression = "Hostile",
+		MaxHealth = 240,
+		Damage = 26,
+		Speed = 24,
+		Detection = 85,
+		Leash = 170,
+		AttackRange = 10,
+		AttackCooldown = 1.6,
+		AttackWindup = 0.55,
+		HitRadius = 4,
+		ProvokeRadius = 0,
+		ReactionTime = 0.45,
+		LoseSightSeconds = 5,
+		LoseRangeFactor = 1.5,
+		SearchSeconds = 7,
+		IdleMin = 2,
+		IdleMax = 5,
+		PatrolRadius = 30,
+		RegenFraction = 0.05,
+		AvoidsLight = false,
+		Zones = {
+			Forest = 0.8,
+			RockyHighlands = 0.9,
+			Beach = 0.4,
+			Ruins = 0.5,
+			Shipwreck = 0.5,
+			ExtractionPoint = 0.25,
+			CapturePoint = 0.3,
+		},
+		Drops = { { ItemId = "Food", Min = 3, Max = 5, Chance = 1 } },
+		-- PLACEHOLDER: upload the 12 clips in RaptorLizard.fbx and fill the ids (docs/RAPTOR_LIZARD.md).
+		Animations = { Idle = 0, Walk = 0, Attack = 0, Hurt = 0, Death = 0 },
+		Size = Vector3.new(7.4, 14.9, 24.9),
+		Color = Color3.fromRGB(72, 78, 88),
+		Material = Enum.Material.Slate,
+		AccentColor = Color3.fromRGB(176, 36, 44),
+		AgentRadius = 4,
+		AgentHeight = 15,
+		AgentCanJump = true,
+	},
 }
 
 for _, def in DEFS do

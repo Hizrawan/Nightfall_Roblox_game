@@ -96,3 +96,14 @@ Axe/Pickaxe belum ada di RecipeConfig) — template-nya sudah menunggu di `Weapo
   dengan material `solid(...)` di mhg — installer mengubahnya jadi Neon/Glass di Roblox.
 - Tambahkan asset di `assets_nightfall.py` dengan `@asset(...)`, tambahkan spek di
   `PropModelInstaller.SPECS`, rebuild, lalu install.
+
+## Monster beranimasi (rig skeleton)
+
+Bukan bagian dari 54 prop di atas:
+
+- **RaptorLizard (RAX)** — monster besar ±25×15 stud dengan rig 30 tulang + 12 animasi
+  (`Idle`, `Walk`, `Run`, `Attack`, `Bite`, `ClawSlash`, `TailWhip`, `Roar`, `Charge`, `Leap`,
+  `Hurt`, `Death`). Sumber: `art/blender/raptor_lizard/build_raptor.py`; output di
+  `assets/monsters/RaptorLizard.*` + `assets/monsters/previews/`; langkah impor/upload dan
+  pemetaan klip di `docs/RAPTOR_LIZARD.md`. **Belum diimpor ke Studio.**
+- WildBoar, NightStalker, dan rig monster lain: lihat `docs/MONSTER_ANIMATIONS.md`.

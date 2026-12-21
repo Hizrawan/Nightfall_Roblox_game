@@ -3,6 +3,8 @@
 Catatan kerja 18 Des 2026 untuk dua masalah yang dilaporkan setelah update: **monster terlihat
 sangat sedikit** dan **monster tidak beranimasi**.
 
+Contoh rig skeleton lengkap + 12 klip dari script Blender: `docs/RAPTOR_LIZARD.md` (Raptor Lizard).
+
 ## 1. Kenapa monster jadi sedikit
 
 Dua hal menumpuk:

@@ -311,7 +311,7 @@ local GameConfig = {
 	-- M11 raid (GDD Bab 12.3).
 	Raid = {
 		WarningLeadSeconds = 30, -- banner this long before Raid Active
-		BreachDamage = { NightStalker = 8 }, -- PROPOSED: per swing on a wall/door; archetypes not listed never breach
+		BreachDamage = { NightStalker = 8, RaptorLizard = 16 }, -- PROPOSED: per swing on a wall/door; archetypes not listed never breach
 		BreachCooldown = 1.5,
 	},
 
