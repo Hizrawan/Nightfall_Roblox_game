@@ -1174,22 +1174,31 @@ local function fireArrow(origin: Vector3, endPos: Vector3, speed: number, charge
 		then Color3.fromRGB(255, 236, 160)
 		else Color3.fromRGB(240, 214, 150)
 	local travel = math.clamp(length / math.max(speed, 1), 0.03, 1.5)
-	local arrow = Instance.new("Part")
+	local models = ReplicatedStorage:FindFirstChild("WeaponModels")
+	local template = models and models:FindFirstChild("Arrow")
+	local source = template and template:FindFirstChild("Main")
+	local turn = CFrame.new()
+	local arrow: BasePart
+	if source and source:IsA("BasePart") then
+		arrow = source:Clone()
+		turn = source.CFrame.Rotation
+	else
+		arrow = Instance.new("Part")
+		arrow.Color = color
+		arrow.Size = Vector3.new(0.12, 0.12, math.min(length, ARROW_SIZE))
+	end
 	arrow.Name = "ArrowInFlight"
 	arrow.Anchored = true
 	arrow.CanCollide = false
 	arrow.CanQuery = false
 	arrow.CanTouch = false
 	arrow.CastShadow = false
-	arrow.Material = Enum.Material.Neon
-	arrow.Color = color
-	arrow.Size = Vector3.new(0.12, 0.12, math.min(length, ARROW_SIZE))
-	arrow.CFrame = CFrame.lookAt(origin, origin + direction)
+	arrow.CFrame = CFrame.lookAt(origin, origin + direction) * turn
 	arrow.Parent = workspace
 	local tween = TweenService:Create(
 		arrow,
 		TweenInfo.new(travel, Enum.EasingStyle.Linear, Enum.EasingDirection.In),
-		{ CFrame = CFrame.lookAt(endPos, endPos + direction) }
+		{ CFrame = CFrame.lookAt(endPos, endPos + direction) * turn }
 	)
 	tween:Play()
 	tween.Completed:Connect(function()

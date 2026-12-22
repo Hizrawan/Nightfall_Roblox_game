@@ -1040,7 +1040,7 @@ end
 -- held + tier -> bag space. Only then is anything granted or the node damaged. This path stays
 -- for the non-tree / non-rock nodes (bushes, water, crates, scrap); trees and rocks are attacked
 -- through CombatService.AttackRequest -> ResourceService.AttackNode.
-local function gatherAttempt(player: Player, aim: unknown)
+local function gatherAttempt(player: Player, aim: unknown, chosen: Model?)
 	if not gatheringOpen then
 		return
 	end
@@ -1057,7 +1057,24 @@ local function gatherAttempt(player: Player, aim: unknown)
 	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
 		return
 	end
-	local model, nodeState = findTargetNode(root, aim)
+	-- A ProximityPrompt names its node, so no aim cone: only reach and depletion are checked.
+	local model: Model? = nil
+	local nodeState: NodeState? = nil
+	if chosen then
+		local state = nodes[chosen]
+		if state and chosen.Parent and chosen:GetAttribute("Depleted") ~= true then
+			local offset = chosen:GetBoundingBox().Position - root.Position
+			local flat = Vector3.new(offset.X, 0, offset.Z).Magnitude
+			if
+				flat <= config.MaxGatherDistance + 3
+				and math.abs(chosen:GetPivot().Position.Y - root.Position.Y) <= config.MaxGatherHeight
+			then
+				model, nodeState = chosen, state
+			end
+		end
+	else
+		model, nodeState = findTargetNode(root, aim)
+	end
 	if not model or not nodeState then
 		return
 	end
@@ -1072,7 +1089,18 @@ local function gatherAttempt(player: Player, aim: unknown)
 		return
 	end
 
-	local ok, tier, heldItemId = nodeTool(player, spec)
+	local ok, tier, heldItemId = true, 0, nil :: string?
+	if not chosen then
+		ok, tier, heldItemId = nodeTool(player, spec)
+	elseif spec.ToolClass then
+		-- One tap: owning a good enough tool is enough, it does not have to be in hand.
+		local best = InventoryService.GetBestToolTier(player, spec.ToolClass)
+		if best == nil or best < spec.MinTier then
+			sendFailure(player, spec.NodeType, "Need" .. spec.ToolClass)
+			return
+		end
+		tier = best
+	end
 	if not ok then
 		return
 	end
@@ -1084,7 +1112,19 @@ local function gatherAttempt(player: Player, aim: unknown)
 	ActionAnim.Player(player, "Gather", { nodeType = spec.NodeType, weaponId = heldItemId })
 	local centre = model:GetBoundingBox().Position
 	local point: Vector3 = if aimPointNear(aim, centre) then aim :: Vector3 else centre
-	applyNodeHit(player, model, nodeState, point, tierSpec)
+	if not chosen then
+		applyNodeHit(player, model, nodeState, point, tierSpec)
+		return
+	end
+	-- Prompt gather takes the whole node at once (stops early when the bag is full).
+	for _ = 1, 20 do
+		if applyNodeHit(player, model, nodeState, point, tierSpec) <= 0 then
+			break
+		end
+		if model:GetAttribute("Depleted") == true then
+			break
+		end
+	end
 end
 
 -- ---------------------------------------------------------------------------
@@ -1158,7 +1198,7 @@ local function findSpot(
 end
 
 local function spawnNode(spec: ResourceConfig.NodeSpec, zone: WorldConfig.Zone, ground: Vector3)
-	local model, _anchor = buildModel(spec.NodeType, ground, rng:NextNumber(0, math.pi * 2))
+	local model, anchor = buildModel(spec.NodeType, ground, rng:NextNumber(0, math.pi * 2))
 	nodeCounter += 1
 	local nodeId = `{spec.NodeType}_{nodeCounter}`
 	model:SetAttribute("NodeId", nodeId)
@@ -1170,6 +1210,27 @@ local function spawnNode(spec: ResourceConfig.NodeSpec, zone: WorldConfig.Zone, 
 	model:SetAttribute("IslandId", WorldConfig.IslandId)
 
 	nodes[model] = { spec = spec, zoneId = zone.Id, nodeId = nodeId }
+	-- Trees and rocks are hit with the held tool. Every other node is gathered with a prompt:
+	-- E on keyboard, X on gamepad, the on-screen prompt button on touch.
+	if not PHYSICAL_DROP_TYPES[spec.NodeType] then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = "Gather"
+		prompt.ObjectText = spec.ItemId
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = config.MaxGatherDistance
+		prompt.RequiresLineOfSight = false
+		prompt:SetAttribute("ActionKey", "gather.action." .. spec.NodeType)
+		prompt:SetAttribute("NameKey", "item." .. spec.ItemId)
+		prompt.Parent = anchor
+		prompt.Triggered:Connect(function(player: Player)
+			local ok, err = pcall(gatherAttempt, player, nil, model)
+			if not ok then
+				warn(`[ResourceService] prompt gather failed: {err}`)
+			end
+		end)
+	end
 	CollectionService:AddTag(model, TAG)
 	model.Parent = getFolder()
 end

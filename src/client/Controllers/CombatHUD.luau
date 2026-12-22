@@ -149,14 +149,66 @@ end
 -- a ray from the camera through the pointer, against everything except the local character.
 -- GetMouseLocation is full-screen pixels (includes the top bar); ViewportPointToRay expects
 -- viewport pixels, so the GuiService inset is subtracted (same as pointerInRoot).
+-- Touch has no pointer (the last touch is the attack button itself), so aim at the closest monster or
+-- player in front of the camera, else level along the camera's facing.
+local function touchAim(): Vector3?
+	local camera = workspace.CurrentCamera
+	local character = Players.LocalPlayer.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not camera or not root or not root:IsA("BasePart") then
+		return nil
+	end
+	local look = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
+	look = if look.Magnitude > 0.05 then look.Unit else root.CFrame.LookVector
+	local best: Vector3? = nil
+	local bestScore = math.huge
+	local function consider(model: Instance)
+		if not model:IsA("Model") or model == character then
+			return
+		end
+		local humanoid = model:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.Health <= 0 then
+			return
+		end
+		local centre = model:GetBoundingBox().Position
+		local delta = centre - root.Position
+		local distance = delta.Magnitude
+		if distance < 1 or distance > 90 then
+			return
+		end
+		local facing = look:Dot((delta * Vector3.new(1, 0, 1)).Unit)
+		if facing < 0.82 then -- about 35 degrees each side
+			return
+		end
+		local score = distance * (2 - facing)
+		if score < bestScore then
+			best, bestScore = centre, score
+		end
+	end
+	for _, descendant in workspace:GetDescendants() do
+		if descendant:IsA("Model") and descendant:GetAttribute("MonsterId") ~= nil then
+			consider(descendant)
+		end
+	end
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			consider(other.Character)
+		end
+	end
+	return best or (root.Position + Vector3.new(0, 1.5, 0) + look * 60)
+end
+
 local function aimRay(): (Vector3?, Instance?)
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return nil, nil
 	end
+	if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
+		return touchAim(), nil
+	end
+	-- GetMouseLocation is already in viewport space: subtracting the GUI inset aimed too high.
 	local location = UserInputService:GetMouseLocation()
-	local inset = GuiService:GetGuiInset()
-	local ray = camera:ViewportPointToRay(location.X - inset.X, location.Y - inset.Y)
+	local ray = camera:ViewportPointToRay(location.X, location.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local character = Players.LocalPlayer.Character
@@ -290,9 +342,7 @@ local function primaryAction()
 	local point, inst = aimRay()
 	facePoint(point)
 	local nodeType = nodeTypeAt(inst)
-	if point and nodeType and not ATTACK_NODE_TYPES[nodeType] then
-		gatherRemote:FireServer(point)
-	elseif point then
+	if point and not (nodeType and not ATTACK_NODE_TYPES[nodeType]) then
 		attackRemote:FireServer(point)
 	else
 		attackRemote:FireServer()
@@ -646,6 +696,10 @@ function CombatHUD.Start()
 				drawing = false
 				bowCancelRemote:FireServer()
 			end
+		end
+		-- Keep facing the pointer for the whole draw, not only at the start and release.
+		if drawing and UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then
+			facePoint((aimRay()))
 		end
 		updateAim()
 		updateCharge()

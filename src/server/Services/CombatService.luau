@@ -580,6 +580,11 @@ local function resolveRanged(
 	local result = workspace:Raycast(origin, direction * length, params)
 	local endPos = if result then result.Position else origin + direction * length
 	rangedRemote:FireAllClients(player, origin, endPos, weaponId, speed, charge)
+	-- Damage lands when the drawn arrow arrives, not at release.
+	task.wait(math.clamp((endPos - origin).Magnitude / speed, 0, 1.5))
+	if not open or states[player.UserId] ~= state or state.died or not root.Parent then
+		return
+	end
 
 	if inSafeZone(root.Position) then
 		send(player, { kind = "Blocked", reason = "SafeZone" })
