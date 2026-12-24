@@ -1,5 +1,5 @@
 --!strict
--- AllianceUI (docs/DISTRICTS.md): the boss alliance. The button (H) only exists at night. When a boss appears the offer
+-- AllianceUI (docs/DISTRICTS.md): the boss alliance. The button (H) only exists at night, and not in Solo Mode. When a boss appears the offer
 -- opens by itself; joining means a truce between all teams that joined and a share of the boss. Requests only.
 
 local Players = game:GetService("Players")
@@ -136,22 +136,23 @@ function AllianceUI.Start()
 		end
 	end
 
-	-- Night only: nothing to join by day.
-	local function isNight(): boolean
+	-- Night only: nothing to join by day. Never in Solo Mode: there is no other team.
+	local function isAvailable(): boolean
 		local phase = PhaseController.GetPhase()
 		return PhaseController.GetSessionState() == "InSession"
 			and phase ~= nil
 			and phase.name ~= "Day"
+			and workspace:GetAttribute("SoloMode") ~= true
 	end
 	local function refreshVisibility()
-		local night = isNight()
-		toggle:SetAttribute("Shown", night)
-		if not night and panel.Visible then
+		local available = isAvailable()
+		toggle:SetAttribute("Shown", available)
+		if not available and panel.Visible then
 			UIState.set("panel", nil)
 		end
 	end
 	local function flip()
-		if isNight() then
+		if isAvailable() then
 			UIState.set("panel", if panel.Visible then nil else "Alliance")
 		end
 	end

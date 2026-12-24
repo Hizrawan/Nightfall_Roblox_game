@@ -2100,6 +2100,7 @@ function MonsterService.FindHit(
 			local distance = delta.Magnitude
 			if
 				distance <= range + m.def.HitRadius - BODY_REACH
+				and math.abs(delta.Y) <= GameConfig.Combat.MeleeVerticalReach
 				and (best == nil or distance < best.distance)
 				and CombatMath.InArc(look.X, look.Z, delta.X, delta.Z, arcDegrees)
 				and Sight.Clear(origin, m.root.Position)

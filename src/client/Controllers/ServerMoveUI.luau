@@ -1,7 +1,7 @@
 --!strict
 -- ServerMoveUI: what the player sees around the move between a lobby server and a match server: "moving...", "waiting
 -- for the others" and the question to return to a match that still runs. State comes from attributes the server
--- sets (player: MovingToMatch, RejoinMatch; workspace: MatchExpected, MatchArrived).
+-- sets (player: MovingToMatch, LeavingMatch, RejoinMatch; workspace: MatchExpected, MatchArrived).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -64,6 +64,8 @@ function ServerMoveUI.Start()
 		local text: string? = nil
 		if me:GetAttribute("MovingToMatch") == true then
 			text = Locale.get("server.moving")
+		elseif me:GetAttribute("LeavingMatch") == true then
+			text = Locale.get("server.leaving")
 		elseif type(expected) == "number" then
 			local arrived = workspace:GetAttribute("MatchArrived")
 			text = Locale.format("server.waiting", arrived or 0, expected)
@@ -82,7 +84,7 @@ function ServerMoveUI.Start()
 		end
 		panel.Size = UDim2.fromOffset(560, if ask then 68 + buttonHeight else 52)
 	end
-	for _, name in { "MovingToMatch", "RejoinMatch" } do
+	for _, name in { "MovingToMatch", "LeavingMatch", "RejoinMatch" } do
 		me:GetAttributeChangedSignal(name):Connect(render)
 	end
 	for _, name in { "MatchExpected", "MatchArrived" } do

@@ -29,6 +29,7 @@ local changedRemote: RemoteEvent
 local requestRemote: RemoteEvent
 local selectRemote: RemoteEvent
 local equipRemote: RemoteEvent
+local brokenRemote: RemoteEvent
 local snapshotLimiter = RateLimiter.new(5, 10)
 local selectLimiter = RateLimiter.new(10, 5)
 
@@ -185,6 +186,7 @@ function InventoryService.Init()
 	requestRemote = Remotes.get("RequestInventory")
 	selectRemote = Remotes.get("HotbarSelect")
 	equipRemote = Remotes.get("EquipFromBag")
+	brokenRemote = Remotes.get("ItemBroken")
 end
 
 function InventoryService.Start()
@@ -654,6 +656,7 @@ function InventoryService.WearItem(player: Player, kind: Kind, index: number, am
 	local left = stack.durability - amount
 	if left <= 0 then
 		list[index] = nil
+		brokenRemote:FireClient(player, stack.id)
 	else
 		stack.durability = left
 	end
@@ -729,6 +732,7 @@ function InventoryService.WearArmor(player: Player, amount: number)
 	armor.durability -= amount
 	if armor.durability <= 0 then
 		inv.armor = nil
+		brokenRemote:FireClient(player, armor.id)
 	end
 	markDirty(player)
 end

@@ -6,7 +6,7 @@ Semua item Robux di game sudah siap, tetapi tombolnya "Segera hadir" sampai ID p
 
 | Nama produk (contoh) | Harga | Tempat ID-nya |
 |---|---|---|
-| Medkit (Revive Now) | 10 | `src/shared/GameConfig.luau`, `Down.ReviveProductId` |
+| Medkit (Revive Now) | 10 | `src/shared/GameConfig.luau`, `Down.ReviveProductId` (sudah diisi: 3751357119) |
 | Moon Trail | 99 | `src/shared/ShopConfig.luau`, baris `TrailMoon` |
 | Nightwalker Skin | 149 | `src/shared/ShopConfig.luau`, baris `SkinNightwalker` |
 

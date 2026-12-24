@@ -22,6 +22,7 @@ local CONTROLLER_ORDER: { string } = {
 	"InventoryController",
 	"ResourceController",
 	"InventoryUI",
+	"ItemBrokenUI", -- "your axe broke", top centre
 	"CraftingController",
 	"CraftingUI",
 	"BaseController",

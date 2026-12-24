@@ -3,6 +3,7 @@
 -- place, so new players always land in a lobby and nobody can enter a match that has started.
 --   lobby server: Send(players, groups) writes the roster to MemoryStore and teleports them together
 --   match server: LoadRoster() reads it; ReturnToLobby(players) sends players back to a public server
+--   lobby list: every lobby server lists its players in MemoryStore, so ReturnToBestLobby can pick one
 --   rejoin: the match server keeps a short-lived record per player still in the match; a lobby server reads it
 -- Studio and private (VIP) servers are neither: the match runs in place there.
 
@@ -14,16 +15,23 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local LobbyPick = require(ReplicatedStorage.Shared.LobbyPick)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 
 local CONFIG = GameConfig.MatchServer
 
-export type RosterGroup = { name: string, kind: "Solo" | "Team", leaderId: number, members: { number } }
+export type RosterGroup = {
+	name: string,
+	kind: "Solo" | "Team",
+	leaderId: number,
+	members: { number },
+}
 export type Roster = { groups: { RosterGroup }, startedBy: string?, solo: boolean? } -- solo: Solo Mode
 
 local active = CONFIG.Enabled and (not RunService:IsStudio() or GameConfig.Dev.TestMatchServers)
 local rosters = MemoryStoreService:GetHashMap("MatchRosters_v1")
 local rejoins = MemoryStoreService:GetHashMap("MatchRejoin_v1")
+local lobbies = MemoryStoreService:GetSortedMap("Lobbies_v1") -- JobId -> players, sorted by how many
 local retries: { [number]: number } = {}
 
 -- Studio teleports open a new test server but leave PrivateServerId empty, so with Dev.TestMatchServers the id is
@@ -141,14 +149,88 @@ function MatchServer.Rejoin(player: Player, id: string): boolean
 end
 
 -- Match server. Yields. Without a server id Roblox matchmaking picks a public server (never a reserved one).
-function MatchServer.ReturnToLobby(players: { Player })
+function MatchServer.ReturnToLobby(players: { Player }): boolean
 	local here = present(players)
 	if #here > 0 then
-		try("return to lobby", function()
-			TeleportService:TeleportAsync(game.PlaceId, present(players))
-			return nil
-		end)
+		return (
+			try("return to lobby", function()
+				TeleportService:TeleportAsync(game.PlaceId, present(players))
+				return nil
+			end)
+		)
 	end
+	return true
+end
+
+local function friendsOf(userId: number): { [number]: boolean }
+	local friends: { [number]: boolean } = {}
+	pcall(function()
+		local pages = Players:GetFriendsAsync(userId)
+		while true do
+			for _, friend in pages:GetCurrentPage() do
+				friends[friend.Id] = true
+			end
+			if pages.IsFinished then
+				break
+			end
+			pages:AdvanceToNextPageAsync()
+		end
+	end)
+	return friends
+end
+
+-- Match server. Yields. The lobby with the most friends of this player, else the one with the most players; when the
+-- list is empty or that lobby can not be entered, Roblox picks one. false = the player is still here.
+function MatchServer.ReturnToBestLobby(player: Player): boolean
+	local listed: { LobbyPick.Lobby } = {}
+	local ok, items = pcall(lobbies.GetRangeAsync, lobbies, Enum.SortDirection.Descending, 200)
+	if ok then
+		for _, item in items :: { any } do
+			local value = item.value
+			if type(value) == "table" and type(value.players) == "table" then
+				table.insert(listed, { id = item.key, players = value.players, max = value.max })
+			end
+		end
+	else
+		warn(`[MatchServer] lobby list failed: {tostring(items)}`)
+	end
+	local best = if #listed > 0 then LobbyPick.Best(listed, friendsOf(player.UserId)) else nil
+	if best and player.Parent == Players then
+		local sent = pcall(function()
+			local options = Instance.new("TeleportOptions")
+			options.ServerInstanceId = best
+			TeleportService:TeleportAsync(game.PlaceId, { player }, options)
+		end)
+		if sent then
+			return true
+		end
+	end
+	return MatchServer.ReturnToLobby({ player })
+end
+
+local function listLobby()
+	while true do
+		local ids: { number } = {}
+		for _, player in Players:GetPlayers() do
+			table.insert(ids, player.UserId)
+		end
+		pcall(
+			lobbies.SetAsync,
+			lobbies,
+			game.JobId,
+			{ players = ids, max = Players.MaxPlayers },
+			CONFIG.LobbyListSeconds * 3,
+			#ids
+		)
+		task.wait(CONFIG.LobbyListSeconds)
+	end
+end
+
+if MatchServer.IsLobby and game.JobId ~= "" then
+	task.spawn(listLobby)
+	game:BindToClose(function()
+		pcall(lobbies.RemoveAsync, lobbies, game.JobId)
+	end)
 end
 
 if active then
@@ -170,8 +252,12 @@ if active then
 			end
 			task.wait(if result == Enum.TeleportResult.Flooded then 15 else 2)
 			if player.Parent == Players then
+				local again = options
+				if again and again:IsA("TeleportOptions") and again.ServerInstanceId ~= "" then
+					again = nil -- that lobby is full or closed by now: let Roblox pick one
+				end
 				local ok = pcall(function()
-					TeleportService:TeleportAsync(placeId, { player }, options :: any)
+					TeleportService:TeleportAsync(placeId, { player }, again :: any)
 				end)
 				if not ok then
 					retries[player.UserId] = nil

@@ -8,6 +8,8 @@ Decided by the user (D) or chosen while building (C, tunable).
   centre. C: the placeholder shop stands in the central arena, because "middle of the map" is also the only spot that is fair to all twelve.
 - C: the team flag stands in the district from the start (no Claim Flag item).
 - D: HP 0 = DOWN, not dead. A teammate with a medkit (`MedicalSupply`) revives; Revive Now costs Robux; only a SOLO player gets one free per session (`GameConfig.Down.SoloFreeRevives`), a team gets none. Enemies can carry a downed player anywhere.
+- D: a downed player can watch the own team, never enemies (`DownMenuService`), or return to a lobby on another server: most friends first, else most players
+  (`LobbyPick`). C: returning counts as leaving, so the body stays and the lobby offers the way back. In Studio / private servers only a solo player can (gives up).
 - D: leaving the game = down (a body stays). D: nobody of the team standing -> countdown (90 s) -> the team loses and goes to the lobby.
 - D: flag brought to the enemy's own district = the flag's team loses at once. Possible only in Raid Active.
 - D: only the LAST team can build the boat and escape = win. No session time limit. Longest stay (days) goes on the leaderboard.
@@ -47,6 +49,7 @@ normal `WipeSeconds`. In a live Solo Mode match the server closes when its only 
 | Solo Mode | `MatchMode`, `SessionService.StartSolo`, client `SoloModeUI`, circle in `LobbyDresser` / `LobbyBuilder` |
 | Teams left, losing | `MatchService`, client `MatchUI` |
 | Down, revive, carry, body of a player who left | `DownService`, client `DownUI`, `GameConfig.Down` |
+| Watch the team, return to a lobby | `DownMenuService`, `MatchServer.ReturnToBestLobby`, client `DownUI` |
 | Truce during a boss | `AllianceService`, client `AllianceUI` |
 | Boat | `ExtractionService`, `GameConfig.Extraction` |
 | Effects (down, revive, boss) | client `MatchFx`, meshes in `ReplicatedStorage.Assets.Fx` |

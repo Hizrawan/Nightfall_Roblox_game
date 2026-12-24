@@ -21,6 +21,7 @@ export type RemoteName =
 	| "GroupResult"
 	| "InventoryChanged"
 	| "RequestInventory"
+	| "ItemBroken"
 	| "GatherFeedback"
 	| "LobbyStartRequest"
 	| "LobbyZoneExit"
@@ -73,6 +74,8 @@ export type RemoteName =
 	| "DownNotice"
 	| "ReviveNow"
 	| "CarryDrop"
+	| "SpectateTeam"
+	| "DownLeave"
 	| "UnstuckRequest"
 	| "UnstuckStatus"
 	| "AllianceRespond"
@@ -135,6 +138,8 @@ local REMOTE_NAMES: { RemoteName } = {
 	"DownNotice", -- S->C: (reason: string) a revive was refused, e.g. "NoMedkit"
 	"ReviveNow", -- C->S: a downed player uses the free (solo) or a bought Revive Now, or opens the purchase (no arguments)
 	"CarryDrop", -- C->S: put the carried player down (no arguments)
+	"SpectateTeam", -- C->S: (userId: number?) a downed player watches this teammate; nil = stop
+	"DownLeave", -- C->S: a downed player leaves the match for a lobby (no arguments)
 	"UnstuckRequest", -- C->S: stuck in the world, back to the own base (no arguments)
 	"UnstuckStatus", -- S->C: (code: string, seconds: number?) Wait, Done, Cooldown, Moved, Combat, Flag, Carrying, Down, NotNow
 	"RequestDailyReward", -- C->S: ask for today's daily login reward state (no arguments, L13)
@@ -204,6 +209,7 @@ local REMOTE_NAMES: { RemoteName } = {
 	"GroupResult", -- S->C: GroupResultPayload
 	"InventoryChanged", -- S->C: InventoryPayload (full snapshot, small enough for MVP)
 	"RequestInventory", -- C->S: ask for the inventory snapshot (controller start)
+	"ItemBroken", -- S->C: (itemId: string) a tool, weapon or armor of this player wore out
 	"GatherFeedback", -- S->C: GatherFeedbackPayload
 	"LobbyStartRequest", -- C->S: start-mode choice (Immediate or WaitForPlayers)
 	"SoloStart", -- C->S: start Solo Mode from its own circle (no arguments)

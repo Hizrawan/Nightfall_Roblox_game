@@ -864,3 +864,7 @@ Owner decisions (24 Dec 2026): matches keep no night limit and no higher player 
 a downed player may be carried without limit while in the server, one who left cannot be picked up and vanishes when put down; the castle stays empty; the Medkit
 (`ShopConfig.ReviveId`, a Revive Now token, R$ 10) is the only paid item that is not a cosmetic. Products: `docs/ROBUX_PRODUCTS.md`. The Medkit model stands beside
 the patient during a revive.
+
+Down menu, broken items (24 Dec 2026, played in Studio with ONE player; watching a real teammate and the live teleport not tested): `DownMenuService` = watch the own team
+(attribute `Spectating`, `AddReplicationFocus`) and return to the lobby with most friends / players (`LobbyPick`, MemoryStore `Lobbies_v1`); `ItemBrokenUI` + remote
+`ItemBroken`; melee reaches at most `Combat.MeleeVerticalReach` up or down. Rules: `docs/DISTRICTS.md`.

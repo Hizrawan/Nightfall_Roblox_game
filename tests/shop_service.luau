@@ -373,7 +373,11 @@ do
 		if offer.featured then
 			featuredCount += 1
 		end
-		if offer.currency == "Robux" and offer.forSale then
+		if
+			offer.currency == "Robux"
+			and offer.forSale
+			and offer.itemId ~= RealShopConfig.ReviveId -- has its own product id
+		then
 			robuxForSale += 1
 		end
 	end
@@ -749,7 +753,7 @@ do
 	a.control.promptFails = false
 end
 do
-	-- the real config has no products yet: nothing can be prompted
+	-- the cosmetics of the real config have no products yet: nothing can be prompted
 	local backend = newBackendSeparate()
 	local a = newServer("A", backend, { realConfig = true })
 	local p = a.joinPlayer(1)
@@ -763,7 +767,11 @@ do
 	end)
 	local forSale = 0
 	for _, offer in a.shopPayloads(p)[1].offers do
-		if offer.currency == "Robux" and offer.forSale then
+		if
+			offer.currency == "Robux"
+			and offer.forSale
+			and offer.itemId ~= RealShopConfig.ReviveId -- has its own product id
+		then
 			forSale += 1
 		end
 	end

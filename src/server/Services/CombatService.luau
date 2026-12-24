@@ -256,6 +256,7 @@ local function findTarget(
 				local delta = otherRoot.Position - root.Position
 				if
 					delta.Magnitude <= bestDistance
+					and math.abs(delta.Y) <= CONFIG.MeleeVerticalReach
 					and CombatMath.InArc(look.X, look.Z, delta.X, delta.Z, arcDegrees)
 					and clearPath(root.Position, otherRoot.Position)
 				then

@@ -63,6 +63,7 @@ local SERVICE_ORDER: { string } = {
 	"ShopService", -- L8: lobby shop; no DataStore of its own; uses Cosmetic, Progression, Session and Telemetry; owns the game's only ProcessReceipt
 	"DownService", -- down, revive, carry; uses Combat, District, Group, Inventory, Match, Progression, Session, Shop and Spawn
 	"UnstuckService", -- uses Combat and Session; the way out for a stuck player
+	"DownMenuService", -- uses Down, Group and Match; watch the team or return to a lobby while down
 	"TeamTrackService", -- uses Down, Group and Session; tells a team where its members are (compass)
 	"ClassService", -- L12: classes; uses Inventory, Progression, Session, Shop and Telemetry; core services read it through Systems/ClassModifiers
 	"TutorialService", -- L9: listens only; uses Progression, Reward, Cosmetic, Session, Resource, Crafting, Base, Building, Monster, NightRecord and Telemetry

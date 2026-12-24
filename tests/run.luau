@@ -8,6 +8,7 @@ local SurvivalMath = require("../src/shared/SurvivalMath")
 local CombatMath = require("../src/shared/CombatMath")
 local ProgressionData = require("../src/shared/ProgressionData")
 local RewardMath = require("../src/shared/RewardMath")
+local LobbyPick = require("../src/shared/LobbyPick")
 local LootMath = require("../src/shared/LootMath")
 local ResourceConfig = require("../src/shared/ResourceConfig")
 
@@ -647,6 +648,25 @@ do
 	end
 	check("each axe keeps its durability", table.concat(axes, ",") == "5,90,40")
 	check("materials still stack", #bag == 5 and amounts.Wood == 7 and amounts.Stone == 2)
+end
+
+-- LobbyPick: friends first, then the fullest lobby, never a full one.
+do
+	local small = { id = "small", players = { 1, 2 }, max = 24 }
+	local big = { id = "big", players = { 3, 4, 5 }, max = 24 }
+	local full = { id = "full", players = { 6, 7 }, max = 2 }
+	check("lobby: most players", LobbyPick.Best({ small, big }, {}) == "big")
+	check("lobby: friends win", LobbyPick.Best({ small, big }, { [1] = true }) == "small")
+	check(
+		"lobby: more friends win",
+		LobbyPick.Best({ small, big }, { [1] = true, [3] = true, [4] = true }) == "big"
+	)
+	check(
+		"lobby: same friends, more players",
+		LobbyPick.Best({ small, big }, { [1] = true, [3] = true }) == "big"
+	)
+	check("lobby: full is skipped", LobbyPick.Best({ full, small }, { [6] = true }) == "small")
+	check("lobby: none", LobbyPick.Best({ full }, {}) == nil)
 end
 
 print(`{passed} passed, {failed} failed`)

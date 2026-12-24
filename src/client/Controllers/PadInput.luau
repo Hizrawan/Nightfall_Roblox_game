@@ -43,7 +43,13 @@ local MAP: { [ContextName]: { [string]: Enum.KeyCode } } = {
 		Emote2 = Enum.KeyCode.DPadUp,
 		Emote3 = Enum.KeyCode.DPadRight,
 	},
-	Down = { ReviveNow = Enum.KeyCode.ButtonY },
+	Down = {
+		ReviveNow = Enum.KeyCode.ButtonY,
+		Spectate = Enum.KeyCode.ButtonX, -- and back
+		PreviousMate = Enum.KeyCode.ButtonL1,
+		NextMate = Enum.KeyCode.ButtonR1,
+		LeaveMatch = Enum.KeyCode.ButtonB,
+	},
 }
 
 local contexts: { [string]: InputContext } = {}

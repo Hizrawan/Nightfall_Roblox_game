@@ -45,7 +45,7 @@ Built on the Input Action System: one `InputContext` per situation, made on the 
 | Building | R2 place (hold = keep placing), L2 turn, L1 / R1 piece, Y remove, B done |
 | Panel | stick / D-pad choose, A press, B close |
 | Lobby | D-pad left / up / right = emotes |
-| Down | Y = Revive now |
+| Down | Y = Revive now, X = watch the team / back, L1 / R1 = other teammate, B twice = return to lobby |
 
 A = jump, X and Y = prompts, right stick = camera are left to Roblox.
 

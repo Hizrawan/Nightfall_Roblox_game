@@ -63,6 +63,7 @@ local GameConfig = {
 		RejoinRefreshSeconds = 60,
 		DefeatReturnSeconds = 12, -- a team that lost goes back to a lobby after this
 		TeleportAttempts = 5,
+		LobbyListSeconds = 20, -- how often a lobby server lists itself for players who come back
 	},
 
 	-- Speed / teleport check (Systems/MoveGuard). Movement is simulated by the client, so the server measures it.
@@ -339,6 +340,9 @@ local GameConfig = {
 		-- slightly behind the client, and a target keeps moving during the wind-up. Both values
 		-- only ever widen a hit, never create one out of nothing. PROPOSED, tune by playtest.
 		RangeTolerance = 2.5, -- studs added to every melee range / ray length check
+		-- Highest step up / down a melee swing reaches (one storey is Building.WallHeight = 8), so a
+		-- swing on the second floor misses whoever stands below. Stairs and slopes stay hittable.
+		MeleeVerticalReach = 4.5,
 		ArcToleranceDegrees = 45, -- extra cone used only when the aimed direction found nothing
 		AimOriginHeight = 1.4, -- studs above the root: where a ranged shot leaves the character
 		RespawnMinEnemyDistance = 80, -- from the killer and every hostile player (GDD 12.2)
@@ -403,7 +407,7 @@ local GameConfig = {
 		CarryOffset = { X = 0.95, Y = 2.2, Z = 0.1, Yaw = 180 }, -- hips on the right shoulder (fits the clips)
 		VoidY = -30, -- fell off the map: lies in the own district instead
 		SoloFreeRevives = 1, -- free Revive Now per solo player per session; a team gets none (token or product below)
-		ReviveProductId = 0, -- Developer Product "Revive Now", also the Medkit in the shop; 0 = not on sale yet
+		ReviveProductId = 3751357119, -- Developer Product "Medkit (Revive Now)", also in the shop; 0 = not on sale
 		RevivePrice = 10, -- R$ shown in the shop; keep it equal to the price of the product
 		RevivePriceBefore = 45, -- shown crossed out next to it; 0 = no crossed-out price
 	},

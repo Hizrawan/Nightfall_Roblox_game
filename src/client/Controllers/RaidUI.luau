@@ -55,7 +55,16 @@ function RaidUI.Start()
 	end)
 	Remotes.get("BossAlert").OnClientEvent
 		:Connect(function(event: string, defId: string, teamName: string?)
-			show(Locale.format("boss." .. event, Locale.get("monster." .. defId), teamName or ""))
+			-- Solo Mode has no alliance to join or share with.
+			local solo = workspace:GetAttribute("SoloMode") == true
+				and (event == "Spawned" or event == "Defeated")
+			show(
+				Locale.format(
+					(if solo then "boss.solo." else "boss.") .. event,
+					Locale.get("monster." .. defId),
+					teamName or ""
+				)
+			)
 			if event == "Spawned" or event == "Marching" then
 				WorldSound.PlaySpec(SoundConfig.Combat.BossRoar)
 			end
