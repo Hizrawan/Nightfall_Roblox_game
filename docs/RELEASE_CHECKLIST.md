@@ -19,7 +19,7 @@ Status: draf pertama, belum dijalankan. Ikuti urutan ini setiap kali publish. Ce
 - [ ] Baca log `[Telemetry]`: Heartbeat rata-rata stabil, Instance tidak naik terus antar sesi.
 
 ## C. Pengaturan Creator Hub / Game Settings
-- [ ] Max Players per server (GDD P-01: 16-24), Min untuk start 1 (`GameConfig.Lobby.MinPlayers`).
+- [ ] Max Players per server: 24 or more (lobby size; a match never gets more than 24), Min untuk start 1 (`GameConfig.Lobby.MinPlayers`).
 - [ ] Security > "Enable Studio Access to API Services" hanya untuk uji Studio; di live DataStore otomatis aktif.
 - [ ] StreamingEnabled aktif (GDD Bab 22).
 - [ ] Privasi/akses: awal **Private** atau hanya teman/grup; buka bertahap.

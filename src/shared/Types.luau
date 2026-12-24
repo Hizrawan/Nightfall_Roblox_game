@@ -34,6 +34,7 @@ export type LobbyStatusPayload = {
 	minPlayers: number,
 	playersInZone: number,
 	waitForPlayers: number,
+	circleFull: boolean, -- nobody else fits into the start circle until its players have left for their match
 	waitingForPlayers: boolean,
 	countdownEndsAt: number?, -- workspace:GetServerTimeNow() timestamp
 	countdownMode: LobbyStartMode?,

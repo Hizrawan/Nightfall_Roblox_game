@@ -3,6 +3,8 @@
 Decided by the user (D) or chosen while building (C, tunable).
 
 - D: 24 players, 12 districts, one team per district, teams of 1-4, so at most 12 groups. The leader picks the district after Start; unpicked = random.
+- D: the start circle holds one match: 24 players and 12 groups, first come first served, a team needs room for all its members (`DistrictMath.Admit`). Who does not
+  fit is walked out until the others have left for their match. Players without a group are put together at random. The lobby server itself may be bigger (60).
 - D: map 1500 x 1500 after `art/Isometric Fantasy Island Battlefield Map.png`. The mountain castle is built but EMPTY for now (later: legendary loot).
 - D: every district has its own theme; resources and chests are the same per district. C: 12 districts on one ring (radius 590), so all are equally far from the
   centre. C: the placeholder shop stands in the central arena, because "middle of the map" is also the only spot that is fair to all twelve.
@@ -74,7 +76,7 @@ require(game.ServerStorage.Tools.IslandBuilder).build() -- terrain and scenery; 
 
 ## Before release
 
-- Game Settings / Creator Hub: 24 players per server.
+- Game Settings / Creator Hub: 24 or more players per server (lobby size).
 - Create the Developer Product "Revive Now" and put its id in `GameConfig.Down.ReviveProductId` (0 = button and shop say "soon"), see `docs/ROBUX_PRODUCTS.md`.
 
 - A beaten team waits in the lobby of the same server until the last team leaves; there is no time limit on that.

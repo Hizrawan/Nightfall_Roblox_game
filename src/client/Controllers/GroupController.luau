@@ -16,6 +16,7 @@ local lobbyStatus: Types.LobbyStatusPayload = {
 	minPlayers = GameConfig.Lobby.MinPlayers,
 	playersInZone = 0,
 	waitForPlayers = GameConfig.Lobby.WaitForPlayers,
+	circleFull = false,
 	waitingForPlayers = false,
 	countdownEndsAt = nil,
 	countdownMode = nil,

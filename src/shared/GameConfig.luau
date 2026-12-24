@@ -323,7 +323,7 @@ local GameConfig = {
 
 	Social = {
 		TeamCapacity = 4,
-		MaxPlayers = 24, -- per session; also set it as the server size in the experience settings
+		MaxPlayers = 24, -- per match and in the start circle; the server size of the experience may be bigger (a lobby)
 		MaxGroups = 12, -- teams and solo players together: one per district
 		TeamNameMinLength = 3,
 		TeamNameMaxLength = 20,

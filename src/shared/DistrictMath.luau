@@ -25,6 +25,43 @@ function DistrictMath.Distribute(
 	return groups, left
 end
 
+export type Arrival = { userId: number, groupId: string?, size: number } -- size = members of the group (1 without one)
+
+-- Who may stay in the start circle, first come first served. A team takes the places of all its members, because the
+-- whole team is sent; players without a group are put together later, so they need room in the free groups.
+-- Returns who has to leave, and whether not even one more player without a group would fit.
+function DistrictMath.Admit(
+	arrivals: { Arrival },
+	maxPlayers: number,
+	maxGroups: number,
+	capacity: number
+): ({ number }, boolean)
+	local rejected: { number } = {}
+	local seen: { [string]: boolean } = {}
+	local heads, groups, loose = 0, 0, 0
+	local function fits(size: number, newGroups: number, newLoose: number): boolean
+		return heads + size <= maxPlayers
+			and loose + newLoose <= (maxGroups - groups - newGroups) * capacity
+	end
+	for _, arrival in arrivals do
+		local groupId = arrival.groupId
+		if groupId and seen[groupId] then
+			continue
+		end
+		if groupId and fits(arrival.size, 1, 0) then
+			seen[groupId] = true
+			heads += arrival.size
+			groups += 1
+		elseif not groupId and fits(1, 0, 1) then
+			heads += 1
+			loose += 1
+		else
+			table.insert(rejected, arrival.userId)
+		end
+	end
+	return rejected, not fits(1, 0, 1)
+end
+
 -- Gives every group without a district one of the free ones. `picked` = groupId -> district index.
 -- `roll(n)` returns 1..n. Groups are handled in the order given; with more groups than districts the rest get none.
 function DistrictMath.Assign(

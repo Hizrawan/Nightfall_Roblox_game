@@ -22,6 +22,7 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local LobbyBuilder = require(ServerScriptService.Systems.LobbyBuilder)
+local DistrictMath = require(ReplicatedStorage.Shared.DistrictMath)
 local MatchMode = require(ServerScriptService.Systems.MatchMode)
 local MatchServer = require(ServerScriptService.Systems.MatchServer)
 local MoveGuard = require(ServerScriptService.Systems.MoveGuard)
@@ -59,6 +60,8 @@ local waitingForPlayers = false
 local countdownToken = 0
 local spectators: { [number]: boolean } = {}
 local lastZonePlayerCount = -1
+local lastCircleFull = false
+local circleArrivals: { Player } = {} -- in the start circle, first come first
 
 local stateRemote: RemoteEvent
 local requestRemote: RemoteEvent
@@ -110,8 +113,13 @@ local function countdownDuration(): number
 	return GameConfig.Lobby.CountdownDuration
 end
 
-local function isPlayerInBox(player: Player, zoneOffset: Vector3, zoneSize: Vector3): boolean
-	if player:GetAttribute("MovingToMatch") == true then
+local function isPlayerInBox(
+	player: Player,
+	zoneOffset: Vector3,
+	zoneSize: Vector3,
+	alsoMoving: boolean?
+): boolean
+	if not alsoMoving and player:GetAttribute("MovingToMatch") == true then
 		return false -- already on the way to a match server
 	end
 	local character = player.Character
@@ -142,6 +150,86 @@ local function countPlayersInStartZone(excluding: Player?): number
 	return count
 end
 
+-- Who has no place in the start circle, and whether it is full. Players on the way to their match keep their place
+-- until they are gone (`alsoMoving`).
+local function checkCircle(
+	alsoMoving: boolean,
+	excluding: Player?
+): ({ [number]: boolean }, boolean)
+	local lobby = WorldConfig.Lobby
+	local arrivals: { DistrictMath.Arrival } = {}
+	for _, player in circleArrivals do
+		if
+			player ~= excluding
+			and player.Parent == Players
+			and isPlayerInBox(player, lobby.ZoneOffset, lobby.ZoneSize, alsoMoving)
+		then
+			local group = GroupService.GetGroupOf(player)
+			table.insert(arrivals, {
+				userId = player.UserId,
+				groupId = if group then group.id else nil,
+				size = if group then #group.members else 1,
+			})
+		end
+	end
+	local social = GameConfig.Social
+	local rejected, full =
+		DistrictMath.Admit(arrivals, social.MaxPlayers, social.MaxGroups, social.TeamCapacity)
+	local out: { [number]: boolean } = {}
+	for _, userId in rejected do
+		out[userId] = true
+	end
+	return out, full
+end
+
+-- Keeps the order of arrival and sends everybody who does not fit back out of the circle.
+local function guardCircle()
+	local lobby = WorldConfig.Lobby
+	local present: { Player } = {}
+	for _, player in circleArrivals do
+		if
+			player.Parent == Players
+			and isPlayerInBox(player, lobby.ZoneOffset, lobby.ZoneSize, true)
+		then
+			table.insert(present, player)
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		if
+			not table.find(present, player)
+			and isPlayerInBox(player, lobby.ZoneOffset, lobby.ZoneSize, true)
+		then
+			table.insert(present, player)
+		end
+	end
+	circleArrivals = present
+	local rejected = checkCircle(true)
+	for index = #present, 1, -1 do
+		local player = present[index]
+		if rejected[player.UserId] and player:GetAttribute("MovingToMatch") ~= true then
+			table.remove(present, index)
+			SessionService.ExitLobbyZone(player)
+			resultRemote:FireClient(
+				player,
+				{
+					action = "LobbyStart",
+					ok = false,
+					reason = "CircleFull",
+				} :: Types.GroupResultPayload
+			)
+		end
+	end
+end
+
+-- Waiting mode starts: enough players, or the match has no room for one more (12 solo players for example).
+local function isCircleReady(playersInZone: number, excluding: Player?): boolean
+	if playersInZone >= fullLobby() then
+		return true
+	end
+	local _, full = checkCircle(false, excluding)
+	return full
+end
+
 local function buildLobbyStatus(
 	playerCount: number,
 	playersInZone: number
@@ -151,6 +239,7 @@ local function buildLobbyStatus(
 		minPlayers = minPlayers(),
 		playersInZone = playersInZone,
 		waitForPlayers = fullLobby(),
+		circleFull = lastCircleFull,
 		waitingForPlayers = waitingForPlayers,
 		countdownEndsAt = countdownEndsAt,
 		countdownMode = countdownMode,
@@ -159,6 +248,8 @@ end
 
 local function broadcastLobby(playerCount: number, playersInZone: number)
 	lastZonePlayerCount = playersInZone
+	local _, full = checkCircle(true)
+	lastCircleFull = full
 	lobbyRemote:FireAllClients(buildLobbyStatus(playerCount, playersInZone))
 end
 
@@ -209,12 +300,14 @@ local function evaluateLobby(excluding: Player?)
 	end
 	local playersInZone = countPlayersInStartZone(excluding)
 	if countdownEndsAt ~= nil then
-		local required = if countdownMode == "WaitForPlayers" then fullLobby() else minPlayers()
-		if playersInZone < required then
+		local ready = if countdownMode == "WaitForPlayers"
+			then isCircleReady(playersInZone, excluding)
+			else playersInZone >= minPlayers()
+		if not ready then
 			cancelCountdown()
 		end
 	end
-	if waitingForPlayers and playersInZone >= fullLobby() then
+	if waitingForPlayers and isCircleReady(playersInZone, excluding) then
 		startCountdown(countdownDuration(), "WaitForPlayers")
 		return
 	end
@@ -612,9 +705,16 @@ function SessionService.Start()
 
 	task.spawn(function()
 		while true do
-			task.wait(0.5)
-			if state == "Lobby" and countPlayersInStartZone(nil) ~= lastZonePlayerCount then
-				evaluateLobby(nil)
+			task.wait(0.25)
+			if state == "Lobby" and not MatchServer.IsMatch then
+				guardCircle()
+				local _, full = checkCircle(true)
+				if
+					full ~= lastCircleFull
+					or countPlayersInStartZone(nil) ~= lastZonePlayerCount
+				then
+					evaluateLobby(nil)
+				end
 			end
 		end
 	end)
@@ -700,6 +800,7 @@ end
 
 -- Lobby server: sends everybody in the start box, with their whole team, to a new match server. The lobby stays open.
 function SessionService.SendToMatch()
+	guardCircle() -- somebody may have walked in just now
 	local inZone: { Player } = {}
 	for _, player in Players:GetPlayers() do
 		if isPlayerInStartZone(player) then
@@ -707,7 +808,16 @@ function SessionService.SendToMatch()
 		end
 	end
 	safe("GroupService.AssignUnassigned", function()
-		GroupService.AssignUnassigned(inZone)
+		local taken: { [string]: boolean } = {}
+		local free = GameConfig.Social.MaxGroups
+		for _, player in inZone do
+			local group = GroupService.GetGroupOf(player)
+			if group and not taken[group.id] then
+				taken[group.id] = true
+				free -= 1
+			end
+		end
+		GroupService.AssignUnassigned(inZone, free)
 	end)
 	local moving: { Player } = {}
 	local entries: { MatchServer.RosterGroup } = {}

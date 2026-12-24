@@ -17,6 +17,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local GroupController = require(script.Parent.GroupController)
 local PhaseController = require(script.Parent.PhaseController)
 local PadInput = require(script.Parent.PadInput)
+local HudKit = require(script.Parent.HudKit)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -406,7 +407,9 @@ local function renderHint()
 			end
 		elseif not inZone and localPlayer:GetAttribute("InSoloZone") ~= true then
 			key = "nudge"
-			if lobby.playersInZone > 0 then
+			if lobby.circleFull then
+				text = Locale.get("lobby.circleFull")
+			elseif lobby.playersInZone > 0 then
 				text =
 					Locale.format("lobby.joinStartBox", lobby.playersInZone, lobby.waitForPlayers)
 			elseif GroupController.GetState().mine == nil then
@@ -710,6 +713,10 @@ function LobbyUI.Start()
 				closeAndExit()
 			end
 		else
+			if result.reason == "CircleFull" then
+				HudKit.message(Locale.get("err.CircleFull"), true, 4) -- outside the circle: the panel is closed
+				return
+			end
 			showError(result.reason)
 			renderStatus()
 		end

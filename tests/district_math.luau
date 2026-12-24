@@ -91,6 +91,54 @@ check("12 players play solo", #groups == 12 and #groups[1] == 1)
 groups = DistrictMath.Distribute(ids(24), 12, 4)
 check("24 players make pairs", #groups == 12 and #groups[12] == 2)
 
+-- The start circle: at most 24 players and 12 groups, first come first served.
+local function loose(n, from)
+	local out = {}
+	for i = 1, n do
+		out[i] = { userId = (from or 0) + i, size = 1 }
+	end
+	return out
+end
+local out, full = DistrictMath.Admit(loose(24), 24, 12, 4)
+check("circle: 24 fit and it is full", #out == 0 and full)
+out, full = DistrictMath.Admit(loose(23), 24, 12, 4)
+check("circle: 23 leaves a place", #out == 0 and not full)
+out = DistrictMath.Admit(loose(26), 24, 12, 4)
+check("circle: the last two go out", #out == 2 and out[1] == 25 and out[2] == 26)
+local list = {}
+for i = 1, 12 do
+	list[i] = { userId = i, groupId = "solo" .. i, size = 1 }
+end
+out, full = DistrictMath.Admit(list, 24, 12, 4)
+check("circle: 12 solo groups are full", #out == 0 and full)
+table.insert(list, { userId = 13, size = 1 })
+out = DistrictMath.Admit(list, 24, 12, 4)
+check("circle: no group left for one more", #out == 1 and out[1] == 13)
+list = loose(22)
+table.insert(list, { userId = 50, groupId = "team", size = 4 })
+table.insert(list, { userId = 60, size = 1 })
+out = DistrictMath.Admit(list, 24, 12, 4)
+check("circle: a team needs room for everybody", #out == 1 and out[1] == 50)
+list = loose(20)
+table.insert(list, { userId = 50, groupId = "team", size = 4 })
+table.insert(list, { userId = 51, groupId = "team", size = 4 })
+out, full = DistrictMath.Admit(list, 24, 12, 4)
+check("circle: teammates share the places of their team", #out == 0 and full)
+-- Whoever is admitted always fits into the match.
+for solos = 0, 12 do
+	list = {}
+	for i = 1, solos do
+		list[i] = { userId = i, groupId = "solo" .. i, size = 1 }
+	end
+	for _, arrival in loose(30, 100) do
+		table.insert(list, arrival)
+	end
+	out = DistrictMath.Admit(list, 24, 12, 4)
+	local stay = #list - #out - solos
+	local _, left = DistrictMath.Distribute(ids(stay), 12 - solos, 4)
+	check(`circle: {solos} solos, nobody is left behind`, #left == 0 and stay + solos <= 24)
+end
+
 local function one()
 	return 1
 end

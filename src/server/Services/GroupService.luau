@@ -603,8 +603,9 @@ function GroupService.LockAll()
 end
 
 -- Players who never chose play Solo while there are districts left, otherwise they are put together in teams.
+-- Who ends up together is random. `free` = groups that may still be made (a lobby server knows how many fit in the match).
 -- Returns the players who did not fit; they wait in the lobby.
-function GroupService.AssignUnassigned(players: { Player }): { Player }
+function GroupService.AssignUnassigned(players: { Player }, free: number?): { Player }
 	local ids: { number } = {}
 	local byId: { [number]: Player } = {}
 	for _, player in players do
@@ -613,8 +614,12 @@ function GroupService.AssignUnassigned(players: { Player }): { Player }
 			byId[player.UserId] = player
 		end
 	end
-	local made, left =
-		DistrictMath.Distribute(ids, groupLimit - countGroups(), GameConfig.Social.TeamCapacity)
+	Random.new():Shuffle(ids)
+	local made, left = DistrictMath.Distribute(
+		ids,
+		math.max(0, free or groupLimit - countGroups()),
+		GameConfig.Social.TeamCapacity
+	)
 	for _, members in made do
 		local leader = byId[members[1]]
 		local group = addGroup(if #members == 1 then "Solo" else "Team", leader.DisplayName, leader)
