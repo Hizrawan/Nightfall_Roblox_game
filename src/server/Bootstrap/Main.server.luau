@@ -47,11 +47,9 @@ local SERVICE_ORDER: { string } = {
 	"VictoryService",
 	"ExtractionService", -- uses Group, Inventory, Match, Spawn and Victory; the escape boat
 	"CaptureFlagService", -- uses Base, Combat, Group, Inventory, Phase and Victory; flags of active bases
-	"RecruitmentService", -- uses Alliance, Base, Combat, Group and Spawn; PvP defeat choice
-	"SurrenderService", -- uses Group, Recruitment and Victory
 	"PlayerStatsService", -- DataStore only; permanent counters
 	"ProgressionService", -- DataStore only (L1); meta-game data with a session lock. Meta services (L2+) load after it
-	"NightRecordService", -- uses Base, Building, Combat, Group, Monster, Phase, PlayerStats, Recruitment, Resource and Victory
+	"NightRecordService", -- uses Base, Building, Combat, Group, Monster, Phase, PlayerStats, Resource and Victory
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
 	"TelemetryService", -- observer only (M18): perf samples + phase/death log; reads Phase, Combat, Session
 	"LiveOpsService", -- L11: events + remote config; own DataStore (LiveOps_v1); RewardService asks it for multipliers, so it loads before
@@ -64,6 +62,7 @@ local SERVICE_ORDER: { string } = {
 	"LeaderboardService", -- L6: listens only; reads PlayerStats and Progression, writes OrderedDataStores; uses Combat, Crafting, Group, Phase, Resource, Reward, Session, Victory, Building
 	"ShopService", -- L8: lobby shop; no DataStore of its own; uses Cosmetic, Progression, Session and Telemetry; owns the game's only ProcessReceipt
 	"DownService", -- down, revive, carry; uses Combat, District, Group, Inventory, Match, Progression, Session, Shop and Spawn
+	"UnstuckService", -- uses Combat and Session; the way out for a stuck player
 	"TeamTrackService", -- uses Down, Group and Session; tells a team where its members are (compass)
 	"ClassService", -- L12: classes; uses Inventory, Progression, Session, Shop and Telemetry; core services read it through Systems/ClassModifiers
 	"TutorialService", -- L9: listens only; uses Progression, Reward, Cosmetic, Session, Resource, Crafting, Base, Building, Monster, NightRecord and Telemetry

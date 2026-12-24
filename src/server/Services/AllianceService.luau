@@ -1,7 +1,7 @@
 --!strict
 -- AllianceService (docs/DISTRICTS.md): a boss opens ONE alliance for the whole match. Every team is asked; any member
 -- may answer for the team. Teams that joined cannot hurt each other or any base (player attribute `Allied`), and only
--- they can hurt the boss and get its loot. A team that leaves cannot come back for this boss. The boss dying or leaving
+-- they can hurt the boss and get its reward. A team that leaves cannot come back for this boss. The boss dying or leaving
 -- ends the alliance. With a single team left there is nobody to ask, so it is in automatically.
 
 local Players = game:GetService("Players")
@@ -56,8 +56,8 @@ local function countGroups(): number
 end
 
 local function onBoss(event: string, defId: string)
-	if not open then
-		return
+	if not open or event == "Coming" or event == "Marching" then
+		return -- nothing changes for the teams
 	end
 	table.clear(answers)
 	if event == "Spawned" then

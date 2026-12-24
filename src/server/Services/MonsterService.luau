@@ -30,18 +30,22 @@ local LootConfig = require(ReplicatedStorage.Shared.LootConfig)
 local LootMath = require(ReplicatedStorage.Shared.LootMath)
 local MonsterConfig = require(ReplicatedStorage.Shared.MonsterConfig)
 local MonsterMath = require(ReplicatedStorage.Shared.MonsterMath)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local BaseService = require(ServerScriptService.Services.BaseService)
 local BuildingService = require(ServerScriptService.Services.BuildingService)
 local GroupService = require(ServerScriptService.Services.GroupService)
+local InventoryService = require(ServerScriptService.Services.InventoryService)
 local LootService = require(ServerScriptService.Services.LootService)
 local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local PhaseService = require(ServerScriptService.Services.PhaseService)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local Sight = require(ServerScriptService.Systems.Sight)
+local MatchMode = require(ServerScriptService.Systems.MatchMode)
+local MoveGuard = require(ServerScriptService.Systems.MoveGuard)
 
 local CONFIG = GameConfig.Monsters
 local TAG = "Monster"
@@ -76,7 +80,12 @@ type Monster = {
 	lastSeen: Vector3?,
 	lastSeenAt: number,
 	threat: { [number]: number },
-	fighters: { [number]: boolean }, -- everybody who ever hurt it (boss loot and stats)
+	fighters: { [number]: number }, -- damage by everybody who ever hurt it (boss stats)
+	startHp: number, -- HP it appeared with
+	moveAt: number, -- when it sets off for the next base (boss)
+	marchLeft: number?, -- studs to that base a second ago
+	marching: string?, -- id of the base it is on its way to or at (boss)
+	arrived: boolean?, -- it is at that base
 	lastAttacker: number?,
 	nextAttack: number,
 	staggerUntil: number, -- stunned until this os.clock (heavy hits interrupt attacks / movement)
@@ -131,6 +140,8 @@ local nextHostileSpawn = 0
 local nextAnimalSpawn = 0
 local nextDespawn = 0
 local bossNight = 0 -- last night whose boss has already appeared
+local warnedNight = 0 -- last night whose boss has been announced
+local bossPlan = MonsterMath.NewBossPlan(CONFIG.Boss.FirstNight, CONFIG.Boss.NightInterval)
 
 -- Melee ranges were tuned from centre to centre; the body box starts about this much closer.
 local BODY_REACH = 1.2
@@ -141,10 +152,12 @@ local MonsterService = {}
 -- monsterKills from this.
 MonsterService.MonsterKilled = Signal.new()
 
--- Fires (event: "Spawned" | "Defeated" | "Left", defId: string) for boss monsters (RaidService).
+-- Fires (event: "Coming" | "Spawned" | "Marching" | "Defeated" | "Left", defId: string, teamName: string?) for boss monsters (RaidService).
 MonsterService.BossEvent = Signal.new()
 
 local bossGate: ((Player) -> boolean)? = nil
+local bossVisits: { [string]: number } = {} -- groupId -> how often a boss came to their base in this match
+local rewardBalance: { [number]: number } = {} -- UserId -> boss weapons minus trophies received in this match
 
 --------------------------------------------------------------------------------------------------
 -- Helpers
@@ -434,13 +447,28 @@ local function removeMonster(m: Monster, destroy: boolean?, destroyDelay: number
 	end
 end
 
+-- Solo Mode: night monsters get stronger every night (of a boss only the damage). 1 in every other match.
+local function nightPower(def: MonsterDef): number
+	if def.Kind ~= "Monster" or not MatchMode.IsSolo() then
+		return 1
+	end
+	local phase = PhaseService.GetPhase()
+	local rules = GameConfig.SoloMode
+	return MonsterMath.NightPower(
+		if phase then phase.night else 1,
+		rules.MonsterPowerPerNight,
+		rules.MaxMonsterPower
+	)
+end
+
 local function spawnMonster(
 	def: MonsterDef,
 	position: Vector3,
 	pinned: boolean?,
 	maxHealth: number?
 ): Monster
-	local maxHp = maxHealth or def.MaxHealth
+	-- `maxHealth` (a boss) is final: Solo Mode does not raise it further.
+	local maxHp = maxHealth or math.floor(def.MaxHealth * nightPower(def) + 0.5)
 	nextId += 1
 	local t = os.clock()
 	local model = acquireModel(def)
@@ -489,6 +517,8 @@ local function spawnMonster(
 		lastSeenAt = 0,
 		threat = {},
 		fighters = {},
+		startHp = maxHp,
+		moveAt = t + CONFIG.Boss.ArenaSeconds,
 		nextAttack = 0,
 		staggerUntil = 0,
 		busyUntil = 0,
@@ -519,7 +549,7 @@ local function spawnMonster(
 	return m
 end
 
-local function dropLoot(m: Monster, killer: Player?, groupId: string?, spread: Vector3?)
+local function dropLoot(m: Monster, killer: Player?)
 	-- L12: Hunter gets more Food from what they kill.
 	local foodBonus = if killer then ClassModifiers.Get(killer, "FoodDrop") else 0
 	local items: { Types.ItemStack } = {}
@@ -542,9 +572,49 @@ local function dropLoot(m: Monster, killer: Player?, groupId: string?, spread: V
 		})
 	end
 	if #items > 0 then
-		local at = m.root.Position + (spread or Vector3.zero)
+		local at = m.root.Position
 		local ground = GroundProbe.Cast(at.X, at.Z)
-		LootService.Drop(if ground then ground.Position else at, items, groupId)
+		LootService.Drop(if ground then ground.Position else at, items)
+	end
+end
+
+-- A boss leaves no loot bag: every player of the alliance gets one item straight into the bag (docs/BOSS_MONSTERS.md).
+-- What does not fit lies next to the player, for their own team only.
+local function rewardAlliance(m: Monster)
+	local reward = m.def.Reward
+	if not reward then
+		return
+	end
+	local entries: { LootMath.RewardEntry } = {}
+	for _, player in Players:GetPlayers() do
+		local group = GroupService.GetGroupOf(player)
+		if group and (not bossGate or bossGate(player)) then
+			table.insert(entries, {
+				id = player.UserId,
+				team = group.id,
+				balance = rewardBalance[player.UserId] or 0,
+			})
+		end
+	end
+	local weapon = LootMath.SplitReward(entries, function(): number
+		return rng:NextNumber()
+	end)
+	for _, entry in entries do
+		local player = Players:GetPlayerByUserId(entry.id)
+		local itemId = if weapon[entry.id] then reward.Weapon else reward.Trophy
+		local item = ItemConfig.Get(itemId)
+		if player and item then
+			rewardBalance[entry.id] = entry.balance + (if weapon[entry.id] then 1 else -1)
+			local stack: Types.ItemStack = { id = itemId, qty = 1, durability = item.MaxDurability }
+			local fits = InventoryService.AddStack(player, stack) > 0
+			local character = player.Character
+			if not fits then
+				local at = if character then character:GetPivot().Position else m.root.Position
+				local ground = GroundProbe.Cast(at.X, at.Z)
+				LootService.Drop(if ground then ground.Position else at, { stack }, entry.team)
+			end
+			Remotes.get("BossReward"):FireClient(player, itemId, fits)
+		end
 	end
 end
 
@@ -556,32 +626,23 @@ local function killMonster(m: Monster)
 	local killer = if killerId then Players:GetPlayerByUserId(killerId) else nil
 	local position = m.root.Position
 	if m.def.Boss then
-		-- One bag per team that fought, for that team only; every fighter gets the kill.
-		local byGroup: { [string]: Player } = {}
 		for userId in m.fighters do
 			local fighter = Players:GetPlayerByUserId(userId)
-			local group = if fighter then GroupService.GetGroupOf(fighter) else nil
-			if fighter and group and (not bossGate or bossGate(fighter)) then
-				byGroup[group.id] = fighter
-				if fighter ~= killer then
-					MonsterService.MonsterKilled:Fire(m.def.Id, fighter, position)
-				end
+			if fighter and fighter ~= killer then
+				MonsterService.MonsterKilled:Fire(m.def.Id, fighter, position)
 			end
 		end
-		local count = 0
-		for groupId, fighter in byGroup do
-			count += 1
-			local angle = count * math.pi * 2 / 5
-			local away = Vector3.new(math.cos(angle), 0, math.sin(angle)) * 9
-			dropLoot(m, fighter, groupId, away)
-		end
+		rewardAlliance(m)
 	else
 		dropLoot(m, killer)
 	end
-	ActionAnim.Monster(m.id, "MonsterDeath")
+	ActionAnim.Monster(m.id, "MonsterDeath", m.root.Position, m.def.Boss)
 	removeMonster(m, true, CONFIG.CorpseSeconds) -- a killed monster is never reused: its model is gone, not pooled
 	MonsterService.MonsterKilled:Fire(m.def.Id, killer, position)
 	if m.def.Boss then
+		if not m.pinned then
+			MonsterMath.BossKilled(bossPlan)
+		end
 		MonsterService.BossEvent:Fire("Defeated", m.def.Id)
 	end
 end
@@ -739,11 +800,20 @@ end
 -- Perception
 --------------------------------------------------------------------------------------------------
 
+-- Raid Active: every common night monster hunts (GameConfig.Monsters.NightHunt).
+local function hunting(def: MonsterDef): boolean
+	return def.Kind == "Monster" and not def.Boss and PhaseService.IsRaidActive()
+end
+
+local function leashOf(def: MonsterDef): number
+	return if hunting(def) then math.max(def.Leash, CONFIG.NightHunt.Leash) else def.Leash
+end
+
 local function canTarget(m: Monster, info: PlayerInfo): boolean
 	if not info.targetable then
 		return false
 	end
-	if m.def.AvoidsLight and isLit(info.position) then
+	if m.def.AvoidsLight and not hunting(m.def) and isLit(info.position) then
 		return false
 	end
 	return true
@@ -754,10 +824,13 @@ local function detectionOf(def: any, userId: number): number
 	local player = if def.Kind == "Monster" and not def.Boss
 		then Players:GetPlayerByUserId(userId)
 		else nil
+	local range = if hunting(def)
+		then math.max(def.Detection, CONFIG.NightHunt.Detection)
+		else def.Detection
 	if not player then
-		return def.Detection
+		return range
 	end
-	return def.Detection * (1 - ClassModifiers.Get(player, "StalkerDetectReduction"))
+	return range * (1 - ClassModifiers.Get(player, "StalkerDetectReduction"))
 end
 
 -- Best candidate by distance and threat. Hostile senses by radius (sight is verified in
@@ -770,7 +843,7 @@ local function acquireTarget(m: Monster, position: Vector3): PlayerInfo?
 	for _, info in snapshot do
 		if canTarget(m, info) then
 			local distance = (info.position - position).Magnitude
-			local threat = m.threat[info.userId] or 0
+			local threat = if def.Boss then 0 else m.threat[info.userId] or 0
 			local inRange: boolean
 			if def.Aggression == "Hostile" then
 				inRange = distance <= detectionOf(def, info.userId)
@@ -785,7 +858,7 @@ local function acquireTarget(m: Monster, position: Vector3): PlayerInfo?
 				inRange = distance <= def.ProvokeRadius
 					or (threat > 0 and distance <= def.Detection)
 			end
-			if inRange and flatDistance(info.position, m.home) <= def.Leash then
+			if inRange and flatDistance(info.position, m.home) <= leashOf(def) then
 				local score = MonsterMath.TargetScore(distance, threat, CONFIG.ThreatWeight)
 				if score < bestScore then
 					best, bestScore = info, score
@@ -893,13 +966,13 @@ local function retarget(m: Monster, t: number, position: Vector3)
 		local distance = (info.position - position).Magnitude
 		if
 			canTarget(m, info)
-			and distance <= def.Detection
-			and flatDistance(info.position, m.home) <= def.Leash
+			and distance <= detectionOf(def, info.userId)
+			and flatDistance(info.position, m.home) <= leashOf(def)
 		then
 			local crowd = if def.Boss then 0 else (rivals(m, info))
 			local score = MonsterMath.AggroScore(
 				distance,
-				m.threat[info.userId] or 0,
+				if def.Boss then 0 else m.threat[info.userId] or 0, -- a boss goes for the nearest player
 				CONFIG.ThreatWeight,
 				rules.MaxThreatBonus,
 				crowd,
@@ -975,8 +1048,8 @@ end
 local function sweepBuildings(m: Monster, radius: number)
 	local damage = (GameConfig.Raid.BreachDamage :: { [string]: number })[m.def.Id]
 	if damage and PhaseService.IsRaidActive() then
-		for _, piece in BuildingService.GetPiecesNear(m.root.Position, radius) do
-			BuildingService.DamagePiece(piece.id, damage, nil)
+		for _, id in BuildingService.GetPiecesNear(m.root.Position, radius) do
+			BuildingService.DamagePiece(id, damage, nil)
 		end
 	end
 end
@@ -995,7 +1068,12 @@ local function updateSlam(m: Monster, t: number): boolean
 			local activeBridge = bridge
 			if activeBridge then
 				for _, info in playersInReach(m, slam.Radius, 360) do
-					activeBridge.DamagePlayer(info.player, slam.Damage, m.def.Id)
+					MoveGuard.Bonus(info.player, slam.Push) -- the blow throws the player away
+					activeBridge.DamagePlayer(
+						info.player,
+						slam.Damage * nightPower(m.def),
+						m.def.Id
+					)
 				end
 			end
 			sweepBuildings(m, slam.Radius)
@@ -1016,7 +1094,7 @@ local function updateSlam(m: Monster, t: number): boolean
 	m.slamAt = t + slam.Windup
 	m.nextSlam = t + slam.Windup + slam.Cooldown
 	m.humanoid:MoveTo(m.root.Position)
-	ActionAnim.Monster(m.id, "MonsterSlam")
+	ActionAnim.Monster(m.id, "MonsterSlam", m.root.Position, m.def.Boss)
 	return true
 end
 
@@ -1035,7 +1113,7 @@ local function strikePiece(m: Monster, t: number, pieceId: string, at: Vector3, 
 	m.stuckPos = position
 	if t >= m.nextAttack then
 		m.nextAttack = t + GameConfig.Raid.BreachCooldown
-		ActionAnim.Monster(m.id, "MonsterAttack")
+		ActionAnim.Monster(m.id, "MonsterAttack", m.root.Position, m.def.Boss)
 		BuildingService.DamagePiece(pieceId, damage, nil)
 	end
 end
@@ -1075,8 +1153,7 @@ local function siege(m: Monster, t: number, position: Vector3): boolean
 	if not damage or not PhaseService.IsRaidActive() then
 		return false
 	end
-	local near = BuildingService.GetPiecesNear(position, GameConfig.Raid.SiegeRadius)
-	local target = near[1]
+	local target = BuildingService.GetNearestPiece(position, GameConfig.Raid.SiegeRadius)
 	if not target then
 		return false
 	end
@@ -1134,7 +1211,7 @@ HANDLERS.Detect = function(m, t, position)
 	local distance = (info.position - position).Magnitude
 	if
 		distance <= detectionOf(m.def, info.userId)
-		and (m.def.SeeksUnseen == true or sees(m, info))
+		and (m.def.SeeksUnseen == true or hunting(m.def) or sees(m, info))
 	then
 		m.lastSeen = info.position
 		m.lastSeenAt = t
@@ -1157,7 +1234,7 @@ HANDLERS.Chase = function(m, t, position)
 		toSearch(m, t)
 		return
 	end
-	if flatDistance(position, m.home) > def.Leash then
+	if flatDistance(position, m.home) > leashOf(def) then
 		toReturn(m, t)
 		return
 	end
@@ -1171,8 +1248,8 @@ HANDLERS.Chase = function(m, t, position)
 		return
 	end
 	if
-		(not visible and t - m.lastSeenAt > def.LoseSightSeconds)
-		or distance > def.Detection * def.LoseRangeFactor
+		(not visible and not hunting(def) and t - m.lastSeenAt > def.LoseSightSeconds)
+		or distance > detectionOf(def, info.userId) * def.LoseRangeFactor
 		or checkStuck(m, t)
 	then
 		toSearch(m, t)
@@ -1239,17 +1316,17 @@ HANDLERS.Attack = function(m, t, position)
 			local cleave = def.CleaveDegrees
 			if cleave then
 				for _, struck in playersInReach(m, def.AttackRange * 1.15, cleave) do
-					activeBridge.DamagePlayer(struck.player, def.Damage, def.Id)
+					activeBridge.DamagePlayer(struck.player, def.Damage * nightPower(def), def.Id)
 				end
 				sweepBuildings(m, def.AttackRange)
 			elseif distance <= def.AttackRange * 1.3 then
-				activeBridge.DamagePlayer(info.player, def.Damage, def.Id)
+				activeBridge.DamagePlayer(info.player, def.Damage * nightPower(def), def.Id)
 			end
 		end
 	elseif t >= m.nextAttack and distance <= def.AttackRange * 1.25 then
 		m.hitAt = t + def.AttackWindup
 		m.humanoid:MoveTo(position)
-		ActionAnim.Monster(m.id, "MonsterAttack")
+		ActionAnim.Monster(m.id, "MonsterAttack", m.root.Position, m.def.Boss)
 	elseif waiting then
 		local _, _, taken = rivals(m, info)
 		circle(m, info, position, taken)
@@ -1364,15 +1441,22 @@ end
 
 -- GDD 11.4: away from players (>= 60 studs) and out of their sight, outside safe zones and the
 -- area around claimed bases, on dry land. Zone weight is an acceptance roll per point.
--- `allowSeen` skips the sight rule (boss fallback on open ground).
-local function validSpawn(def: MonsterDef, point: Vector3, allowSeen: boolean?): Vector3?
+-- `allowSeen` skips the sight rule (boss fallback on open ground). `hunt` = an extra monster for a player with none
+-- around: closer to players and bases, on any ground kind.
+local function validSpawn(
+	def: MonsterDef,
+	point: Vector3,
+	allowSeen: boolean?,
+	hunt: boolean?
+): Vector3?
 	local rules = CONFIG.Spawn
+	local minDistance = if hunt then CONFIG.NightHunt.MinDistance - 5 else rules.MinPlayerDistance
 	local zone = WorldConfig.ZoneAt(point.X, point.Z)
 	if zone and zone.Safe then
 		return nil
 	end
 	local weight = zoneWeightFor(def, zone and zone.Kind or nil)
-	if weight <= 0 or rng:NextNumber() > weight then
+	if weight <= 0 or (not hunt and rng:NextNumber() > weight) then
 		return nil
 	end
 	local ground = GroundProbe.Cast(point.X, point.Z)
@@ -1394,7 +1478,7 @@ local function validSpawn(def: MonsterDef, point: Vector3, allowSeen: boolean?):
 			return nil
 		end
 	end
-	local margin = rules.NoSpawnMargin
+	local margin = if hunt then CONFIG.NightHunt.BaseMargin else rules.NoSpawnMargin
 	for _, offset in
 		{
 			Vector3.zero,
@@ -1410,7 +1494,7 @@ local function validSpawn(def: MonsterDef, point: Vector3, allowSeen: boolean?):
 	end
 	for _, info in snapshot do
 		local distance = (info.position - position).Magnitude
-		if distance < rules.MinPlayerDistance then
+		if distance < minDistance then
 			return nil
 		end
 		if
@@ -1420,11 +1504,11 @@ local function validSpawn(def: MonsterDef, point: Vector3, allowSeen: boolean?):
 		then
 			return nil
 		end
-		if distance > CONFIG.Despawn.FarDistance then
-			-- Housekeeping deletes anything beyond FarDistance within a second, so spawning here
-			-- would only burn the population target on a monster nobody ever sees.
-			return nil
-		end
+	end
+	if nearestPlayerDistance(position) > CONFIG.Despawn.FarDistance then
+		-- Housekeeping deletes anything this far from EVERY player within a second, so spawning here
+		-- would only burn the population target on a monster nobody ever sees.
+		return nil
 	end
 	return position
 end
@@ -1466,6 +1550,47 @@ local function trySpawnWild(def: MonsterDef)
 		if position then
 			spawnMonster(def, position)
 			return
+		end
+	end
+end
+
+-- Raid Active: a player with too few monsters around gets one more close by, hidden when possible.
+local function huntPlayers(night: number, pick: () -> MonsterDef)
+	local rules = CONFIG.NightHunt
+	local wanted = math.min(
+		rules.MaxNear,
+		math.floor(rules.MinNear + math.max(0, night - 1) * rules.MinNearPerNight)
+	)
+	for _, info in snapshot do
+		if counts.Monster >= CONFIG.Budget.Hostile then
+			return
+		end
+		if info.targetable then
+			local near = 0
+			for _, m in monsters do
+				if
+					m.def.Kind == "Monster"
+					and m.state ~= "Despawn"
+					and (m.root.Position - info.position).Magnitude <= rules.NearRadius
+				then
+					near += 1
+				end
+			end
+			if near < wanted then
+				local def = pick()
+				for attempt = 1, CONFIG.Spawn.Attempts do
+					local angle = rng:NextNumber(0, math.pi * 2)
+					local radius = rng:NextNumber(rules.MinDistance, rules.MaxDistance)
+					local point = info.position
+						+ Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
+					local position =
+						validSpawn(def, point, attempt > CONFIG.Spawn.Attempts / 2, true)
+					if position then
+						spawnMonster(def, position)
+						break
+					end
+				end
+			end
 		end
 	end
 end
@@ -1521,30 +1646,163 @@ local function despawnOne(kind: "Monster" | "Animal", t: number)
 	end
 end
 
--- One boss per boss night (GameConfig.Monsters.Boss). A failed attempt is retried every second for as
--- long as Raid Active lasts; at any other phase a surviving boss walks away.
-local function updateBoss(t: number)
+-- A spot for the boss in the Arena. The wishes (free space, no player on it) are dropped when the first half of the
+-- attempts did not find one, so a crowd waiting in the middle cannot keep it away.
+local function arenaSpot(): Vector3?
 	local rules = CONFIG.Boss
-	local phase = PhaseService.GetPhase()
-	if not phase or phase.name ~= "RaidActive" then
-		for _, m in monsters do
-			if m.def.Boss and not m.pinned and m.state ~= "Despawn" then
-				startDespawn(m, t)
-				MonsterService.BossEvent:Fire("Left", m.def.Id)
+	local arena = WorldConfig.GetZone("Arena")
+	local center = if arena then arena.Center else Vector2.zero
+	for attempt = 1, CONFIG.Spawn.Attempts * 2 do
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local radius = rules.ArenaRadius * math.sqrt(rng:NextNumber())
+		local ground = GroundProbe.Cast(
+			center.X + math.cos(angle) * radius,
+			center.Y + math.sin(angle) * radius
+		)
+		if
+			ground
+			and ground.Instance == workspace.Terrain
+			and ground.Material ~= Enum.Material.Water
+		then
+			local position = ground.Position
+			if attempt > CONFIG.Spawn.Attempts then
+				return position
 			end
+			local free = nearestPlayerDistance(position) >= rules.MinPlayerDistance
+			local middle = position + Vector3.new(0, rules.ClearRadius + 2, 0)
+			for _, part in workspace:GetPartBoundsInRadius(middle, rules.ClearRadius) do
+				free = free and not part.CanCollide
+			end
+			if free then
+				return position
+			end
+		end
+	end
+	return nil
+end
+
+-- The boss attacks the bases in turns, fought or not: next is the team with the fewest visits in this match.
+local function march(m: Monster, t: number)
+	local targets: { [string]: Types.BaseData } = {}
+	local options: { { id: string, visits: number, distance: number } } = {}
+	for _, group in GroupService.GetGroups() do
+		local base = BaseService.GetBaseOf(group)
+		if base and base.state == "Active" and base.id ~= m.marching then
+			targets[base.id] = base
+			table.insert(options, {
+				id = base.id,
+				visits = bossVisits[group.id] or 0,
+				distance = flatDistance(m.root.Position, base.claimPosition),
+			})
+		end
+	end
+	local id = MonsterMath.NextBossBase(options)
+	local base = if id then targets[id] else nil
+	if not base then
+		m.moveAt = t + CONFIG.Boss.BaseSeconds -- only one team left: it stays at their base
+		return
+	end
+	local group = GroupService.GetGroupById(base.ownerGroupId)
+	m.marching = base.id
+	m.arrived = false
+	m.marchLeft = nil
+	m.moveAt = t + CONFIG.Boss.MarchLimit
+	m.home = base.claimPosition
+	m.hitAt = nil
+	m.slamAt = nil
+	toReturn(m, t)
+	MonsterService.BossEvent:Fire("Marching", m.def.Id, if group then group.name else "?")
+end
+
+-- Once a second on the way to a base: fast, and over whatever blocks the way (trees, cliffs, water).
+local function keepMarching(m: Monster, t: number)
+	local rules = CONFIG.Boss
+	local position = m.root.Position
+	local left = flatDistance(position, m.home)
+	local before = m.marchLeft
+	m.marchLeft = left
+	if m.arrived then
+		return
+	end
+	if left <= m.def.Leash * 0.4 then
+		m.arrived = true
+		m.moveAt = t + rules.BaseSeconds
+		local base = BaseService.GetBaseById(m.marching :: string)
+		if base then
+			bossVisits[base.ownerGroupId] = (bossVisits[base.ownerGroupId] or 0) + 1
 		end
 		return
 	end
-	if not rules.Enabled or phase.night == bossNight or #snapshot == 0 then
+	if m.state ~= "Return" then
+		toReturn(m, t)
+	end
+	m.humanoid.WalkSpeed = m.def.Speed * rules.MarchSpeed
+	if not before or before - left >= rules.MarchProgress then
 		return
 	end
-	local waited = workspace:GetServerTimeNow() - phase.startedAt - rules.SpawnDelay
-	if waited < 0 then
+	local here = GroundProbe.Cast(position.X, position.Z)
+	local direction = flat(m.home - position).Unit
+	for step = 1, 4 do
+		local point = position + direction * rules.MarchLeap * step
+		local ground = GroundProbe.Cast(point.X, point.Z)
+		if ground and ground.Material ~= Enum.Material.Water then
+			local rise = ground.Position.Y - (if here then here.Position.Y else position.Y)
+			m.model:PivotTo(
+				m.model:GetPivot()
+					+ Vector3.new(point.X - position.X, rise + 1, point.Z - position.Z)
+			)
+			m.waypoints = nil
+			m.marchLeft = flatDistance(m.root.Position, m.home)
+			return
+		end
+	end
+end
+
+-- At most one boss per night (GameConfig.Monsters.Boss, MonsterMath.BossDue), announced when the night begins. At any
+-- phase but Raid Active a surviving boss walks away.
+local function updateBoss(t: number)
+	local rules = CONFIG.Boss
+	local phase = PhaseService.GetPhase()
+	local raid = phase ~= nil and phase.name == "RaidActive"
+	local where: Vector3? = nil
+	for _, m in monsters do
+		if m.def.Boss and m.state ~= "Despawn" then
+			if raid or m.pinned then
+				where = m.root.Position
+				if not m.pinned then
+					local base = if m.marching then BaseService.GetBaseById(m.marching) else nil
+					local gone = m.marching ~= nil and (base == nil or base.state ~= "Active")
+					if t >= m.moveAt or gone then
+						march(m, t)
+					elseif m.marching then
+						keepMarching(m, t)
+					end
+				end
+			else
+				startDespawn(m, t)
+				MonsterMath.BossLeft(bossPlan, m.hp)
+				MonsterService.BossEvent:Fire("Left", m.def.Id)
+			end
+		end
+	end
+	workspace:SetAttribute("BossPosition", where) -- CompassHUD
+	if not phase or not rules.Enabled or #snapshot == 0 then
 		return
 	end
-	local id =
-		MonsterMath.BossForNight(phase.night, rules.NightInterval, rules.Roster, rules.TestNights)
+	local coming = phase.name == "NightPreparation" and phase.night ~= warnedNight
+	if not coming and (not raid or phase.night == bossNight) then
+		return
+	end
+	if workspace:GetServerTimeNow() - phase.startedAt < rules.SpawnDelay then
+		return
+	end
+	local id = MonsterMath.BossDue(bossPlan, phase.night, rules.Roster)
 	if not id then
+		return
+	end
+	if coming then
+		warnedNight = phase.night
+		MonsterService.BossEvent:Fire("Coming", id)
 		return
 	end
 	local def = MonsterConfig.Get(id)
@@ -1553,23 +1811,19 @@ local function updateBoss(t: number)
 		warn(`[RAX] boss "{id}" is missing from MonsterConfig or has no Boss = true`)
 		return
 	end
-	for _ = 1, CONFIG.Spawn.Attempts do
-		local anchor = snapshot[rng:NextInteger(1, #snapshot)]
-		local angle = rng:NextNumber(0, math.pi * 2)
-		local radius = rng:NextNumber(rules.MinDistance, rules.MaxDistance)
-		local point = anchor.position
-			+ Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
-		local position = validSpawn(def, point, waited >= rules.SeenAfterSeconds)
-		if position then
-			bossNight = phase.night
-			local health =
-				MonsterMath.BossHealth(def.MaxHealth, #snapshot, rules.HealthPerExtraPlayer)
-			spawnMonster(def, position, false, health)
-			print(`[RAX] night {phase.night}: boss {id} spawned ({health} HP)`)
-			MonsterService.BossEvent:Fire("Spawned", id)
-			return
-		end
+	local position = arenaSpot()
+	if not position then
+		return -- again in a second
 	end
+	bossNight = phase.night
+	MonsterMath.BossAppeared(bossPlan, id, phase.night)
+	local health = MonsterMath.BossHealth(def.MaxHealth, rules.HealthGrowth, bossPlan.kills)
+	local boss = spawnMonster(def, position, false, health)
+	boss.hp = math.min(bossPlan.hp or health, health)
+	boss.startHp = boss.hp
+	boss.model:SetAttribute("Health", boss.hp)
+	print(`[RAX] night {phase.night}: boss {id} spawned ({boss.hp} / {health} HP)`)
+	MonsterService.BossEvent:Fire("Spawned", id)
 end
 
 -- Which archetype the next night spawn is (GameConfig.Monsters.Population.HostileMix).
@@ -1656,6 +1910,9 @@ local function populate(t: number)
 		end
 	end
 
+	if phase and PhaseService.IsRaidActive() then
+		huntPlayers(phase.night, pickHostile)
+	end
 	if activeHostile < hostileTarget and counts.Monster < CONFIG.Budget.Hostile then
 		if t >= nextHostileSpawn then
 			nextHostileSpawn = t + rules.HostileInterval
@@ -1762,6 +2019,11 @@ local function clearAll()
 	table.clear(torches)
 	campfiresAt = 0
 	bossNight = 0
+	warnedNight = 0
+	workspace:SetAttribute("BossPosition", nil)
+	bossPlan = MonsterMath.NewBossPlan(CONFIG.Boss.FirstNight, CONFIG.Boss.NightInterval)
+	table.clear(bossVisits)
+	table.clear(rewardBalance)
 end
 
 --------------------------------------------------------------------------------------------------
@@ -1869,14 +2131,14 @@ function MonsterService.Damage(
 	m.model:SetAttribute("Health", math.max(0, math.floor(m.hp)))
 	if attacker then
 		m.threat[attacker.UserId] = (m.threat[attacker.UserId] or 0) + amount
-		m.fighters[attacker.UserId] = true
+		m.fighters[attacker.UserId] = (m.fighters[attacker.UserId] or 0) + amount
 		m.lastAttacker = attacker.UserId
 	end
 	if m.hp <= 0 then
 		killMonster(m)
 		return true, true
 	end
-	ActionAnim.Monster(m.id, "MonsterHurt")
+	ActionAnim.Monster(m.id, "MonsterHurt", m.root.Position, m.def.Boss)
 	if stagger and stagger > 0 and not m.def.StaggerImmune then
 		local t = os.clock()
 		m.staggerUntil = math.max(m.staggerUntil, t + stagger)

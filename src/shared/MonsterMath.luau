@@ -70,27 +70,78 @@ function MonsterMath.AnimalTarget(
 	return math.clamp(math.floor((base + perPlayer * playerCount) * fraction + 0.5), 0, budget)
 end
 
--- Boss of `night`, or nil. `overrides[night]` wins (test nights); otherwise every `interval`-th
--- night takes the next roster entry in order, wrapping around.
-function MonsterMath.BossForNight(
-	night: number,
+-- Which boss comes when, for one match: on `first` and every `interval` nights after that. A boss that survives the night
+-- comes back on the next boss night with the HP it had left; only a kill moves on to the next roster entry.
+export type BossPlan = {
+	index: number, -- next roster entry
+	nextNight: number,
 	interval: number,
-	roster: { string },
-	overrides: { [number]: string }
-): string?
-	local override = overrides[night]
-	if override then
-		return override
-	end
-	if night <= 0 or interval <= 0 or #roster == 0 or night % interval ~= 0 then
-		return nil
-	end
-	return roster[(night // interval - 1) % #roster + 1]
+	pending: string?, -- appeared and was not killed yet
+	hp: number?, -- what the pending boss had left when it walked away
+	kills: number, -- bosses killed in this match: each new one is stronger
+}
+
+function MonsterMath.NewBossPlan(first: number, interval: number): BossPlan
+	return {
+		index = 1,
+		nextNight = if first > 0 then first else math.huge,
+		interval = interval,
+		pending = nil,
+		hp = nil,
+		kills = 0,
+	}
 end
 
--- Boss HP for the number of players on the island when it appears.
-function MonsterMath.BossHealth(base: number, playerCount: number, perExtraPlayer: number): number
-	return math.floor(base * (1 + math.max(playerCount - 1, 0) * perExtraPlayer) + 0.5)
+-- The boss that should appear in `night`, or nil. A missed boss night is made up the next one.
+function MonsterMath.BossDue(plan: BossPlan, night: number, roster: { string }): string?
+	if night <= 0 or night < plan.nextNight then
+		return nil
+	end
+	return plan.pending or roster[(plan.index - 1) % math.max(#roster, 1) + 1]
+end
+
+function MonsterMath.BossAppeared(plan: BossPlan, id: string, night: number)
+	plan.pending = id
+	plan.nextNight = if plan.interval > 0 then night + plan.interval else math.huge
+end
+
+function MonsterMath.BossLeft(plan: BossPlan, hp: number)
+	if plan.pending then
+		plan.hp = math.max(1, math.floor(hp))
+	end
+end
+
+function MonsterMath.BossKilled(plan: BossPlan)
+	plan.pending = nil
+	plan.hp = nil
+	plan.kills += 1
+	plan.index += 1
+end
+
+-- Full HP of a boss after `kills` earlier ones.
+function MonsterMath.BossHealth(base: number, growth: number, kills: number): number
+	return math.floor(base * (1 + math.max(kills, 0) * growth) + 0.5)
+end
+
+-- The base a boss attacks next: a team that had the fewest visits in this match, the closest of those.
+function MonsterMath.NextBossBase(
+	bases: { { id: string, visits: number, distance: number } }
+): string?
+	local best = bases[1]
+	for _, base in bases do
+		if
+			base.visits < best.visits
+			or (base.visits == best.visits and base.distance < best.distance)
+		then
+			best = base
+		end
+	end
+	return if best then best.id else nil
+end
+
+-- Solo Mode: HP and damage factor of the night monsters, growing every night after the first.
+function MonsterMath.NightPower(night: number, perNight: number, max: number): number
+	return math.min(1 + math.max(night - 1, 0) * perNight, max)
 end
 
 -- Lower is better. Damage a player dealt to the monster (threat) pulls its attention.

@@ -7,12 +7,14 @@ local UserInputService = game:GetService("UserInputService")
 
 local ItemIcon = require(script.Parent.ItemIcon)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 
 -- Bar = in the lobby dock (bottom centre). Menu = behind the Menu button. Side = below the Menu button while the
 -- button's own attribute `Shown` is true. Left out = hidden.
 type Spot = "Bar" | "Menu" | "Side"
-local PLACES: { [string]: { order: number, lobby: Spot?, session: Spot? } } = {
+-- picture: an id of ItemIcon when the button has no "Icon<Name>" model of its own.
+local PLACES: { [string]: { order: number, lobby: Spot?, session: Spot?, picture: string? } } = {
 	Shop = { order = 1, lobby = "Bar" },
 	Locker = { order = 2, lobby = "Bar" },
 	Class = { order = 3, lobby = "Bar" },
@@ -25,6 +27,7 @@ local PLACES: { [string]: { order: number, lobby: Spot?, session: Spot? } } = {
 	Leaderboard = { order = 10, lobby = "Menu" },
 	Tutorial = { order = 11, lobby = "Menu", session = "Menu" },
 	Music = { order = 12, lobby = "Menu" },
+	Unstuck = { order = 12, session = "Menu", picture = "NavigationDevice" },
 	Report = { order = 13, lobby = "Menu", session = "Menu" },
 	Admin = { order = 14, lobby = "Menu", session = "Menu" },
 	Alliance = { order = 15, session = "Side" },
@@ -36,7 +39,9 @@ local function shape(button: any, tile: boolean, height: number)
 	if not view then
 		view = ItemIcon.new(button, { ZIndex = 2 })
 		task.spawn(function()
-			while button.Parent and not ItemIcon.set(view, "Icon" .. button.Name) do
+			local place = PLACES[button.Name]
+			local picture = place and place.picture or "Icon" .. button.Name
+			while button.Parent and not ItemIcon.set(view, picture) do
 				task.wait(1) -- the models come from the server
 			end
 		end)
@@ -136,13 +141,16 @@ function MenuHUD.Start()
 		for key, button in buttons do
 			local place = PLACES[key]
 			local spot = if lobby then place.lobby else place.session
+			if spot == "Side" and drop.Visible and button:GetAttribute("Shown") == true then
+				spot = "Menu" -- reachable for a controller, and not covered by the open menu
+			end
 			button.LayoutOrder = place.order
 			shape(button, spot == "Bar", size)
 			button.Parent = if spot == "Menu" then drop else gui
 			if spot == "Side" then
 				button.AnchorPoint = Vector2.new(1, 0)
 				button.Position = drop.Position
-				button.Visible = button:GetAttribute("Shown") == true and not drop.Visible
+				button.Visible = button:GetAttribute("Shown") == true
 			else
 				button.AnchorPoint = Vector2.zero
 				button.Visible = spot ~= nil
@@ -194,6 +202,37 @@ function MenuHUD.Start()
 	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if not processed and input.KeyCode == Enum.KeyCode.M then
+			setOpen(not drop.Visible)
+		end
+	end)
+	-- Controller: the lobby starts at the dock, a match at the top of the list.
+	PadInput.addPanel({
+		frame = drop,
+		open = true,
+		close = function()
+			setOpen(false)
+		end,
+		first = function(): GuiObject?
+			local best: GuiButton? = nil
+			for _, button in buttons do
+				local place = PLACES[button.Name]
+				local wanted = if PhaseController.IsLobby()
+					then place.lobby == "Bar"
+					else button.Parent == drop
+				if
+					wanted
+					and button.Visible
+					and (not best or button.LayoutOrder < best.LayoutOrder)
+				then
+					best = button
+				end
+			end
+			return best
+		end,
+	})
+	PadInput.on("Menu", function()
+		local panel = PadInput.topPanel()
+		if not panel or panel.frame == drop or panel.passive then
 			setOpen(not drop.Visible)
 		end
 	end)

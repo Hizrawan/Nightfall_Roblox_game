@@ -31,7 +31,7 @@ end
 local forager = RealConfig.Classes.Forager.Levels
 check(
 	"later level replaces, never adds",
-	ClassMath.Modifiers(forager, 3, RealConfig.Caps).GatherYield == 0.15
+	ClassMath.Modifiers(forager, 3, RealConfig.Caps).GatherYield == 0.20
 )
 check(
 	"over-cap value is clamped",
@@ -49,6 +49,14 @@ check(
 	ClassMath.Discount({ Wood = 10 }, 0.2).Wood == 8
 		and ClassMath.Discount({ Wood = 1 }, 0.25).Wood == 1
 )
+for _, full in { 4, 5, 6, 8, 16, 28 } do -- the Wood costs of BuildingConfig
+	local one = ClassMath.Discount({ Wood = full }, 0.10).Wood
+	check(
+		`Builder pays less for {full} wood`,
+		one < full and ClassMath.Discount({ Wood = full }, 0.25).Wood <= one
+	)
+end
+check("Builder level 3 beats level 1 on a wall", ClassMath.Discount({ Wood = 6 }, 0.25).Wood == 4)
 check("round chance", ClassMath.RoundChance(2.2, 0.1) == 3 and ClassMath.RoundChance(2.2, 0.5) == 2)
 
 local config = Harness.deepClone(RealConfig)
@@ -276,6 +284,57 @@ do
 		other.receipt(retry, "r-refund-retry", 502) == "PurchaseGranted"
 			and other.data(retry).coins == level2Cost
 	)
+end
+
+-- Match server: the session starts while the lobby server still holds the player's data.
+do
+	local shared = Harness.newBackend()
+	local lobby = newServer("lobby", shared)
+	local mover = lobby.enter(7)
+	lobby.progression.Mutate(mover, function(data)
+		data.classes = { Forager = 2, Builder = 1 }
+		data.activeClass = "Forager"
+		return true
+	end)
+	local match = newServer("match", shared)
+	local arriving = match.join(7, { SetAttribute = function() end })
+	match.setState("Starting")
+	check("not loaded yet: no class", match.class.GetModifier(arriving, "GatherYield") == 0)
+	lobby.leave(mover)
+	check(
+		"class is locked when the data arrives",
+		Harness.waitFor(function()
+			return match.class.GetModifier(arriving, "BagSlots") == 2
+		end)
+	)
+	match.setState("InSession")
+	check("still locked in the session", match.class.GetModifier(arriving, "GatherYield") == 0.10)
+
+	match.leave(arriving)
+	task.wait(0.1)
+	shared.data.Player_7.activeClass = "Builder"
+	local back = match.enter(7)
+	task.wait(0.05)
+	check(
+		"a rejoin keeps the class of the start",
+		match.class.GetModifier(back, "BagSlots") == 2
+			and match.class.GetModifier(back, "BuildCostReduction") == 0
+	)
+
+	shared.data.Player_8 = Harness.deepClone(shared.data.Player_7)
+	shared.data.Player_8.lock = nil
+	local late = match.enter(8)
+	task.wait(0.05)
+	check("late player gets a class", match.class.GetModifier(late, "BuildCostReduction") == 0.10)
+
+	match.setState("Lobby")
+	check("late class ends too", match.class.GetModifier(late, "BuildCostReduction") == 0)
+	match.progression.Mutate(late, function(data)
+		data.activeClass = "Forager"
+		return true
+	end)
+	match.setState("Starting")
+	check("next session locks again", match.class.GetModifier(late, "BagSlots") == 2)
 end
 
 print(`class_service: {passed} passed, {failed} failed`)

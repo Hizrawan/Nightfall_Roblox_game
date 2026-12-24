@@ -6,7 +6,8 @@
 --
 -- Rules (do not weaken):
 --   * The active class is chosen in the lobby and LOCKED when a session starts: modifiers exist only for players
---     in that snapshot, only until the next Lobby. In the lobby every modifier is 0.
+--     in that snapshot, only until the next Lobby. In the lobby every modifier is 0. Match servers start before
+--     the saved data of everybody has arrived: such a player is locked once, when the data loads.
 --   * Levels are bought one at a time and need the rank of ClassConfig, on the Coins AND the Robux path. A client
 --     can open a Developer Product prompt by itself, so ProcessReceipt checks both again.
 --   * The first class (level 1) is free while the player owns none.
@@ -45,6 +46,7 @@ local resultRemote: RemoteEvent
 local limiter = RateLimiter.new(8, 10)
 local requestLimiter = RateLimiter.new(6, 10)
 local locked: { [number]: Locked } = {} -- this session's snapshot
+local decided: { [number]: boolean } = {} -- the class (or having none) is settled for this session
 local busy: { [number]: boolean } = {}
 
 local function inLobby(player: Player): boolean
@@ -77,36 +79,63 @@ local function reply(player: Player, ok: boolean, reason: string?, classId: stri
 	resultRemote:FireClient(player, { ok = ok, reason = reason, classId = classId })
 end
 
-local function lockAll()
+-- Once per player and session, as soon as the saved data is there. A rejoin never changes the class.
+local function lock(player: Player)
+	local data = ProgressionService.Get(player)
+	if not data or decided[player.UserId] then
+		return
+	end
+	decided[player.UserId] = true
+	local classId = data.activeClass
+	local def = if classId then ClassConfig.Classes[classId] else nil
+	local owned = if classId then data.classes[classId] else nil
+	if def and owned then
+		locked[player.UserId] = {
+			classId = def.Id,
+			level = owned,
+			modifiers = ClassMath.Modifiers(def.Levels, owned, ClassConfig.Caps),
+		}
+		TelemetryService.Log("class_lock", {
+			userId = player.UserId,
+			classId = def.Id,
+			level = owned,
+			sessionId = SessionService.GetSessionId(),
+		})
+	end
+end
+
+local function clearLocks()
 	table.clear(locked)
+	table.clear(decided)
+end
+
+local function refresh(player: Player)
+	push(player)
+	InventoryService.SendSnapshot(player) -- bag size may have changed
+end
+
+local function lockAll()
+	clearLocks()
 	for _, player in Players:GetPlayers() do
-		local data = ProgressionService.Get(player)
-		local classId = if data then data.activeClass else nil
-		local def = if classId then ClassConfig.Classes[classId] else nil
-		local owned = if data and classId then data.classes[classId] else nil
-		if def and owned then
-			locked[player.UserId] = {
-				classId = def.Id,
-				level = owned,
-				modifiers = ClassMath.Modifiers(def.Levels, owned, ClassConfig.Caps),
-			}
-			TelemetryService.Log("class_lock", {
-				userId = player.UserId,
-				classId = def.Id,
-				level = owned,
-				sessionId = SessionService.GetSessionId(),
-			})
-		end
-		push(player)
-		InventoryService.SendSnapshot(player) -- bag size may have changed
+		lock(player)
+		refresh(player)
 	end
 end
 
 local function unlockAll()
-	table.clear(locked)
+	clearLocks()
 	for _, player in Players:GetPlayers() do
+		refresh(player)
+	end
+end
+
+local function onLoaded(player: Player)
+	local state = SessionService.GetState()
+	if (state == "Starting" or state == "InSession") and not decided[player.UserId] then
+		lock(player)
+		refresh(player)
+	else
 		push(player)
-		InventoryService.SendSnapshot(player)
 	end
 end
 
@@ -345,12 +374,12 @@ function ClassService.Start()
 			unlockAll()
 		end
 	end)
-	ProgressionService.Loaded:Connect(push)
+	ProgressionService.Loaded:Connect(onLoaded)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		limiter:clear(player)
 		requestLimiter:clear(player)
 		busy[player.UserId] = nil
-		-- `locked` stays: a player who rejoins the same session keeps the class they started with.
+		-- `locked` and `decided` stay: a player who rejoins the same session keeps the class they started with.
 	end)
 end
 

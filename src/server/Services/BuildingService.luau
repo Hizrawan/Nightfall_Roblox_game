@@ -42,6 +42,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
+local PieceGrid = require(ReplicatedStorage.Shared.PieceGrid)
 local ClassMath = require(ReplicatedStorage.Shared.ClassMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -49,6 +50,7 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
+local GroundCover = require(ServerScriptService.Systems.GroundCover)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
@@ -121,6 +123,7 @@ export type DefensePiece = {
 }
 
 local pieces: { [string]: Piece } = {}
+local pieceGrid = PieceGrid.New() -- the same pieces by area, for searches around a point
 local pieceByKey: { [string]: string } = {} -- grid key -> piece id
 local nextPieceNumber = 0
 local open = false
@@ -1227,7 +1230,12 @@ function BuildingService.PlacePiece(
 			GRID / 2 + config.ObstacleClearance
 		)
 	end
+	if piece.pieceType == "Foundation" then
+		GroundCover.Clear(piece.slot.Gx, piece.slot.Gz, GRID, piece.surfaceY)
+	end
 	pieces[piece.id] = piece
+	local at = model:GetPivot().Position
+	PieceGrid.Add(pieceGrid, piece.id, at.X, at.Z)
 	pieceByKey[piece.key] = piece.id
 	table.insert(plan.base.pieceIds, piece.id)
 	if piece.pieceType == "Door" then
@@ -1308,6 +1316,10 @@ end
 -- Removes one piece from every table and from the world (no cascade).
 local function removePiece(piece: Piece, reason: string)
 	pieces[piece.id] = nil
+	PieceGrid.Remove(pieceGrid, piece.id)
+	if piece.pieceType == "Foundation" then
+		GroundCover.Restore(piece.slot.Gx, piece.slot.Gz)
+	end
 	if pieceByKey[piece.key] == piece.id then
 		pieceByKey[piece.key] = nil
 	end
@@ -1459,30 +1471,23 @@ end
 
 export type NearPiece = { id: string, position: Vector3, reach: number }
 
--- Standing pieces whose edge is within `radius` studs on the ground plane, nearest first (monsters).
-function BuildingService.GetPiecesNear(position: Vector3, radius: number): { NearPiece }
-	local found: { { piece: NearPiece, distance: number } } = {}
-	if open then
-		for _, piece in pieces do
-			local at = piece.model:GetPivot().Position
-			local reach = config.GridSize / 2
-			local distance = flatDistance(position, at.X, at.Z) - reach
-			if distance <= radius then
-				table.insert(found, {
-					piece = { id = piece.id, position = at, reach = reach },
-					distance = distance,
-				})
-			end
-		end
-	end
-	table.sort(found, function(a, b)
-		return a.distance < b.distance
-	end)
-	local out: { NearPiece } = {}
-	for _, item in found do
-		table.insert(out, item.piece)
-	end
-	return out
+-- Ids of the standing pieces whose edge is within `radius` studs on the ground plane (monster area attacks).
+function BuildingService.GetPiecesNear(position: Vector3, radius: number): { string }
+	return if open
+		then PieceGrid.Within(pieceGrid, position.X, position.Z, radius + config.GridSize / 2)
+		else {}
+end
+
+-- The closest of them. Monsters without a target ask this several times a second.
+function BuildingService.GetNearestPiece(position: Vector3, radius: number): NearPiece?
+	local reach = config.GridSize / 2
+	local id = if open
+		then PieceGrid.Nearest(pieceGrid, position.X, position.Z, radius + reach)
+		else nil
+	local piece = if id then pieces[id] else nil
+	return if piece
+		then { id = piece.id, position = piece.model:GetPivot().Position, reach = reach }
+		else nil
 end
 
 -- DefenseService API: snapshot of Turret / SpikeTrap pieces (no internal tables exposed).
@@ -1630,6 +1635,8 @@ end
 function BuildingService.Reset()
 	open = false
 	table.clear(pieces)
+	GroundCover.Reset()
+	pieceGrid = PieceGrid.New()
 	table.clear(pieceByKey)
 	table.clear(lastNotice)
 	nextPieceNumber = 0

@@ -1,7 +1,7 @@
 --!strict
 -- LobbyAmbience: what makes the lobby feel alive, on the client only and only while the camera is there: sunlight
 -- made for the plaza, moving props (tag `LobbyMotion`, attributes set by src/tools/LobbyDresser.luau), translated
--- signs (tag `LobbySign`) and music.
+-- signs (tag `LobbySign`) and music. It owns the ambient light, so the moonlight of the island (GameConfig.Visual.Night) is here too.
 
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -60,6 +60,40 @@ local function swap(target: Instance, values: { [string]: any }): { [string]: an
 		(target :: any)[name] = value
 	end
 	return old
+end
+
+local NIGHT = GameConfig.Visual.Night
+local DAY = { -- what the place file has
+	Ambient = Lighting.Ambient,
+	OutdoorAmbient = Lighting.OutdoorAmbient,
+	ExposureCompensation = Lighting.ExposureCompensation,
+}
+local function rgb(list: { number }): Color3
+	return Color3.fromRGB(list[1], list[2], list[3])
+end
+local MOON = rgb(NIGHT.Ambient)
+local MOON_OUTDOOR = rgb(NIGHT.OutdoorAmbient)
+local shownNight = 0
+
+-- 0 = day, 1 = night.
+local function nightShare(clock: number): number
+	if clock >= 12 then
+		return math.clamp((clock - NIGHT.Dusk.From) / (NIGHT.Dusk.To - NIGHT.Dusk.From), 0, 1)
+	end
+	return 1 - math.clamp((clock - NIGHT.Dawn.From) / (NIGHT.Dawn.To - NIGHT.Dawn.From), 0, 1)
+end
+
+local function setNight(share: number)
+	-- small steps: changing the light every frame costs more than anyone can see
+	share = math.round(share * 50) / 50
+	if share == shownNight then
+		return
+	end
+	shownNight = share
+	Lighting.Ambient = DAY.Ambient:Lerp(MOON, share)
+	Lighting.OutdoorAmbient = DAY.OutdoorAmbient:Lerp(MOON_OUTDOOR, share)
+	Lighting.ExposureCompensation = DAY.ExposureCompensation
+		+ (NIGHT.ExposureCompensation - DAY.ExposureCompensation) * share
 end
 
 local islandLight: { [string]: any }? = nil
@@ -198,17 +232,6 @@ function LobbyAmbience.Start()
 		props[model :: Model] = nil
 	end)
 
-	local function translate(label: Instance)
-		local key = label:GetAttribute("Key")
-		if label:IsA("TextLabel") and type(key) == "string" then
-			label.Text = Locale.get(key)
-		end
-	end
-	for _, label in CollectionService:GetTagged("LobbySign") do
-		translate(label)
-	end
-	CollectionService:GetInstanceAddedSignal("LobbySign"):Connect(translate)
-
 	local toggle: TextButton
 	toggle = UIKit.menuButton(
 		Players.LocalPlayer:WaitForChild("PlayerGui"),
@@ -226,10 +249,13 @@ function LobbyAmbience.Start()
 		local near = camera ~= nil and (camera.CFrame.Position - CENTER).Magnitude < NEAR
 		if near ~= here then
 			here = near
+			setNight(0) -- the lobby starts from, and gives back, the daylight of the place
 			setLight(near)
 		end
 		if near then
 			step()
+		else
+			setNight(nightShare(Lighting.ClockTime))
 		end
 	end)
 	task.spawn(runMusic)

@@ -98,7 +98,7 @@ bonus sesi tersebut.
 
 1. Aktifkan Forager level 3 dan mulai sesi baru.
 2. Ulangi pengumpulan Wood, Stone, dan Fiber dalam kondisi sama.
-3. Hasil level 3 harus memakai yield 15%, bukan menambahkan 10% level 1 menjadi 25%.
+3. Hasil level 3 harus memakai yield 20%, bukan menambahkan 10% level 1 menjadi 30%.
 4. Ukur jeda antar-gathering; cooldown harus berkurang 10%.
 
 ## F. Tes Builder
@@ -124,12 +124,11 @@ bonus sesi tersebut.
 2. Bangun piece, lalu demolish sesuai aturan permainan.
 3. Pastikan refund tidak melebihi bahan yang dipakai untuk piece tersebut.
 
-### Level 3: biaya dan Claim Flag
+### Level 3: biaya
 
 1. Aktifkan Builder level 3.
-2. Bandingkan biaya bangunan dengan nilai dasar: pengurangan biaya bangunan harus 20%.
-3. Craft Claim Flag dan bandingkan bahan dengan kondisi tanpa bonus: biaya Claim Flag harus berkurang 25%.
-4. Pastikan biaya yang terpotong sesuai biaya yang ditampilkan/dihitung server.
+2. Bandingkan biaya bangunan dengan nilai dasar: pengurangan biaya bangunan harus 25% (dibulatkan ke bawah).
+3. Pastikan biaya yang terpotong sesuai biaya yang ditampilkan/dihitung server.
 
 ## G. Tes Hunter
 

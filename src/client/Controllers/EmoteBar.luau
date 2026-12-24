@@ -7,11 +7,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
 local BuildController = require(script.Parent.BuildController)
 local CosmeticController = require(script.Parent.CosmeticController)
 local HudKit = require(script.Parent.HudKit)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 
 local KEYS = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.Y }
@@ -60,7 +62,7 @@ function EmoteBar.Start()
 		UIKit.hover(button, UIKit.COLOR_PANEL, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
 
 		if not touch then
-			local chip = HudKit.keyChip(button, KEY_NAMES[index])
+			local chip = HudKit.keyChip(button, KEY_NAMES[index], "Emote" .. index)
 			chip.AnchorPoint = Vector2.new(0, 0.5)
 			chip.Position = UDim2.new(0, 8, 0.5, 0)
 			chip.Size = UDim2.fromOffset(20, 20)
@@ -95,7 +97,7 @@ function EmoteBar.Start()
 			local item = if emotes[index] then CosmeticConfig.ById[emotes[index]] else nil
 			button.Visible = item ~= nil
 			if item then
-				labels[index].Text = item.Name
+				labels[index].Text = Locale.get("cosmetic." .. item.Id)
 			end
 		end
 		-- In a session only the keys work, the screen stays free.
@@ -105,6 +107,11 @@ function EmoteBar.Start()
 	PhaseController.SessionChanged:Connect(refresh)
 	refresh()
 
+	for index = 1, CosmeticConfig.MaxEmotes do
+		PadInput.on("Emote" .. index, function()
+			CosmeticController.PlayEmote(index)
+		end)
+	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if processed or BuildController.IsActive() then -- X removes a piece there
 			return

@@ -373,7 +373,9 @@ function Harness.newServer(jobId: string, backend, options)
 			GetTagged = function()
 				return {}
 			end,
+			AddTag = function() end,
 		},
+		LocalizationService = { RobloxLocaleId = "en-us" },
 		HttpService = {
 			GenerateGUID = function()
 				return "guid-" .. jobId

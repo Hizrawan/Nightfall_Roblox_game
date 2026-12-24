@@ -10,11 +10,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
-local Locale = require(ReplicatedStorage.Shared.Locale)
+local LootMath = require(ReplicatedStorage.Shared.LootMath)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local PromptAnchor = require(ServerScriptService.Systems.PromptAnchor)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
+local WorldText = require(ServerScriptService.Systems.WorldText)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 
@@ -142,19 +143,7 @@ function LootService.Drop(position: Vector3, items: { Types.ItemStack }, groupId
 			bag.groupId == groupId
 			and (bag.position - position).Magnitude < CONFIG.MergeDistance
 		then
-			for _, stack in items do
-				local merged = false
-				for _, existing in bag.items do
-					if existing.id == stack.id then
-						existing.qty += stack.qty
-						merged = true
-						break
-					end
-				end
-				if not merged then
-					table.insert(bag.items, stack)
-				end
-			end
+			LootMath.Merge(bag.items, items)
 			-- expiry is NOT extended: a busy spot must not keep a bag alive forever
 			return
 		end
@@ -205,8 +194,7 @@ function LootService.Drop(position: Vector3, items: { Types.ItemStack }, groupId
 	end
 
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ActionText = Locale.get("loot.take")
-	prompt.ObjectText = Locale.get("loot.bag")
+	WorldText.Prompt(prompt, "loot.take", "loot.bag")
 	prompt.HoldDuration = 0.3
 	prompt.MaxActivationDistance = CONFIG.PromptDistance
 	prompt.RequiresLineOfSight = false

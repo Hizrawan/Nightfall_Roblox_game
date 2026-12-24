@@ -74,7 +74,12 @@ local function shopConfigWithProducts()
 			byProduct[offer.ProductId] = offer
 		end
 	end
-	return { Offers = offers, ByItem = byItem, ByProductId = byProduct }
+	return {
+		Offers = offers,
+		ByItem = byItem,
+		ByProductId = byProduct,
+		ReviveId = RealShopConfig.ReviveId,
+	}
 end
 
 local function newServer(jobId: string, backend, options)
@@ -108,6 +113,8 @@ local function newServer(jobId: string, backend, options)
 			Progression = FAST_PROGRESSION,
 			Cosmetics = FAST_COSMETICS,
 			Shop = shopConfig,
+			Down = options.down,
+			Down = options.down,
 		},
 		sharedModules = if options.realConfig
 			then nil
@@ -357,7 +364,7 @@ do
 	local payload = a.shopPayloads(p)[1]
 	check(
 		"payload enabled with every offer",
-		payload.enabled == true and #payload.offers == #RealShopConfig.Offers
+		payload.enabled == true and #payload.offers == #RealShopConfig.Offers + 1
 	)
 	local featuredCount, robuxForSale = 0, 0
 	local byId = {}
@@ -761,6 +768,39 @@ do
 		end
 	end
 	check("product 0: the payload marks Robux offers not for sale", forSale == 0)
+end
+
+-- 10b. The Medkit (a Revive Now token, granted by the handler of DownService) ----------------------------------------------
+do
+	local backend = newBackendSeparate()
+	local a = newServer("A", backend, { down = { ReviveProductId = 1003, RevivePrice = 45 } })
+	local p = a.joinPlayer(1)
+	a.ready(p)
+	local granted, answer = {}, false
+	a.shop.RegisterProductHandler(1003, function(_, receiptId)
+		if answer then
+			granted[receiptId] = true
+		end
+		return answer
+	end)
+	local card
+	for _, offer in a.shop.GetPayload().offers do
+		if offer.itemId == "ReviveKit" then
+			card = offer
+		end
+	end
+	check("medkit: listed with its price", card ~= nil and card.price == 45 and card.forSale)
+	local result = a.buy(p, "ReviveKit")
+	check("medkit: opens the Roblox window", result.ok and result.kind == "Prompted")
+	check("medkit: for the right product", a.marketplace.prompts[1].productId == 1003)
+	local receipt = receiptFor("KIT1", 1003, 1)
+	check("medkit: not saved yet = not processed", a.receipt(receipt) == "NotProcessedYet")
+	answer = true
+	check("medkit: granted", a.receipt(receipt) == "PurchaseGranted")
+	a.receipt(receipt)
+	check("medkit: logged once", #a.shop.GetLog(1) == 1 and next(granted) ~= nil)
+	a.control.state = "InSession"
+	check("medkit: shop only in the lobby", a.buy(p, "ReviveKit").reason == "NotInLobby")
 end
 
 -- 11. ProcessReceipt ------------------------------------------------------------------------------------------------------------------------------

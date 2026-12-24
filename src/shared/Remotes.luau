@@ -24,12 +24,12 @@ export type RemoteName =
 	| "GatherFeedback"
 	| "LobbyStartRequest"
 	| "LobbyZoneExit"
+	| "SoloStart"
 	| "CraftRequest"
 	| "CraftCancel"
 	| "CraftResult"
 	| "PlaceStation"
 	| "StationResult"
-	| "ClaimBaseRequest"
 	| "SetBasePermission"
 	| "BaseUpdated"
 	| "BaseResult"
@@ -73,14 +73,15 @@ export type RemoteName =
 	| "DownNotice"
 	| "ReviveNow"
 	| "CarryDrop"
+	| "UnstuckRequest"
+	| "UnstuckStatus"
 	| "AllianceRespond"
 	| "AllianceLeave"
 	| "AllianceUpdated"
 	| "RaidAlert"
 	| "BossAlert"
+	| "BossReward"
 	| "FlagUpdate"
-	| "RecruitmentOffer"
-	| "RecruitmentChoose"
 	| "NightReport"
 	| "VictoryAnnounced"
 	| "VictorySummary"
@@ -122,16 +123,20 @@ export type RemoteName =
 	| "DailyRewardClaim"
 	| "DailyRewardUpdated"
 	| "DailyRewardResult"
+	| "MatchRejoin"
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
+	"MatchRejoin", -- C->S: (accept: boolean) lobby server: return to the match this player dropped out of
 	"DistrictPick", -- C->S: (index: number) the team leader wants this district; only while picking is open
 	"DistrictUpdated", -- S->C: Types.DistrictPayload
 	"MatchUpdated", -- S->C: Types.MatchPayload, teams left and who just lost
 	"DownUpdated", -- S->C: Types.DownPayload, who of my team is down
 	"DownNotice", -- S->C: (reason: string) a revive was refused, e.g. "NoMedkit"
-	"ReviveNow", -- C->S: a downed player spends a Revive Now or opens the purchase (no arguments)
+	"ReviveNow", -- C->S: a downed player uses the free (solo) or a bought Revive Now, or opens the purchase (no arguments)
 	"CarryDrop", -- C->S: put the carried player down (no arguments)
+	"UnstuckRequest", -- C->S: stuck in the world, back to the own base (no arguments)
+	"UnstuckStatus", -- S->C: (code: string, seconds: number?) Wait, Done, Cooldown, Moved, Combat, Flag, Carrying, Down, NotNow
 	"RequestDailyReward", -- C->S: ask for today's daily login reward state (no arguments, L13)
 	"DailyRewardClaim", -- C->S: claim today's reward (no arguments); the server re-checks the WIB day, L13
 	"DailyRewardUpdated", -- S->C: DailyRewardMath.Payload (today's card, streak, claimable, reset countdown)
@@ -158,10 +163,9 @@ local REMOTE_NAMES: { RemoteName } = {
 	"AllianceLeave", -- C->S: the team leaves the boss alliance (no arguments)
 	"AllianceUpdated", -- S->C: Types.AlliancePayload
 	"RaidAlert", -- S->C: "Soon" | "Started" | "Ended"
-	"BossAlert", -- S->C: ("Spawned" | "Defeated" | "Left", MonsterConfig id)
+	"BossAlert", -- S->C: ("Coming" | "Spawned" | "Marching" | "Defeated" | "Left", MonsterConfig id, team name when marching)
+	"BossReward", -- S->C: (item id, whether it fitted into the bag) one boss reward for this player
 	"FlagUpdate", -- S->C: FlagUpdatePayload (CTF flag states, carrier progress, events)
-	"RecruitmentOffer", -- S->C: RecruitmentPayload (offer, result, errors, Surrender banner)
-	"RecruitmentChoose", -- C->S: (choice: "Join" | "Reject")
 	"NightReport", -- S->C: NightReportPayload (Night Record summary after Night Ending)
 	"VictoryAnnounced", -- S->C: VictoryEntry, to everybody when a victory is recorded
 	"VictorySummary", -- S->C: VictorySummaryPayload at session end
@@ -202,13 +206,13 @@ local REMOTE_NAMES: { RemoteName } = {
 	"RequestInventory", -- C->S: ask for the inventory snapshot (controller start)
 	"GatherFeedback", -- S->C: GatherFeedbackPayload
 	"LobbyStartRequest", -- C->S: start-mode choice (Immediate or WaitForPlayers)
+	"SoloStart", -- C->S: start Solo Mode from its own circle (no arguments)
 	"LobbyZoneExit", -- C->S: Close / Leave pressed; the server walks the player out of the lobby box
 	"CraftRequest", -- C->S: (recipeId: string) start a craft
 	"CraftCancel", -- C->S: cancel the running craft
 	"CraftResult", -- S->C: CraftResultPayload (Started / Completed / Failed / Cancelled)
 	"PlaceStation", -- C->S: (itemId: string) put a Campfire / Workbench from the bag into the world
 	"StationResult", -- S->C: StationResultPayload
-	"ClaimBaseRequest", -- C->S: claim a base with a Claim Flag from the bag, in front of the player
 	"SetBasePermission", -- C->S: (userId: number, level: "Builder" | "Access" | "None") owner only
 	"BaseUpdated", -- S->C: BaseUpdatedPayload to the owning group's members
 	"BaseResult", -- S->C: BaseResultPayload

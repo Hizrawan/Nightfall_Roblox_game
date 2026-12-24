@@ -7,9 +7,11 @@
 -- not covered by the Lune tests.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local WorldText = require(ServerScriptService.Systems.WorldText)
 
 local CONFIG = GameConfig.Cosmetics
 
@@ -99,7 +101,7 @@ local function applyNametag(character: Model, nametag: CosmeticConfig.Item?)
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Text = nametag.Title
+	WorldText.Set(label, "cosmetic." .. nametag.Id)
 	label.TextScaled = true
 	label.Font = Enum.Font.BuilderSansMedium
 	label.TextColor3 = if nametag.TitleColor then color(nametag.TitleColor) else Color3.new(1, 1, 1)

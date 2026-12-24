@@ -31,8 +31,8 @@ local CombatService = require(Services.CombatService)
 local GroupService = require(Services.GroupService)
 local MonsterService = require(Services.MonsterService)
 local PhaseService = require(Services.PhaseService)
+local MatchMode = require(ServerScriptService.Systems.MatchMode)
 local PlayerStatsService = require(Services.PlayerStatsService)
-local RecruitmentService = require(Services.RecruitmentService)
 local ResourceService = require(Services.ResourceService)
 local VictoryService = require(Services.VictoryService)
 
@@ -230,19 +230,9 @@ local function onVictory(victory: VictoryService.Victory)
 			fled[userId] = true
 		end
 		local player = Players:GetPlayerByUserId(userId)
-		if player and field then
+		if player and field and not MatchMode.IsSolo() then -- winning without opponents is not a career win
 			PlayerStatsService.Increment(player, field)
 		end
-	end
-end
-
-local function onRecruitmentResolved(result: Types.RecruitmentRecord)
-	if not open or result.choice ~= "Join" then
-		return
-	end
-	local victim = Players:GetPlayerByUserId(result.victimId)
-	if victim then
-		PlayerStatsService.Increment(victim, "timesSurrendered")
 	end
 end
 
@@ -267,7 +257,6 @@ function NightRecordService.Start()
 	MonsterService.MonsterKilled:Connect(onMonsterKilled)
 	ResourceService.Gathered:Connect(onGathered)
 	VictoryService.Recorded:Connect(onVictory)
-	RecruitmentService.Resolved:Connect(onRecruitmentResolved)
 	BuildingService.PieceDestroyed:Connect(onPieceDestroyed)
 	BaseService.Claimed:Connect(function(base: Types.BaseData)
 		activeBases[base.id] = true

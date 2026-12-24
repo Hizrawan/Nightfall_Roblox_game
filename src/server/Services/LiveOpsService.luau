@@ -22,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local StoreName = require(ServerScriptService.Systems.StoreName)
 local LiveOpsConfig = require(ReplicatedStorage.Shared.LiveOpsConfig)
 local LiveOpsMath = require(ReplicatedStorage.Shared.LiveOpsMath)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
@@ -311,7 +312,7 @@ function LiveOpsService.Init()
 	end
 	if CONFIG.Enabled then
 		local ok, result = pcall(function()
-			return DataStoreService:GetDataStore(CONFIG.DataStoreName)
+			return DataStoreService:GetDataStore(StoreName(CONFIG.DataStoreName))
 		end)
 		if ok then
 			store = result :: DataStore

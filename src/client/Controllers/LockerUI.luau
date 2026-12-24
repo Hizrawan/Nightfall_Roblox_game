@@ -28,24 +28,11 @@ local CARD_H = 248
 local COLOR_OFF = UIKit.COLOR_OFF
 local COLOR_DANGER_HOVER = Color3.fromRGB(242, 118, 120)
 local RARITY_ORDER: { [string]: number } = { Common = 1, Rare = 2, Epic = 3 }
-local TAB_NAMES: { [string]: string } = {
-	Skin = "Skin",
-	Nametag = "Gelar",
-	Effect = "Efek",
-	Emote = "Emote",
-}
 local SLOT_OF: { [string]: string } = {
 	Skin = "Skin",
 	Nametag = "Nametag",
 	Effect = "Effect",
 	Emote = "Emote",
-}
-local REASONS: { [string]: string } = {
-	NotInLobby = "Loadout hanya bisa diubah di lobby.",
-	NotOwned = "Item ini belum kamu miliki.",
-	Full = `Slot emote penuh ({CosmeticConfig.MaxEmotes}), lepas satu dulu.`,
-	Duplicate = "Emote itu sudah terpasang.",
-	Unavailable = "Data kosmetik belum tersedia, coba lagi sebentar.",
 }
 
 local LockerUI = {}
@@ -195,23 +182,18 @@ function LockerUI.Start()
 		if not item then
 			stageName.Text = localPlayer.DisplayName
 			stageName.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
-			stageInfo.Text = "Klik Coba pada kartu untuk mencoba item pada karaktermu."
+			stageInfo.Text = Locale.get("cos.tryHint")
 			return
 		end
-		stageName.Text = item.Name
+		stageName.Text = CosmeticArt.name(item)
 		stageName.TextColor3 = UIKit.rarityColor(item.Rarity)
 		if not CosmeticController.Owns(item.Id) then
-			stageInfo.Text = item.Hint
+			stageInfo.Text = CosmeticArt.hint(item)
 		elseif item.Category == "Emote" then
 			local equipped = if cosmetics then #cosmetics.loadout.emotes else 0
-			stageInfo.Text =
-				`Emote terpasang: {equipped}/{CosmeticConfig.MaxEmotes} (tombol Z, X, Y)`
-		elseif item.Category == "Effect" then
-			stageInfo.Text = "Jejak langkah muncul saat kamu berjalan."
-		elseif item.Category == "Nametag" then
-			stageInfo.Text = "Gelar tampil di bawah namamu."
+			stageInfo.Text = Locale.format("locker.ui.emotes", equipped, CosmeticConfig.MaxEmotes)
 		else
-			stageInfo.Text = "Hanya tampilan, tidak mengubah kekuatan."
+			stageInfo.Text = Locale.get("cos.info." .. item.Category)
 		end
 	end
 
@@ -274,7 +256,7 @@ function LockerUI.Start()
 			}, group)
 			UIKit.corner(ribbon, UIKit.RADIUS_SM)
 			UIKit.goldGradient(ribbon, 90)
-			CosmeticArt.smallLabel("Dipakai", ribbon, {
+			CosmeticArt.smallLabel(Locale.get("locker.ui.worn"), ribbon, {
 				Size = UDim2.fromScale(1, 1),
 				Font = UIKit.FONT_STRONG,
 				TextSize = 13,
@@ -310,7 +292,7 @@ function LockerUI.Start()
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 			TextSize = 13,
 			Font = UIKit.FONT_STRONG,
-			Text = "Coba",
+			Text = Locale.get("cos.try"),
 			AutoButtonColor = false,
 			ZIndex = 4,
 		}, group)
@@ -320,7 +302,7 @@ function LockerUI.Start()
 			showPreview(item)
 		end)
 
-		UIKit.makeLabel(item.Name, group, {
+		UIKit.makeLabel(CosmeticArt.name(item), group, {
 			Position = UDim2.fromOffset(8, artTop + artH + 4),
 			Size = UDim2.new(1, -16, 0, 26),
 			Font = UIKit.FONT_TITLE,
@@ -329,7 +311,7 @@ function LockerUI.Start()
 			TextXAlignment = Enum.TextXAlignment.Center,
 		})
 		CosmeticArt.smallLabel(
-			`{TAB_NAMES[item.Category] or item.Category} · {item.Rarity}`,
+			`{Locale.get("cos.cat." .. item.Category)} · {Locale.get("cos.rarity." .. item.Rarity)}`,
 			group,
 			{
 				Position = UDim2.fromOffset(8, artTop + artH + 30),
@@ -339,7 +321,7 @@ function LockerUI.Start()
 			}
 		)
 		if not owned then
-			CosmeticArt.smallLabel(item.Hint, group, {
+			CosmeticArt.smallLabel(CosmeticArt.hint(item), group, {
 				Position = UDim2.fromOffset(8, artTop + artH + 46),
 				Size = UDim2.new(1, -16, 0, 14),
 				TextSize = 13,
@@ -365,7 +347,7 @@ function LockerUI.Start()
 				UIKit.with(pillProps, {
 					BackgroundColor3 = COLOR_OFF,
 					TextColor3 = UIKit.COLOR_MUTED,
-					Text = "Belum dimiliki",
+					Text = Locale.get("locker.ui.notOwned"),
 					Active = false,
 					AutoButtonColor = false,
 				}),
@@ -378,7 +360,7 @@ function LockerUI.Start()
 				UIKit.with(pillProps, {
 					BackgroundColor3 = UIKit.COLOR_DANGER,
 					TextColor3 = UIKit.COLOR_TEXT,
-					Text = "Lepas",
+					Text = Locale.get("locker.ui.takeOff"),
 					AutoButtonColor = false,
 				}),
 				group
@@ -400,7 +382,7 @@ function LockerUI.Start()
 				UIKit.with(pillProps, {
 					BackgroundColor3 = Color3.new(1, 1, 1),
 					TextColor3 = UIKit.COLOR_TEXT_DARK,
-					Text = "Pakai",
+					Text = Locale.get("locker.ui.wear"),
 					AutoButtonColor = false,
 				}),
 				group
@@ -452,16 +434,19 @@ function LockerUI.Start()
 		if not cosmetics then
 			hint.Text = ""
 			footer.Text = if payload == nil
-				then "Memuat..."
-				else "Kosmetik belum tersedia kali ini."
+				then Locale.get("common.loading")
+				else Locale.get("locker.ui.none")
 			list.CanvasSize = UDim2.new()
 			return
 		end
 		if selected == "Emote" then
-			hint.Text =
-				`Emote terpasang: {#cosmetics.loadout.emotes}/{CosmeticConfig.MaxEmotes} (tombol Z, X, Y)`
+			hint.Text = Locale.format(
+				"locker.ui.emotes",
+				#cosmetics.loadout.emotes,
+				CosmeticConfig.MaxEmotes
+			)
 		else
-			hint.Text = "Satu item per kategori. Hanya tampilan, tidak mengubah kekuatan."
+			hint.Text = Locale.get("locker.ui.hint")
 		end
 		local items: { CosmeticConfig.Item } = {}
 		for _, item in CosmeticConfig.Items do
@@ -478,7 +463,7 @@ function LockerUI.Start()
 			if a.Rarity ~= b.Rarity then
 				return RARITY_ORDER[a.Rarity] < RARITY_ORDER[b.Rarity]
 			end
-			return a.Name < b.Name
+			return CosmeticArt.name(a) < CosmeticArt.name(b)
 		end)
 
 		-- Lay out in the logical (offset) space of the ScrollingFrame; UIScale multiplies both.
@@ -515,7 +500,7 @@ function LockerUI.Start()
 		if message ~= "" then
 			footer.Text = message
 		elseif PhaseController.GetSessionState() ~= "Lobby" then
-			footer.Text = "Sesi berjalan: loadout hanya bisa diubah di lobby."
+			footer.Text = Locale.get("locker.ui.inSession")
 		else
 			footer.Text = ""
 		end
@@ -529,7 +514,7 @@ function LockerUI.Start()
 			TextColor3 = UIKit.COLOR_MUTED,
 			TextSize = 15,
 			Font = UIKit.FONT_STRONG,
-			Text = TAB_NAMES[category] or category,
+			Text = Locale.get("cos.cat." .. category),
 			AutoButtonColor = false,
 		}, tabsBar)
 		local underline = UIKit.make("Frame", {
@@ -588,7 +573,7 @@ function LockerUI.Start()
 		end
 		-- Another panel (ProfileUI) may ask for a specific tab before opening us.
 		local wantedTab = UIState.get("lockerTab")
-		if type(wantedTab) == "string" and TAB_NAMES[wantedTab] then
+		if type(wantedTab) == "string" and SLOT_OF[wantedTab] then
 			selected = wantedTab
 		end
 		updateCompact()
@@ -669,12 +654,13 @@ function LockerUI.Start()
 			open()
 		end
 	end)
+	UIState.track(PANEL, panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value == PANEL and not isOpen then
 			open() -- opened by another panel (ProfileUI's asset / title shortcuts)
 		elseif key == "panel" and value ~= PANEL and isOpen then
 			close()
-		elseif key == "lockerTab" and type(value) == "string" and TAB_NAMES[value] then
+		elseif key == "lockerTab" and type(value) == "string" and SLOT_OF[value] then
 			selected = value
 			if isOpen then
 				render()
@@ -695,9 +681,7 @@ function LockerUI.Start()
 		end
 	end)
 	CosmeticController.Result:Connect(function(result: any)
-		message = if result.ok == true
-			then ""
-			else (REASONS[tostring(result.reason)] or "Tidak bisa mengubah loadout.")
+		message = if result.ok == true then "" else Locale.reason("locker.msg.", result.reason)
 		if isOpen then
 			render()
 		end

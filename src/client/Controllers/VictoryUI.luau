@@ -11,6 +11,7 @@ local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -129,6 +130,17 @@ function VictoryUI.Start()
 		return Locale.get("obj." .. string.lower(kind) .. ".name")
 	end
 
+	PadInput.addPanel({
+		frame = panel,
+		passive = true,
+		close = function()
+			panel.Visible = false
+		end,
+	})
+	PadInput.watch(function(pad: boolean)
+		closeButton.Text = Locale.get("summary.close")
+			.. (if pad then `  ({PadInput.name("Close")})` else "")
+	end)
 	announceRemote.OnClientEvent:Connect(function(entry: Types.VictoryEntry)
 		bannerToken += 1
 		local mine = bannerToken

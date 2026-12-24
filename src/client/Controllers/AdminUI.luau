@@ -345,6 +345,7 @@ function AdminUI.Start()
 				UIState.set("panel", "Admin")
 			end
 		end)
+		UIState.track("Admin", panel)
 		UIState.Changed:Connect(function(key: string, value: any)
 			if key == "panel" and value ~= "Admin" then
 				panel.Visible = false

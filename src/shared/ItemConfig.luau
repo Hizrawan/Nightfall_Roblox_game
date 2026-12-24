@@ -23,6 +23,8 @@ local ITEMS: { [string]: ItemDef } = {
 	Fiber = { Id = "Fiber", Kind = "Resource", StackSize = 50, Rarity = "Common" },
 	-- From animals and lynxes: the reason to hunt. Straps for armor and grips.
 	Hide = { Id = "Hide", Kind = "Resource", StackSize = 30, Rarity = "Common" },
+	-- Boss trophies: one per boss, only a boss reward, used in its own armor recipe.
+	AlphaFang = { Id = "AlphaFang", Kind = "Resource", StackSize = 10, Rarity = "Rare" },
 	Food = { Id = "Food", Kind = "Resource", StackSize = 10, Rarity = "Common" },
 	Water = { Id = "Water", Kind = "Resource", StackSize = 5, Rarity = "Common" },
 	Scrap = { Id = "Scrap", Kind = "Resource", StackSize = 30, Rarity = "Common" },
@@ -104,6 +106,13 @@ local ITEMS: { [string]: ItemDef } = {
 		Rarity = "Uncommon",
 		MaxDurability = 120,
 	},
+	AlphaBlade = {
+		Id = "AlphaBlade",
+		Kind = "Weapon",
+		StackSize = 1,
+		Rarity = "Rare",
+		MaxDurability = 220,
+	},
 	WoodenSpear = {
 		Id = "WoodenSpear",
 		Kind = "Weapon",
@@ -139,6 +148,13 @@ local ITEMS: { [string]: ItemDef } = {
 		StackSize = 1,
 		Rarity = "Rare",
 		MaxDurability = 120,
+	},
+	AlphaArmor = {
+		Id = "AlphaArmor",
+		Kind = "Armor",
+		StackSize = 1,
+		Rarity = "Rare",
+		MaxDurability = 180,
 	},
 	-- Trial ranged weapon + its ammo (GDD "Bow + Arrow"; ammo is a plain resource, never gathered
 	-- from nodes, only crafted). PROPOSED stats.

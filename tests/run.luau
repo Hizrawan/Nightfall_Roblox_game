@@ -58,21 +58,48 @@ check("weighted second", MonsterMath.PickWeighted({ 1, 3 }, 0.9) == 2)
 check("weighted roll 1 stays in range", MonsterMath.PickWeighted({ 1, 3 }, 1) == 2)
 check("weighted skips trailing zero", MonsterMath.PickWeighted({ 1, 0 }, 1) == 1)
 local two = { "A", "B" }
-check("boss: normal night has none", MonsterMath.BossForNight(3, 4, two, {}) == nil)
-check("boss: night 0 has none", MonsterMath.BossForNight(0, 4, two, {}) == nil)
-check("boss: night 4 is the first", MonsterMath.BossForNight(4, 4, two, {}) == "A")
-check("boss: night 8 is the second", MonsterMath.BossForNight(8, 4, two, {}) == "B")
-check("boss: roster wraps", MonsterMath.BossForNight(12, 4, two, {}) == "A")
-check("boss: test night wins", MonsterMath.BossForNight(2, 4, two, { [2] = "B" }) == "B")
-check("boss: empty roster", MonsterMath.BossForNight(4, 4, {}, {}) == nil)
-check("boss: interval 0 is off", MonsterMath.BossForNight(4, 0, two, {}) == nil)
+do
+	local function due(plan: MonsterMath.BossPlan, night: number)
+		return MonsterMath.BossDue(plan, night, two)
+	end
+	local plan = MonsterMath.NewBossPlan(2, 4)
+	check("boss: none before the first boss night", due(plan, 0) == nil and due(plan, 1) == nil)
+	check("boss: the first comes on night 2", due(plan, 2) == "A")
+	check("boss: a missed boss night is made up", due(plan, 3) == "A")
+	MonsterMath.BossAppeared(plan, "A", 2)
+	check("boss: once per night", due(plan, 2) == nil)
+	MonsterMath.BossLeft(plan, 250.7)
+	check(
+		"boss: a survivor waits for the next boss night",
+		due(plan, 3) == nil and due(plan, 5) == nil
+	)
+	check("boss: a survivor returns, wounded", due(plan, 6) == "A" and plan.hp == 250)
+	MonsterMath.BossAppeared(plan, "A", 6)
+	MonsterMath.BossKilled(plan)
+	check("boss: a kill forgets the wounds", plan.hp == nil and plan.kills == 1)
+	check("boss: pause after a kill", due(plan, 7) == nil and due(plan, 9) == nil)
+	check("boss: then the next kind", due(plan, 10) == "B")
+	MonsterMath.BossAppeared(plan, "B", 10)
+	MonsterMath.BossKilled(plan)
+	check("boss: roster wraps", due(plan, 14) == "A")
+	MonsterMath.BossLeft(plan, 10)
+	check("boss: leaving after a kill changes nothing", plan.hp == nil)
+	check("boss: first night 0 is off", due(MonsterMath.NewBossPlan(0, 4), 400) == nil)
+	check("boss: empty roster", MonsterMath.BossDue(MonsterMath.NewBossPlan(2, 4), 2, {}) == nil)
+	check("boss hp: the first has the normal HP", MonsterMath.BossHealth(1500, 0.5, 0) == 1500)
+	check(
+		"boss hp: every kill makes the next stronger",
+		MonsterMath.BossHealth(1500, 0.5, 2) == 3000
+	)
+end
 check("mix: tie broken by roll", MonsterMath.PickMix({ 1, 1 }, { 0, 0 }, 0.9) == 2)
 check("mix: fills the missing kind", MonsterMath.PickMix({ 1, 1 }, { 1, 0 }, 0) == 2)
 check("mix: weight decides the share", MonsterMath.PickMix({ 3, 1 }, { 1, 0 }, 0.9) == 1)
 check("mix: zero weight never picked", MonsterMath.PickMix({ 0, 1 }, { 0, 9 }, 0) == 2)
 check("mix: all zero", MonsterMath.PickMix({ 0, 0 }, {}, 0) == nil)
-check("boss hp: solo", MonsterMath.BossHealth(900, 1, 0.5) == 900)
-check("boss hp: three players", MonsterMath.BossHealth(900, 3, 0.5) == 1800)
+check("solo mode: night 1 is normal strength", MonsterMath.NightPower(1, 0.15, 2.5) == 1)
+check("solo mode: night 3 is stronger", math.abs(MonsterMath.NightPower(3, 0.15, 2.5) - 1.3) < 1e-9)
+check("solo mode: the strength has a ceiling", MonsterMath.NightPower(99, 0.15, 2.5) == 2.5)
 check("flat distance", MonsterMath.FlatDistance(0, 0, 3, 4) == 5)
 
 -- SurvivalMath
@@ -529,6 +556,97 @@ do
 	check("found tool worn at worst", LootMath.FoundDurability(100, 0.5, 0) == 50)
 	check("found tool new at best", LootMath.FoundDurability(100, 0.5, 1) == 100)
 	check("found tool never zero", LootMath.FoundDurability(1, 0, 0) == 1)
+
+	-- Boss reward: half weapons, half trophies, spread over the teams.
+	local function split(sizes, balance)
+		local entries = {}
+		for team, size in sizes do
+			for _ = 1, size do
+				local id = #entries + 1
+				entries[id] =
+					{ id = id, team = `T{team}`, balance = if balance then balance[id] else 0 }
+			end
+		end
+		local weapon = LootMath.SplitReward(entries, math.random)
+		local total, perTeam = 0, {}
+		for _, entry in entries do
+			perTeam[entry.team] = (perTeam[entry.team] or 0) + (if weapon[entry.id] then 1 else 0)
+			total += if weapon[entry.id] then 1 else 0
+		end
+		return total, perTeam, weapon
+	end
+	for _ = 1, 30 do
+		for _, case in
+			{
+				{ { 1 }, 0 },
+				{ { 2 }, 1 },
+				{ { 4 }, 2 },
+				{ { 4, 1 }, 2 },
+				{ { 4, 4, 4 }, 6 },
+				{ { 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 }, 6 },
+				{ { 4, 4, 4, 4, 4, 4 }, 12 },
+			}
+		do
+			local total, perTeam = split(case[1])
+			check("reward: half get the weapon", total == case[2])
+			for team, size in case[1] do
+				if size == 4 then
+					check("reward: a full team gets two of each", perTeam[`T{team}`] == 2)
+				end
+			end
+		end
+		local _, _, first = split({ 1, 1, 1, 1 })
+		local balance = {}
+		for id = 1, 4 do
+			balance[id] = if first[id] then 1 else -1
+		end
+		local _, _, second = split({ 1, 1, 1, 1 }, balance)
+		for id = 1, 4 do
+			check(
+				"reward: the next boss turns it around",
+				(first[id] == true) ~= (second[id] == true)
+			)
+		end
+	end
+	check("reward: alone, the second boss gives the weapon", select(1, split({ 1 }, { -1 })) == 1)
+	check("reward: nobody", next(LootMath.SplitReward({}, math.random)) == nil)
+
+	-- The bases a boss attacks, in turns.
+	local bases = {}
+	for index = 1, 12 do
+		bases[index] = { id = `B{index}`, visits = 0, distance = 100 + index }
+	end
+	local visited = {}
+	for _ = 1, 12 do
+		local id = MonsterMath.NextBossBase(bases)
+		check("boss turn: no base twice before all had it", not visited[id])
+		visited[id] = true
+		bases[tonumber(string.sub(id, 2))].visits += 1
+	end
+	check("boss turn: then from the start", MonsterMath.NextBossBase(bases) == "B1")
+	check("boss turn: no base", MonsterMath.NextBossBase({}) == nil)
+
+	-- Two loot bags become one.
+	local bag: { LootMath.Stack } =
+		{ { id = "StoneAxe", qty = 1, durability = 5 }, { id = "Wood", qty = 3 } }
+	LootMath.Merge(bag, {
+		{ id = "StoneAxe", qty = 1, durability = 90 },
+		{ id = "Wood", qty = 4 },
+		{ id = "Stone", qty = 2 },
+		{ id = "StoneAxe", qty = 1, durability = 40 },
+	})
+	local axes: { number } = {}
+	local amounts: { [string]: number } = {}
+	for _, stack in bag do
+		if stack.id == "StoneAxe" then
+			table.insert(axes, stack.durability or -1)
+			check("merged axe is one item", stack.qty == 1)
+		else
+			amounts[stack.id] = (amounts[stack.id] or 0) + stack.qty
+		end
+	end
+	check("each axe keeps its durability", table.concat(axes, ",") == "5,90,40")
+	check("materials still stack", #bag == 5 and amounts.Wood == 7 and amounts.Stone == 2)
 end
 
 print(`{passed} passed, {failed} failed`)

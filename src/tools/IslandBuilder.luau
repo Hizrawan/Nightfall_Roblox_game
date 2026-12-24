@@ -257,6 +257,9 @@ local function materialAt(x: number, z: number, h: number, slope: number): Enum.
 	if h < 3 then
 		return M.Sand
 	end
+	if math.abs(x) < 16 and z > 645 then
+		return M.Ground -- under the pier: grass would grow through its boards
+	end
 	local coast = coastAt(angle)
 	if r > coast - 70 and h < 11 and beachAt(angle) > 0.2 then
 		return M.Sand
@@ -720,7 +723,9 @@ local function buildMiddle(rng: Random)
 			label.Font = Enum.Font.Merriweather
 			label.TextScaled = true
 			label.TextColor3 = rgb(248, 220, 150)
-			label.Text = "TOKO\nSegera hadir"
+			label:SetAttribute("Key", "sign.shopSoon") -- client WorldText
+			label.Text = "SHOP\nComing soon"
+			game:GetService("CollectionService"):AddTag(label, "LobbySign")
 			label.Parent = gui
 		end
 		board.Parent = decor

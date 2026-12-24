@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
+local PadInput = require(script.Parent.PadInput)
 
 local CONFIG = GameConfig.HealthBars
 local UPDATE_INTERVAL = 0.1
@@ -291,7 +292,10 @@ local function hoveredNode(): Model?
 		return nil
 	end
 	local character = Players.LocalPlayer.Character
-	local location = UserInputService:GetMouseLocation()
+	-- A controller looks through the middle of the screen.
+	local location = if PadInput.isActive()
+		then camera.ViewportSize / 2
+		else UserInputService:GetMouseLocation()
 	local ray = camera:ViewportPointToRay(location.X, location.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude

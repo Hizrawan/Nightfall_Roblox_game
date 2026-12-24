@@ -22,6 +22,9 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local LobbyBuilder = require(ServerScriptService.Systems.LobbyBuilder)
+local MatchMode = require(ServerScriptService.Systems.MatchMode)
+local MatchServer = require(ServerScriptService.Systems.MatchServer)
+local MoveGuard = require(ServerScriptService.Systems.MoveGuard)
 local DistrictService = require(ServerScriptService.Services.DistrictService)
 local MatchService = require(ServerScriptService.Services.MatchService)
 local AllianceService = require(ServerScriptService.Services.AllianceService)
@@ -30,8 +33,6 @@ local VictoryService = require(ServerScriptService.Services.VictoryService)
 local BaseService = require(ServerScriptService.Services.BaseService)
 local BuildingService = require(ServerScriptService.Services.BuildingService)
 local CaptureFlagService = require(ServerScriptService.Services.CaptureFlagService)
-local RecruitmentService = require(ServerScriptService.Services.RecruitmentService)
-local SurrenderService = require(ServerScriptService.Services.SurrenderService)
 local NightRecordService = require(ServerScriptService.Services.NightRecordService)
 local ChestService = require(ServerScriptService.Services.ChestService)
 local CombatService = require(ServerScriptService.Services.CombatService)
@@ -109,20 +110,26 @@ local function countdownDuration(): number
 	return GameConfig.Lobby.CountdownDuration
 end
 
-local function isPlayerInStartZone(player: Player): boolean
+local function isPlayerInBox(player: Player, zoneOffset: Vector3, zoneSize: Vector3): boolean
+	if player:GetAttribute("MovingToMatch") == true then
+		return false -- already on the way to a match server
+	end
 	local character = player.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
 	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
 		return false
 	end
-	local lobby = WorldConfig.Lobby
-	local center = lobby.Center + lobby.ZoneOffset + Vector3.new(0, lobby.ZoneSize.Y / 2, 0)
+	local center = WorldConfig.Lobby.Center + zoneOffset + Vector3.new(0, zoneSize.Y / 2, 0)
 	local offset = root.Position - center
-	local half = lobby.ZoneSize / 2
+	local half = zoneSize / 2
 	return math.abs(offset.X) <= half.X
 		and math.abs(offset.Y) <= half.Y
 		and math.abs(offset.Z) <= half.Z
+end
+
+local function isPlayerInStartZone(player: Player): boolean
+	return isPlayerInBox(player, WorldConfig.Lobby.ZoneOffset, WorldConfig.Lobby.ZoneSize)
 end
 
 local function countPlayersInStartZone(excluding: Player?): number
@@ -178,7 +185,11 @@ local function startCountdown(duration: number, mode: Types.LobbyStartMode)
 			countdownEndsAt = nil
 			countdownMode = nil
 			waitingForPlayers = false
-			SessionService.BeginSession()
+			if MatchServer.IsLobby then
+				SessionService.SendToMatch()
+			else
+				SessionService.BeginSession()
+			end
 		end
 	end)
 	broadcastLobby(#Players:GetPlayers(), countPlayersInStartZone(nil))
@@ -284,14 +295,35 @@ end
 -- UserIds that escaped or lost in this session; they stay out until the wipe, also after rejoining.
 local fled: { [number]: boolean } = {}
 
--- Late join: Solo in a free district during the first days, otherwise wait in the lobby.
+-- Match server: UserId -> the group this player was sent with ("" = the whole team was still missing at the start).
+local rosterGroup: { [number]: string } = {}
+
+local function returnLater(player: Player, seconds: number)
+	if MatchServer.IsMatch then
+		task.delay(seconds, MatchServer.ReturnToLobby, { player })
+	end
+end
+
+-- A player who arrives while the match runs: somebody coming back, or a slow teleport. Nobody else can join a match.
 local function handleLatePlayer(player: Player)
+	while state == "Starting" do
+		task.wait(0.5)
+	end
+	if player.Parent ~= Players then
+		return
+	end
 	if state ~= "InSession" then
+		returnLater(player, 1)
 		return
 	end
 	if fled[player.UserId] then
 		spectators[player.UserId] = true
+		returnLater(player, 5)
 		return
+	end
+	local sentWith = rosterGroup[player.UserId]
+	if sentWith and sentWith ~= "" then
+		GroupService.AddLate(player, sentWith)
 	end
 	-- A grouped player who reconnected keeps their group (and base): place only them, never the team.
 	if GroupService.GetGroupOf(player) then
@@ -301,7 +333,12 @@ local function handleLatePlayer(player: Player)
 		return
 	end
 	local phase = PhaseService.GetPhase()
-	if phase and phase.day <= GameConfig.LateJoin.LastDay and DistrictService.HasFree() then
+	if
+		sentWith
+		and phase
+		and phase.day <= GameConfig.LateJoin.LastDay
+		and DistrictService.HasFree()
+	then
 		local group = GroupService.ForceSolo(player)
 		DistrictService.AssignLate(group.id)
 		local home = DistrictService.GetHome(group.id)
@@ -315,6 +352,84 @@ local function handleLatePlayer(player: Player)
 		SurvivalService.Enroll(player)
 	else
 		spectators[player.UserId] = true
+		returnLater(player, 1)
+	end
+end
+
+-- Players of the roster who are still in the match (they may come back after a disconnect).
+local function rejoinable(): { number }
+	local ids: { number } = {}
+	for _, group in GroupService.GetGroups() do
+		for _, userId in group.members do
+			table.insert(ids, userId)
+		end
+	end
+	return ids
+end
+
+-- Match server: wait for the players the lobby server sent, rebuild their groups and start.
+local function runMatchServer()
+	GroupService.SetFormationOpen(false)
+	while #Players:GetPlayers() == 0 do
+		task.wait(0.2)
+	end
+	local roster = MatchServer.LoadRoster()
+	if not roster then
+		-- Not a match (any more): everybody back to a lobby.
+		while true do
+			MatchServer.ReturnToLobby(Players:GetPlayers())
+			task.wait(15)
+		end
+	end
+	local expected: { number } = {}
+	for _, entry in roster.groups do
+		for _, userId in entry.members do
+			table.insert(expected, userId)
+			rosterGroup[userId] = ""
+		end
+	end
+	workspace:SetAttribute("MatchExpected", #expected)
+	local deadline = os.clock() + GameConfig.MatchServer.ArriveSeconds
+	while os.clock() < deadline do
+		local arrived = 0
+		for _, userId in expected do
+			if Players:GetPlayerByUserId(userId) then
+				arrived += 1
+			end
+		end
+		workspace:SetAttribute("MatchArrived", arrived)
+		if arrived >= #expected then
+			break
+		end
+		task.wait(0.5)
+	end
+	for _, entry in roster.groups do
+		local id = GroupService.Restore(entry.name, entry.kind, entry.leaderId, entry.members)
+		if id then
+			for _, userId in entry.members do
+				rosterGroup[userId] = id
+			end
+		end
+	end
+	workspace:SetAttribute("MatchExpected", nil)
+	game:BindToClose(function()
+		MatchServer.DropRejoin(expected)
+		task.wait(2)
+	end)
+	SessionService.BeginSession(roster.solo == true)
+	while state == "InSession" do
+		MatchServer.KeepRejoin(rejoinable())
+		task.wait(GameConfig.MatchServer.RejoinRefreshSeconds)
+	end
+end
+
+-- Lobby server: offer the way back to a match that is still running.
+local rejoinIds: { [Player]: string } = {}
+local function offerRejoin(player: Player)
+	local id = MatchServer.FindRejoin(player)
+	if id and player.Parent == Players then
+		rejoinIds[player] = id
+		player:SetAttribute("RejoinMatch", true)
 	end
 end
 
@@ -357,10 +472,59 @@ function SessionService.Start()
 				SurvivalService.Unenroll(player)
 			end
 		end
+		if MatchServer.IsMatch then
+			MatchServer.DropRejoin(userIds)
+		end
 		if MatchService.CountTeams() == 0 then
 			SessionService.End("NoTeams")
+		elseif MatchServer.IsMatch then
+			-- The match goes on without them: back to a lobby, where they can start again.
+			task.delay(GameConfig.MatchServer.DefeatReturnSeconds, function()
+				local losers: { Player } = {}
+				for _, userId in userIds do
+					local player = Players:GetPlayerByUserId(userId)
+					if player then
+						table.insert(losers, player)
+					end
+				end
+				MatchServer.ReturnToLobby(losers)
+			end)
 		end
 	end)
+	if MatchServer.IsLobby then
+		GroupService.SetGroupLimit(Players.MaxPlayers)
+		Remotes.get("MatchRejoin").OnServerEvent:Connect(function(player: Player, accept: unknown)
+			local id = rejoinIds[player]
+			rejoinIds[player] = nil
+			player:SetAttribute("RejoinMatch", nil)
+			if id and accept == true then
+				player:SetAttribute("MovingToMatch", true)
+				if not MatchServer.Rejoin(player, id) then
+					MatchServer.Failed:Fire(player)
+				end
+			end
+		end)
+		MatchServer.Failed:Connect(function(player: Player)
+			if player.Parent == Players then
+				player:SetAttribute("MovingToMatch", nil)
+				local group = GroupService.GetGroupOf(player)
+				if group then
+					group.locked = false
+				end
+				resultRemote:FireClient(
+					player,
+					{
+						action = "LobbyStart",
+						ok = false,
+						reason = "TeleportFailed",
+					} :: Types.GroupResultPayload
+				)
+			end
+		end)
+		for _, player in Players:GetPlayers() do
+			task.spawn(offerRejoin, player)
+		end
+	end
 	requestRemote.OnServerEvent:Connect(function(player: Player)
 		-- Takes no arguments, so only rate limiting is needed.
 		if not snapshotLimiter:check(player) then
@@ -399,6 +563,18 @@ function SessionService.Start()
 		end
 	end)
 
+	Remotes.get("SoloStart").OnServerEvent:Connect(function(player: Player)
+		if not startLimiter:check(player) then
+			return
+		end
+		local ok, reason = SessionService.StartSolo(player)
+		if not ok then
+			local payload: Types.GroupResultPayload =
+				{ action = "LobbyStart", ok = false, reason = reason }
+			resultRemote:FireClient(player, payload)
+		end
+	end)
+
 	exitRemote.OnServerEvent:Connect(function(player: Player)
 		-- Takes no arguments, so only rate limiting is needed; the rest is state validation.
 		if not exitLimiter:check(player) then
@@ -408,6 +584,9 @@ function SessionService.Start()
 	end)
 
 	Players.PlayerAdded:Connect(function(player: Player)
+		if MatchServer.IsLobby then
+			task.spawn(offerRejoin, player)
+		end
 		if state == "Lobby" then
 			evaluateLobby(nil)
 		else
@@ -420,12 +599,16 @@ function SessionService.Start()
 		startLimiter:clear(player)
 		exitLimiter:clear(player)
 		spectators[player.UserId] = nil
+		rejoinIds[player] = nil
 		if state == "Lobby" then
 			evaluateLobby(player)
 		end
 	end)
 
 	evaluateLobby(nil)
+	if MatchServer.IsMatch then
+		task.spawn(runMatchServer)
+	end
 
 	task.spawn(function()
 		while true do
@@ -440,7 +623,7 @@ end
 -- Schedules the selected start mode or begins waiting for the configured number of players.
 -- Returns a stable error code when the player's request cannot be accepted.
 function SessionService.RequestStart(player: Player, mode: Types.LobbyStartMode): (boolean, string?)
-	if SessionService.GetState() ~= "Lobby" then
+	if SessionService.GetState() ~= "Lobby" or MatchServer.IsMatch then
 		return false, "NotInLobby"
 	end
 	if mode ~= "Immediate" and mode ~= "WaitForPlayers" then
@@ -500,6 +683,7 @@ function SessionService.ExitLobbyZone(player: Player): boolean
 	then
 		return false
 	end
+	MoveGuard.Allow(player)
 	character:PivotTo(LobbyBuilder.GetExitCFrame())
 	root.AssemblyLinearVelocity = Vector3.zero
 	return true
@@ -514,11 +698,94 @@ local function safe(name: string, step: () -> ())
 	end
 end
 
--- Starts a session from the lobby. Returns false if one is already running.
-function SessionService.BeginSession(): boolean
+-- Lobby server: sends everybody in the start box, with their whole team, to a new match server. The lobby stays open.
+function SessionService.SendToMatch()
+	local inZone: { Player } = {}
+	for _, player in Players:GetPlayers() do
+		if isPlayerInStartZone(player) then
+			table.insert(inZone, player)
+		end
+	end
+	safe("GroupService.AssignUnassigned", function()
+		GroupService.AssignUnassigned(inZone)
+	end)
+	local moving: { Player } = {}
+	local entries: { MatchServer.RosterGroup } = {}
+	local seen: { [string]: boolean } = {}
+	for _, player in inZone do
+		local group = GroupService.GetGroupOf(player)
+		if group and not seen[group.id] then
+			seen[group.id] = true
+			local members = GroupService.GetMemberPlayers(group)
+			if
+				#entries < GameConfig.Social.MaxGroups
+				and #moving + #members <= GameConfig.Social.MaxPlayers
+			then
+				group.locked = true
+				table.insert(entries, {
+					name = group.name,
+					kind = group.kind :: any,
+					leaderId = group.leaderId,
+					members = table.clone(group.members),
+				})
+				for _, member in members do
+					member:SetAttribute("MovingToMatch", true)
+					table.insert(moving, member)
+				end
+			end
+		end
+	end
+	evaluateLobby(nil)
+	if #moving > 0 and not MatchServer.Send(moving, entries) then
+		for _, player in moving do
+			MatchServer.Failed:Fire(player)
+		end
+	end
+end
+
+-- Solo Mode: this player alone gets an island at once, without a countdown. A lobby server sends them to an own match
+-- server. Where the match runs in place (Studio, private server) it is refused while anybody else is here.
+function SessionService.StartSolo(player: Player): (boolean, string?)
+	if state ~= "Lobby" or MatchServer.IsMatch then
+		return false, "NotInLobby"
+	end
+	local lobby = WorldConfig.Lobby
+	if not isPlayerInBox(player, lobby.SoloZoneOffset, lobby.SoloZoneSize) then
+		return false, "NotInStartZone"
+	end
+	local group = GroupService.GetGroupOf(player)
+	if group and group.kind ~= "Solo" then
+		return false, "LeaveTeamFirst"
+	end
+	if not MatchServer.IsLobby then
+		if #Players:GetPlayers() > 1 then
+			return false, "SoloNotAlone"
+		end
+		GroupService.ForceSolo(player)
+		task.spawn(SessionService.BeginSession, true)
+		return true, nil
+	end
+	local solo = GroupService.ForceSolo(player)
+	solo.locked = true
+	player:SetAttribute("MovingToMatch", true)
+	local entry: MatchServer.RosterGroup = {
+		name = solo.name,
+		kind = "Solo",
+		leaderId = player.UserId,
+		members = { player.UserId },
+	}
+	if not MatchServer.Send({ player }, { entry }, true) then
+		MatchServer.Failed:Fire(player)
+	end
+	return true, nil
+end
+
+-- Starts a session from the lobby (`solo` = Solo Mode). Returns false if one is already running.
+function SessionService.BeginSession(solo: boolean?): boolean
 	if state ~= "Lobby" then
 		return false
 	end
+	MatchMode.SetSolo(solo == true)
 
 	sessionToken += 1
 	local token = sessionToken
@@ -600,9 +867,11 @@ function SessionService.BeginSession(): boolean
 	end)
 	for _, player in Players:GetPlayers() do
 		if GroupService.GetGroupOf(player) then
-			grantStarterKit(player)
-			grantDevKit(player)
-			SurvivalService.Enroll(player)
+			safe("start kit", function()
+				grantStarterKit(player)
+				grantDevKit(player)
+				SurvivalService.Enroll(player)
+			end)
 		end
 	end
 	safe("SurvivalService.SetOpen", function()
@@ -623,12 +892,6 @@ function SessionService.BeginSession(): boolean
 	safe("ExtractionService.SetOpen", function()
 		ExtractionService.SetOpen(true)
 	end)
-	safe("RecruitmentService.SetOpen", function()
-		RecruitmentService.SetOpen(true)
-	end)
-	safe("SurrenderService.SetOpen", function()
-		SurrenderService.SetOpen(true)
-	end)
 	safe("NightRecordService.SetOpen", function()
 		NightRecordService.SetOpen(true)
 	end)
@@ -646,6 +909,7 @@ function SessionService.End(reason: string)
 	sessionToken += 1
 	local token = sessionToken
 
+	local lastPhase = PhaseService.GetPhase() -- gone after Stop
 	setState("Ending")
 	safe("PhaseService.Stop", function()
 		PhaseService.Stop()
@@ -683,12 +947,6 @@ function SessionService.End(reason: string)
 	safe("CaptureFlagService.SetOpen", function()
 		CaptureFlagService.SetOpen(false)
 	end)
-	safe("RecruitmentService.SetOpen", function()
-		RecruitmentService.SetOpen(false)
-	end)
-	safe("SurrenderService.SetOpen", function()
-		SurrenderService.SetOpen(false)
-	end)
 	safe("NightRecordService.SetOpen", function()
 		NightRecordService.SetOpen(false)
 	end)
@@ -697,14 +955,25 @@ function SessionService.End(reason: string)
 		VictoryService.SendSummary(
 			reason,
 			workspace:GetServerTimeNow() - startedAt,
+			if lastPhase then lastPhase.night else 0,
 			function(player: Player)
 				return NightRecordService.GetTotals(player.UserId)
 			end
 		)
 	end)
 	SessionService.Ended:Fire(reason)
+	if MatchServer.IsMatch then
+		MatchServer.DropRejoin(rejoinable())
+	end
 
 	task.delay(GameConfig.Session.EndingDuration, function()
+		if MatchServer.IsMatch then
+			-- One match per server: everybody goes back to a lobby and this empty server closes by itself.
+			while true do
+				MatchServer.ReturnToLobby(Players:GetPlayers())
+				task.wait(15)
+			end
+		end
 		if token == sessionToken and SessionService.GetState() == "Ending" then
 			SessionService.Wipe()
 		end
@@ -717,6 +986,7 @@ function SessionService.Wipe()
 		return
 	end
 	setState("Wipe")
+	MatchMode.SetSolo(false)
 	safe("DistrictService.Reset", function()
 		DistrictService.Reset()
 	end)
@@ -765,12 +1035,6 @@ function SessionService.Wipe()
 	end)
 	safe("CaptureFlagService.Reset", function()
 		CaptureFlagService.Reset()
-	end)
-	safe("RecruitmentService.Reset", function()
-		RecruitmentService.Reset()
-	end)
-	safe("SurrenderService.Reset", function()
-		SurrenderService.Reset()
 	end)
 	safe("NightRecordService.Reset", function()
 		NightRecordService.Reset()

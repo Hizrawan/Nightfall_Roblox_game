@@ -19,7 +19,6 @@ local Locale = require(ReplicatedStorage.Shared.Locale)
 local RecipeConfig = require(ReplicatedStorage.Shared.RecipeConfig)
 local ResourceConfig = require(ReplicatedStorage.Shared.ResourceConfig)
 local Types = require(ReplicatedStorage.Shared.Types)
-local ClassController = require(script.Parent.ClassController)
 local CraftingController = require(script.Parent.CraftingController)
 local HudKit = require(script.Parent.HudKit)
 local InventoryController = require(script.Parent.InventoryController)
@@ -77,16 +76,8 @@ local function countItem(id: string): number
 	return total
 end
 
--- L12: what this player's class actually pays.
-local function costOf(recipe: RecipeConfig.Recipe): { [string]: number }
-	if recipe.Id == "ClaimFlag" then
-		return ClassController.Cost(recipe.Ingredients, "FlagCostReduction")
-	end
-	return recipe.Ingredients
-end
-
 local function affordable(recipe: RecipeConfig.Recipe): boolean
-	for id, need in costOf(recipe) do
+	for id, need in recipe.Ingredients do
 		if countItem(id) < need then
 			return false
 		end
@@ -151,7 +142,7 @@ local function renderDetail()
 	detail.info.Text = Locale.get("item.desc." .. recipe.ResultItem)
 	detail.stats.Text = statsOf(recipe.ResultItem)
 
-	local cost = costOf(recipe)
+	local cost = recipe.Ingredients
 	local ids: { string } = {}
 	for id in cost do
 		table.insert(ids, id)
@@ -490,11 +481,7 @@ local function buildRight()
 		end
 	end)
 	placeButton = UIKit.primaryButton(side, Locale.get("craft.place"), function()
-		if chosen == "ClaimFlag" then
-			UIState.set("panel", "Base")
-		else
-			CraftingController.PlaceStation(chosen)
-		end
+		CraftingController.PlaceStation(chosen)
 	end, {
 		AnchorPoint = Vector2.one,
 		Position = UDim2.fromScale(1, 1),
@@ -599,7 +586,6 @@ end
 
 function CraftingUI.Start()
 	build()
-	ClassController.Changed:Connect(render)
 	-- Bag changes arrive in bursts: redraw at most once per 0.1 s.
 	local pending = false
 	InventoryController.Changed:Connect(function()
@@ -613,6 +599,7 @@ function CraftingUI.Start()
 		end)
 	end)
 	PhaseController.SessionChanged:Connect(renderVisibility)
+	UIState.track(PANEL, panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= PANEL and panel.Visible then
 			setOpen(false)

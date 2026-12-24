@@ -802,8 +802,9 @@ Legenda all open centered with working X, toggles remain clickable behind panels
 cards, COBA and PAKAI/LEPAS work, closed state returns true; no client log errors. Not in this pass:
 new art/icons, English Locale strings, mobile/portrait playtest beyond the compact layout branch.
 
-Boss monsters + Alpha Beast (23 Dec 2026): `GameConfig.Monsters.Boss` (every `NightInterval` = 4 nights the next `Roster` entry;
-`TestNights = { [2] = "AlphaBeast" }` is TEST ONLY, empty it for release), `MonsterMath.BossForNight/BossHealth`, `updateBoss` in
+Boss monsters + Alpha Beast (rules of 24 Dec 2026, owner decision): `GameConfig.Monsters.Boss`: nights 5, 10, 15, ...; appears in the Arena, then attacks
+the bases in turns (fewest visits first), nearest player first, walls only when in the way; 1500 HP, +50% per kill; one that survives returns on the next boss night with the HP it had left; no loot bag: every allied player
+gets `AlphaBlade` or `AlphaFang` (-> `AlphaArmor`) directly, split half and half (`LootMath.SplitReward`, client `RewardUI`). Rules: `docs/BOSS_MONSTERS.md`; `updateBoss` in
 MonsterService (own spawn, outside population / budget / far cull, leaves at Night Ending), `MonsterDef.Boss/SeeksUnseen/StaggerImmune`,
 signal `MonsterService.BossEvent` -> RaidService -> remote `BossAlert` -> RaidUI banner. MonsterAnim plays tracks on Bone rigs too;
 missing Idle = rest pose, missing Death = procedural fall on a clone. Monster template roots now get CanQuery = true at spawn (arrows
@@ -849,3 +850,17 @@ New lobby and lobby UI (24 Dec 2026, played in Studio: PC + simulated iPhone 14,
 `LobbyBuilder` reduced to the working parts, `LobbyAmbience` (light, motion, signs, music), dock of 3D menu pictures, `LobbyUI` / `RankHUD` / `DailyRewardUI` rewritten, one font
 (Builder Sans, sentence case). REPLACES every earlier note on guild-plaza, the graybox lobby, the gothic / Merriweather fonts, corner ornaments and the rune seal of `menuButton`.
 Guide: `docs/LOBBY.md`.
+
+Solo free revive + Solo Mode (24 Dec 2026, played in Studio with ONE player; the live match-server path not tested): `GameConfig.Down.SoloFreeRevives` (solo groups only,
+per session). Second lobby circle `SoloZone` = Solo Mode (`Systems/MatchMode`, `GameConfig.SoloMode`, `SoloModeUI`, board `SoloSurvival`). Rules: `docs/DISTRICTS.md`.
+
+Controller support (24 Dec 2026, played in Studio with the Controller Emulator, ONE player; no real controller tested): `PadInput` (mapping, button names, open panels) and
+`GamepadController`. New keys / panels must be added there too. Guide: `docs/HUD_AND_GUIDE.md` (Controller).
+
+Two languages everywhere (24 Dec 2026, seen in Studio in both languages, ONE player): configs no longer hold texts, all of them are in `Locale`; world text goes through
+`Systems/WorldText`. Run `lune run tests/locale` after adding a text. Guide: `docs/HUD_AND_GUIDE.md` (Texts and languages).
+
+Owner decisions (24 Dec 2026): matches keep no night limit and no higher player minimum; board `MostNights` (nights in one match, team members too, not Solo Mode);
+a downed player may be carried without limit while in the server, one who left cannot be picked up and vanishes when put down; the castle stays empty; the Medkit
+(`ShopConfig.ReviveId`, a Revive Now token, R$ 10) is the only paid item that is not a cosmetic. Products: `docs/ROBUX_PRODUCTS.md`. The Medkit model stands beside
+the patient during a revive.

@@ -9,8 +9,6 @@
 -- Same shape as MissionConfig.Def (kept identical: array and map types are invariant in Luau).
 export type Def = {
 	Id: string,
-	Name: string,
-	Text: string,
 	Scope: "Daily" | "Weekly",
 	Difficulty: "Easy" | "Medium" | "Hard" | "Weekly",
 	Event: string,

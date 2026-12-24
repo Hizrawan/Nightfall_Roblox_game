@@ -6,13 +6,11 @@
 --
 -- R15 combat (swings, bow) comes from WeaponPoses, which solves key poses with IK. Everything else, and
 -- R6 as a whole, is authored here as pose curves (pose language: radians per body part, same axes as
--- the procedural version) and baked at 60 fps into a KeyframeSequence, registered once per rig
--- type through AnimationClipProvider and played with Animator:LoadAnimation at Action priority.
--- Nothing is uploaded: this works on modern R15 rigs (AnimationConstraint) and on R6 (Motor6D),
--- because the built-in Animator drives the rig instead of us writing transforms under it.
+-- the procedural version), baked at 60 fps and played by PosePlayer, which writes the joints itself after the
+-- Animator. Nothing is uploaded. Do NOT go back to AnimationClipProvider:RegisterAnimationClip: its ids only play in
+-- Studio, so in the published game every swing and gather looked like nothing happened.
 
 local CollectionService = game:GetService("CollectionService")
-local AnimationClipProvider = game:GetService("AnimationClipProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -23,9 +21,12 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local KenneyAnimConfig = require(ReplicatedStorage.Shared.KenneyAnimConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local SoundConfig = require(ReplicatedStorage.Shared.SoundConfig)
 local Types = require(ReplicatedStorage.Shared.Types)
 local MonsterAnim = require(script.Parent.MonsterAnim)
+local PosePlayer = require(script.Parent.PosePlayer)
 local WeaponPoses = require(script.Parent.WeaponPoses)
+local WorldSound = require(script.Parent.WorldSound)
 
 type Angles = { number } -- { pitch (about character right), roll (about forward), yaw (about up) } in radians
 type Pose = { [string]: Angles }
@@ -36,7 +37,7 @@ type FrameFn = (alpha: number) -> WeaponPoses.Frame -- joint transforms, already
 type ActiveClip = {
 	token: number,
 	kind: string,
-	track: AnimationTrack,
+	track: any, -- PosePlayer.Track or AnimationTrack (Kenney clips): same methods
 	props: { Instance },
 }
 
@@ -236,101 +237,41 @@ local function poseCFrame(rigName: RigName, part: string, value: Angles): CFrame
 	return rot:Inverse() * localFrame * rot
 end
 
--- Bakes a pose curve into a KeyframeSequence: every frame carries every joint that moves at any
--- point of the clip (missing values are rest), with linear easing between the 60 fps samples.
-local function buildKeyframeSequence(
+-- Bakes a pose curve: joint transforms of every part that moves, sampled at 60 fps. Built once per clip and rig.
+local bakes: { [string]: PosePlayer.Bake } = {}
+
+local function getBake(
 	rigName: RigName,
 	key: string,
 	duration: number,
-	loop: boolean,
 	poseFn: PoseFn?,
 	frameFn: FrameFn?
-): KeyframeSequence
-	local count = math.max(2, math.ceil(duration * FPS))
-	local samples: { [number]: { [string]: CFrame } } = {}
-	local keys: { [string]: boolean } = {}
-	for i = 0, count do
-		local framePose: { [string]: CFrame } = {}
-		if frameFn then
-			framePose = frameFn(i / count)
-		elseif poseFn then
-			for part, angles in toRigPose(poseFn(i / count), rigName) do
-				framePose[part] = poseCFrame(rigName, part, angles)
-			end
-		end
-		samples[i] = framePose
-		for part in framePose do
-			keys[part] = true
-		end
-	end
-	local parentOf = if rigName == "R6" then R6_PARENT else R15_PARENT
-	local kfs = Instance.new("KeyframeSequence")
-	kfs.Name = key
-	kfs.Loop = loop
-	kfs.Priority = Enum.AnimationPriority.Action
-	for i = 0, count do
-		local kf = Instance.new("Keyframe")
-		kf.Time = i * duration / count
-		kf.Parent = kfs
-		local made: { [string]: Instance } = {}
-		local function poseFor(part: string): Instance
-			local existing = made[part]
-			if existing then
-				return existing
-			end
-			local pose = Instance.new("Pose")
-			pose.Name = part
-			pose.Weight = 0 -- placeholder ancestors are ignored by playback
-			local parent = if part == "HumanoidRootPart" then nil else parentOf[part]
-			pose.Parent = if parent then poseFor(parent) else kf
-			made[part] = pose
-			return pose
-		end
-		local framePose = samples[i]
-		local any = false
-		for part in keys do
-			local pose = poseFor(part)
-			pose.CFrame = framePose[part] or CFrame.identity
-			pose.Weight = 1
-			pose.EasingStyle = Enum.PoseEasingStyle.Linear
-			pose.EasingDirection = Enum.PoseEasingDirection.In
-			any = true
-		end
-		if any then
-			poseFor("HumanoidRootPart")
-		end
-	end
-	return kfs
-end
-
-local registeredIds: { [string]: string } = {}
-local animations: { [string]: Animation } = {}
-
-local function getAnimation(
-	rigName: RigName,
-	key: string,
-	duration: number,
-	loop: boolean,
-	poseFn: PoseFn?,
-	frameFn: FrameFn?
-): Animation
+): PosePlayer.Bake
 	local cacheKey = rigName .. "|" .. key
-	local cached = animations[cacheKey]
+	local cached = bakes[cacheKey]
 	if cached then
 		return cached
 	end
-	local id = registeredIds[cacheKey]
-	if not id then
-		local kfs = buildKeyframeSequence(rigName, key, duration, loop, poseFn, frameFn)
-		id = AnimationClipProvider:RegisterAnimationClip(kfs)
-		kfs:Destroy()
-		registeredIds[cacheKey] = id
+	local count = math.max(2, math.ceil(duration * FPS))
+	local frames: { { [string]: CFrame } } = {}
+	local parts: { [string]: boolean } = {}
+	for i = 0, count do
+		local frame: { [string]: CFrame } = {}
+		if frameFn then
+			frame = frameFn(i / count)
+		elseif poseFn then
+			for part, angles in toRigPose(poseFn(i / count), rigName) do
+				frame[part] = poseCFrame(rigName, part, angles)
+			end
+		end
+		for part in frame do
+			parts[part] = true
+		end
+		table.insert(frames, frame)
 	end
-	local anim = Instance.new("Animation")
-	anim.Name = key
-	anim.AnimationId = id
-	animations[cacheKey] = anim
-	return anim
+	local bake: PosePlayer.Bake = { frames = frames, parts = parts, duration = duration }
+	bakes[cacheKey] = bake
+	return bake
 end
 
 -- ---------------------------------------------------------------------------
@@ -385,7 +326,7 @@ local function playClip(
 	stopAfter: number?,
 	frameFn: FrameFn?,
 	fadeOut: number?
-): AnimationTrack?
+): any
 	local ownedProps = props or {}
 	local humanoidInstance = character:FindFirstChildOfClass("Humanoid")
 	local humanoid: Humanoid? = if humanoidInstance and humanoidInstance:IsA("Humanoid")
@@ -396,19 +337,11 @@ local function playClip(
 		destroyProps(ownedProps)
 		return nil
 	end
-	local foundAnimator = humanoid:FindFirstChildOfClass("Animator")
-	local animator: Animator = if foundAnimator and foundAnimator:IsA("Animator")
-		then foundAnimator
-		else Instance.new("Animator")
-	animator.Parent = humanoid
 	stopClip(character, 0.06)
 	local token = (tokens[character] or 0) + 1
 	tokens[character] = token
-	local anim = getAnimation(rigName, key, duration, loop, poseFn, frameFn)
-	local track: AnimationTrack = animator:LoadAnimation(anim)
-	track.Priority = Enum.AnimationPriority.Action
-	track.Looped = loop
-	track:Play(0.06, 1, 1)
+	local track =
+		PosePlayer.Play(character, getBake(rigName, key, duration, poseFn, frameFn), loop, 0.06)
 	local clip: ActiveClip = { token = token, kind = key, track = track, props = ownedProps }
 	active[character] = clip
 	local lifetime = if stopAfter then stopAfter elseif not loop then duration else nil
@@ -780,6 +713,7 @@ local TRAIL_POINTS: { [string]: { Vector3 } } = {
 	Axe = { Vector3.new(0, -1.1, -2.9), Vector3.new(0, 0.1, -2.2) },
 	Pickaxe = { Vector3.new(0, -1.1, -2.6), Vector3.new(0, 0.2, -2.7) },
 	Machete = { Vector3.new(0, 0, -3.5), Vector3.new(0, 0, -1.4) },
+	AlphaBlade = { Vector3.new(0, 0.5, -3.9), Vector3.new(0, 0, -1.4) },
 	WoodenSpear = { Vector3.new(0.12, 0, -4.6), Vector3.new(-0.12, 0, -3.4) },
 	IronSpear = { Vector3.new(0.12, 0, -4.6), Vector3.new(-0.12, 0, -3.4) },
 }
@@ -1342,6 +1276,12 @@ local function swingAction(attacker: Player, weaponId: string?, heavy: boolean?,
 		return -- the release is played by the RangedShot event
 	end
 	playTrail(character, weaponId, cfg.Windup * 0.75, cfg.Windup * 0.25 + 0.1)
+	task.delay(cfg.Windup * 0.7, function()
+		WorldSound.PlaySpec(
+			if heavy then SoundConfig.Combat.HeavySwing else SoundConfig.Combat.Swing,
+			character:GetPivot().Position
+		)
+	end)
 	if rigNameOf(character) == "R15" then
 		local gatherClip = gatherClipFor(character, cfg.Style)
 		local clip = if gatherClip
@@ -1411,7 +1351,7 @@ local function onBowState(player: Player, drawing: boolean, weaponId: string?)
 	local ticket = bowTicket
 	bowHolding[character] = ticket
 	local fullDraw = GameConfig.Combat.Bow.FullDrawSeconds
-	local track: AnimationTrack?
+	local track: any = nil
 	local length: number
 	if rigNameOf(character) == "R15" then
 		local clip = WeaponPoses.BowDraw(fullDraw)
@@ -1586,6 +1526,7 @@ local function onRangedShot(
 			from = hand.Position
 		end
 	end
+	WorldSound.PlaySpec(SoundConfig.Combat.BowShot, from)
 	local arrow: Arrow = {
 		model = buildArrow(),
 		position = origin,
@@ -1611,6 +1552,7 @@ local function onRangedHit(shotId: number, position: Vector3, onBody: boolean)
 		arrow.model:Destroy()
 		return
 	end
+	WorldSound.PlaySpec(SoundConfig.Combat.ArrowHit, position)
 	-- Sticks out of whatever it hit: the tip is 1.75 studs ahead of the arrow's centre.
 	placeArrow(arrow, position - arrow.velocity.Unit * 1.45)
 	task.delay(STUCK_SECONDS, function()
@@ -2035,6 +1977,11 @@ local function onPlayerAction(player: Player, payload: Types.ActionAnimationPayl
 	end
 	local action = payload.action
 
+	if action == "Hurt" then
+		local at = character:GetPivot().Position
+		WorldSound.PlaySpec(SoundConfig.Combat.Hit, at)
+		WorldSound.PlaySpec(SoundConfig.Combat.Hurt, at)
+	end
 	if action == "Gather" then
 		gatherAction(character, payload.weaponId, payload.nodeType or "")
 	elseif action == "Craft" then
@@ -2154,6 +2101,16 @@ local function drawTracer(origin: Vector3, endPos: Vector3)
 end
 
 function CombatAnim.Start()
+	local assets: { [string]: string } = {}
+	for _, sound in SoundConfig.Combat :: any do
+		assets[sound.Asset] = sound.Asset
+	end
+	for _, set in SoundConfig.Monsters do
+		for _, sound in set :: any do
+			assets[sound.Asset] = sound.Asset
+		end
+	end
+	WorldSound.Preload(assets)
 	-- A respawn loses the welded tool with the old character: watchHeld rebuilds it on the new one.
 	Players.PlayerAdded:Connect(watchHeld)
 	for _, player in Players:GetPlayers() do
@@ -2214,6 +2171,7 @@ function CombatAnim.Start()
 	Remotes.get("TurretShot").OnClientEvent:Connect(function(origin: unknown, target: unknown)
 		if typeof(origin) == "Vector3" and typeof(target) == "Vector3" then
 			drawTracer(origin :: Vector3, target :: Vector3)
+			WorldSound.PlaySpec(SoundConfig.Combat.BowShot, origin :: Vector3)
 		end
 	end)
 	Remotes.get("ActionAnimation").OnClientEvent:Connect(function(payload: unknown)

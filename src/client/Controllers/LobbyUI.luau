@@ -16,6 +16,7 @@ local Locale = require(ReplicatedStorage.Shared.Locale)
 local Types = require(ReplicatedStorage.Shared.Types)
 local GroupController = require(script.Parent.GroupController)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -371,7 +372,12 @@ end
 local lastShown = false
 
 local function isPanelOpen(): boolean
-	return PhaseController.GetSessionState() == "Lobby" and inZone and not dismissed
+	return PhaseController.GetSessionState() == "Lobby"
+		and inZone
+		and not dismissed
+		and UIState.get("panel") == nil -- one panel at a time: this one comes back when the other closes
+		and workspace:GetAttribute("MatchServer") ~= true
+		and localPlayer:GetAttribute("MovingToMatch") ~= true
 end
 
 -- Small, closable pill while the panel is closed: the running countdown, or what to do next.
@@ -383,6 +389,8 @@ local function renderHint()
 	local key: string? = nil
 	if
 		PhaseController.GetSessionState() == "Lobby"
+		and workspace:GetAttribute("MatchServer") ~= true
+		and localPlayer:GetAttribute("MovingToMatch") ~= true
 		and not isPanelOpen()
 		and not UIState.get("panel")
 	then
@@ -396,7 +404,7 @@ local function renderHint()
 			else
 				text = Locale.format("status.countdownWait", lobby.playersInZone, remaining)
 			end
-		elseif not inZone then
+		elseif not inZone and localPlayer:GetAttribute("InSoloZone") ~= true then
 			key = "nudge"
 			if lobby.playersInZone > 0 then
 				text =
@@ -433,6 +441,9 @@ end
 
 -- Close button and Leave: hide the panel now and have the server walk us out of the box.
 local function closeAndExit()
+	if not inZone then
+		return
+	end
 	dismissed = true
 	dismissedAt = os.clock()
 	retriedExit = false
@@ -472,11 +483,15 @@ local function updateZone()
 		end
 	end
 	if nowInside == inZone then
+		if isPanelOpen() ~= lastShown then
+			renderVisibility() -- a move to a match server began or failed
+		end
 		return
 	end
 	inZone = nowInside
 	if nowInside then
 		hintDismissedKey = nil
+		UIState.set("panel", nil) -- walking in closes whatever was open
 	else
 		dismissed = false
 	end
@@ -674,6 +689,7 @@ local function build()
 		hintDismissedKey = hintKey
 		hint.Visible = false
 	end)
+	PadInput.removePanel(hint) -- a line of text, not a panel
 	hintClose.AnchorPoint = Vector2.new(1, 0.5)
 	hintClose.Position = UDim2.new(1, -4, 0.5, 0)
 	hintClose.Size = UDim2.fromOffset(28, 28)
@@ -696,6 +712,11 @@ function LobbyUI.Start()
 		else
 			showError(result.reason)
 			renderStatus()
+		end
+	end)
+	UIState.Changed:Connect(function(key: string)
+		if key == "panel" then
+			renderVisibility()
 		end
 	end)
 	PhaseController.SessionChanged:Connect(function()

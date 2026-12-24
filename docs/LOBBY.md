@@ -10,6 +10,7 @@ Semi-realistic but stylized. All models were made in Blender for this game.
 | Uploaded meshes (place file) | `ServerStorage.LobbyKit`, `ServerStorage.MenuIcons` |
 | Placing the models | `src/tools/LobbyDresser.luau` -> `Workspace/World/Lobby/Map` (saved in the place, Rojo does not sync it) |
 | Working parts (floor, walls, spawn, magic circle, station prompts, boards) | `src/server/Systems/LobbyBuilder.luau`, positions in `WorldConfig.Lobby`; rebuilt at every server start |
+| Circle signs: a stone arch with a board at the entrance of each start circle (blue = Versus Teams, green = Solo Mode) | `LobbyDresser`; texts `lobby.circle.*` in `Locale` |
 | Light, moving props, sign language, music | `src/client/Controllers/LobbyAmbience.luau` (client only, while the camera is within 600 studs) |
 | Old lobby (backup) | `ServerStorage.OldLobby` |
 

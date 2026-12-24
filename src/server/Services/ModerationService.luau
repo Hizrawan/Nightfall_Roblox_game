@@ -36,6 +36,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local StoreName = require(ServerScriptService.Systems.StoreName)
 local ModerationConfig = require(ReplicatedStorage.Shared.ModerationConfig)
 local ModerationMath = require(ReplicatedStorage.Shared.ModerationMath)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -116,7 +117,7 @@ local function getStore(): DataStore?
 		return store
 	end
 	local ok, result = pcall(function()
-		return DataStoreService:GetDataStore(CONFIG.DataStoreName)
+		return DataStoreService:GetDataStore(StoreName(CONFIG.DataStoreName))
 	end)
 	if ok and result then
 		store = result :: DataStore

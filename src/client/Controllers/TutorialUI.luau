@@ -3,7 +3,8 @@
 -- beam and sparkles in the world, a bouncing arrow at a button). The advice follows what the player really has: no axe
 -- in hand -> the axe slot, wood on the ground -> pick it up, stone missing -> the nearest rock. Every finished step is
 -- celebrated. Later a few tips appear once, at the moment they matter (hungry, hurt, first night, teammate down).
--- Skip is always on the card (two taps). "Guide" in the menu and the lobby portal open "How to play" on one page.
+-- A new player first chooses: start the guide or skip it. Later Skip stays on the card (two taps). When the guide is over,
+-- finished or skipped, the mission card says in three lines what the match is about. "Guide" in the menu and the lobby portal open "How to play" on one page.
 -- Display and requests only: progress, skip and the reward belong to TutorialService.
 
 local CollectionService = game:GetService("CollectionService")
@@ -30,6 +31,7 @@ local HudKit = require(script.Parent.HudKit)
 local InventoryController = require(script.Parent.InventoryController)
 local ItemIcon = require(script.Parent.ItemIcon)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -39,6 +41,10 @@ local CONFIRM_SECONDS = 4
 local DONE_SECONDS = 1.8 -- how long "Well done" stays before the next step
 local TIP_SECONDS = 10
 local FIRST_TOOL = "StoneAxe" -- the first thing worth crafting: it needs wood, stone and fiber
+local OFFER_SECONDS = 20 -- no choice after this long: the guide starts by itself
+local MISSION_SECONDS = 14
+local MISSION = { "Wall", "ClaimFlag", "NavigationDevice" } -- pictures of the mission card
+local MISSION_SOLO = { "Wall", "IronSpear", "NavigationDevice" }
 local PAGE = { "WoodAxe", "Wall", "ClaimFlag", "NavigationDevice" } -- pictures of "How to play"
 
 type Advice = {
@@ -55,13 +61,27 @@ local touch = UIKit.isTouch()
 -- "guide.x" on a computer, "guide.x.touch" on a phone where the words differ.
 local function say(key: string, ...: any): string
 	local full = "guide." .. key
-	if touch then
+	if PadInput.isActive() then
+		-- The texts for a controller name its buttons themselves, so they take no key.
+		local words = PadInput.text(full)
+		if words then
+			words = string.gsub(words, "{(%w+)}", PadInput.name)
+			return if select("#", ...) > 0 then string.format(words, ...) else words
+		end
+	elseif touch then
 		local other = Locale.get(full .. ".touch")
 		if other ~= full .. ".touch" then
 			full ..= ".touch"
 		end
 	end
 	return if select("#", ...) > 0 then Locale.format(full, ...) else Locale.get(full)
+end
+
+-- "Press V", or the controller button that does the same.
+local function sayPress(padAction: string, key: string): string
+	return if PadInput.isActive()
+		then Locale.format("guide.press", PadInput.name(padAction))
+		else say("press", key)
 end
 
 -- ---------------------------------------------------------------- what the player has and what is near
@@ -174,7 +194,7 @@ local function collect(itemId: string, need: number?, from: Vector3): Advice
 			text = say("hold." .. kind, slot) .. count,
 			world = world,
 			button = HudKit.Buttons["Slot" .. slot],
-			buttonText = say("press", tostring(slot)),
+			buttonText = sayPress("NextTool", tostring(slot)),
 		}
 	end
 	return { text = say(kind) .. count, world = world }
@@ -231,7 +251,7 @@ local function buildAdvice(from: Vector3): Advice
 		return {
 			text = say("buildOpen"),
 			button = HudKit.Buttons.BuildButton,
-			buttonText = say("press", "V"),
+			buttonText = sayPress("Build", "V"),
 		}
 	end
 	return { text = say(if BuildController.IsPreviewValid() then "buildPlace" else "buildAim") }
@@ -429,6 +449,162 @@ function TutorialUI.Start()
 	end
 	skip.Activated:Connect(askSkip)
 
+	-- ------------------------------------------------------------ start or skip, and the mission
+	local cardsGui = UIKit.make("ScreenGui", {
+		Name = "TutorialCards",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 13, -- above HudKit messages (12)
+	}, playerGui)
+	UIKit.applyScale(cardsGui)
+	local function bigCard(name: string, width: number, heading: string): any
+		local frame = UIKit.make("Frame", {
+			Name = name,
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 92),
+			Size = UDim2.new(0.94, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundColor3 = UIKit.COLOR_PANEL,
+			BackgroundTransparency = 0.06,
+			BorderSizePixel = 0,
+			Active = true, -- a click on the card must not swing the axe
+			Visible = false,
+		}, cardsGui)
+		UIKit.make("UISizeConstraint", { MaxSize = Vector2.new(width, math.huge) }, frame)
+		UIKit.corner(frame, 14)
+		UIKit.goldStroke(frame, 1.5, 0.15)
+		UIKit.pad(frame, 14)
+		UIKit.vList(frame, 8, { HorizontalAlignment = Enum.HorizontalAlignment.Center })
+		UIKit.make("TextLabel", {
+			Name = "Heading",
+			Text = heading,
+			LayoutOrder = 1,
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			Font = UIKit.FONT_STRONG,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+			TextSize = 22,
+			TextWrapped = true,
+		}, frame)
+		return frame
+	end
+
+	local offerUntil: number? = nil -- nil = not asked yet, 0 = answered
+	local offer = bigCard("Offer", 420, Locale.get("guide.offer"))
+	UIKit.make("TextLabel", {
+		Text = Locale.format("guide.offer.text", GameConfig.Tutorial.RewardCoins),
+		LayoutOrder = 2,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Font = UIKit.FONT_MEDIUM,
+		TextColor3 = UIKit.COLOR_TEXT,
+		TextSize = 16,
+		TextWrapped = true,
+	}, offer)
+	local choices = UIKit.make("Frame", {
+		LayoutOrder = 3,
+		Size = UDim2.new(1, 0, 0, UIKit.touchHeight(42, cardsGui)),
+		BackgroundTransparency = 1,
+	}, offer)
+	local function answer(skipped: boolean)
+		offerUntil = 0
+		offer.Visible = false
+		if skipped then
+			skipRemote:FireServer()
+		end
+	end
+	local begin = UIKit.primaryButton(choices, Locale.get("guide.offer.start"), function()
+		answer(false)
+	end, { Size = UDim2.new(0.6, -5, 1, 0) })
+	local refuse = UIKit.make("TextButton", {
+		Name = "SkipGuide",
+		Text = Locale.get("tutorial.skip"),
+		Position = UDim2.new(0.6, 5, 0, 0),
+		Size = UDim2.new(0.4, -5, 1, 0),
+		BackgroundColor3 = UIKit.COLOR_CARD,
+		BorderSizePixel = 0,
+		Font = UIKit.FONT_STRONG,
+		TextColor3 = UIKit.COLOR_TEXT,
+		TextSize = 17,
+	}, choices)
+	UIKit.corner(refuse, UIKit.RADIUS_MD)
+	UIKit.stroke(refuse, UIKit.COLOR_EDGE, 1, 0.2)
+	refuse.Activated:Connect(function()
+		answer(true)
+	end)
+	PadInput.addPanel({
+		frame = offer,
+		close = function()
+			answer(false)
+		end,
+		first = function(): GuiObject?
+			return begin
+		end,
+	})
+
+	local missionDue = false
+	local tellSkipped = false -- after the mission card: where to find the guide again
+	local missionUntil = 0
+	local mission = bigCard("Mission", 540, "")
+	local missionRows: { any } = {}
+	for index = 1, 3 do
+		local row = UIKit.make("Frame", {
+			LayoutOrder = index + 1,
+			Size = UDim2.new(1, 0, 0, if touch then 42 else 56),
+			BackgroundColor3 = UIKit.COLOR_CARD,
+			BackgroundTransparency = 0.3,
+			BorderSizePixel = 0,
+		}, mission)
+		UIKit.corner(row, 10)
+		missionRows[index] = {
+			view = ItemIcon.new(row, {
+				Position = UDim2.new(0, 6, 0.5, -(if touch then 19 else 22)),
+				Size = if touch then UDim2.fromOffset(38, 38) else UDim2.fromOffset(44, 44),
+			}),
+			label = UIKit.make("TextLabel", {
+				Text = "",
+				Position = UDim2.fromOffset(60, 0),
+				Size = UDim2.new(1, -68, 1, 0),
+				BackgroundTransparency = 1,
+				Font = UIKit.FONT_STRONG,
+				TextColor3 = if index == 3 then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_TEXT,
+				TextSize = if touch then 16 else 17,
+				TextWrapped = true,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}, row),
+		}
+	end
+	local function closeMission()
+		missionUntil = 0
+		mission.Visible = false
+		if tellSkipped then
+			tellSkipped = false
+			HudKit.message(Locale.get("tutorial.state.Skipped"), false, 4)
+		end
+	end
+	UIKit.primaryButton(
+		mission,
+		Locale.get("guide.mission.go"),
+		closeMission,
+		{ LayoutOrder = 5, Size = UDim2.new(0.5, 0, 0, UIKit.touchHeight(36, cardsGui)) }
+	)
+	PadInput.addPanel({ frame = mission, close = closeMission, passive = true })
+	local function openMission()
+		local solo = workspace:GetAttribute("SoloMode") == true
+		local key = if solo then "guide.mission.solo." else "guide.mission."
+		mission.Heading.Text = Locale.get(key .. "title")
+		for index, row in missionRows do
+			row.label.Text = Locale.format(key .. index, GameConfig.SoloMode.BoatAfterNights)
+			ItemIcon.set(row.view, (if solo then MISSION_SOLO else MISSION)[index])
+		end
+		offer.Visible = false
+		missionDue = false
+		missionUntil = os.clock() + MISSION_SECONDS
+		mission.Visible = true
+	end
+
 	-- The praise, big and short, in the middle of the screen.
 	local cheerAt = -math.huge
 	local cheer = UIKit.make("TextLabel", {
@@ -586,7 +762,12 @@ function TutorialUI.Start()
 	local function lobbyAdvice(): GuidePointer.Target?
 		local root = rootPart()
 		local zone = CollectionService:GetTagged("LobbyZone")[1]
-		if not root or not zone or not zone:IsA("BasePart") then
+		if
+			not root
+			or not zone
+			or not zone:IsA("BasePart")
+			or Players.LocalPlayer:GetAttribute("InSoloZone") == true
+		then
 			return nil
 		end
 		local offset = zone.CFrame:PointToObjectSpace(root.Position)
@@ -625,7 +806,13 @@ function TutorialUI.Start()
 			end
 		end
 
+		-- The cards make way for the bag and every other panel: the question waits, the mission card is done.
+		local covered = UIState.get("panel") ~= nil
+		if missionUntil > 0 and (covered or now > missionUntil) then
+			closeMission()
+		end
 		if PhaseController.IsLobby() then
+			offer.Visible = false
 			show(nil)
 			if running then
 				GuidePointer.World(lobbyAdvice())
@@ -638,11 +825,34 @@ function TutorialUI.Start()
 			or not root
 			or me:GetAttribute("Downed") == true
 		then
+			offer.Visible = false
 			show(nil)
 			return
 		end
 		if now < doneUntil then
 			return -- the praise stays on the card
+		end
+		if missionDue and not covered then
+			openMission()
+		end
+		if mission.Visible then
+			show(nil)
+			return
+		end
+
+		-- The first moment on the island: guide or no guide?
+		if running and offerUntil == nil then
+			local fresh = payload ~= nil and not payload.practice and payload.doneCount == 0
+			offerUntil = if fresh then now + OFFER_SECONDS else 0
+		end
+		local asking = running and now < (offerUntil or 0)
+		if asking and covered then
+			offerUntil = now + OFFER_SECONDS
+		end
+		offer.Visible = asking and not covered
+		if asking then
+			show(nil)
+			return
 		end
 
 		-- A tip takes the card for a moment.
@@ -663,7 +873,7 @@ function TutorialUI.Start()
 			show({
 				text = say("tip." .. tip.id),
 				button = if tip.button then HudKit.Buttons[tip.button] else nil,
-				buttonText = if tip.key then say("press", tip.key) else nil,
+				buttonText = if tip.key and tip.button then sayPress(tip.button, tip.key) else nil,
 			}, say("tip"))
 			return
 		end
@@ -696,7 +906,12 @@ function TutorialUI.Start()
 			learning = false
 			tip = nil
 			if before and before.state == "Active" then
-				HudKit.message(Locale.get("tutorial.state.Skipped"), false, 4)
+				missionDue = true
+				tellSkipped = true
+				doneUntil = 0
+				if UIState.get("panel") == PANEL then
+					UIState.set("panel", nil) -- skipped from the "How to play" page
+				end
 			end
 		end
 		local finished = before ~= nil and before.state == "Active" and new.state == "Done"
@@ -720,7 +935,8 @@ function TutorialUI.Start()
 					elseif new.practice then say("practiceDone")
 					else say("allDone", GameConfig.Tutorial.RewardCoins),
 			}, praise)
-			doneUntil = os.clock() + (if all then 6 else DONE_SECONDS)
+			doneUntil = os.clock() + (if all then 5 else DONE_SECONDS)
+			missionDue = missionDue or all
 			tip = nil
 			pop()
 			GuidePointer.Celebrate(all)

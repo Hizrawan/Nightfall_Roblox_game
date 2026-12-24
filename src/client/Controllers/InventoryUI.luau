@@ -21,6 +21,7 @@ local InventoryController = require(script.Parent.InventoryController)
 local ItemIcon = require(script.Parent.ItemIcon)
 local PhaseController = require(script.Parent.PhaseController)
 local ResourceController = require(script.Parent.ResourceController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -88,7 +89,7 @@ local function makeSlot(parent: Instance, order: number, key: string?): any
 	}, slot)
 	UIKit.corner(wear, 2)
 	if key then
-		HudKit.keyChip(slot, key)
+		HudKit.keyChip(slot, key, "") -- a controller steps through the slots
 	end
 	UIKit.hover(slot, UIKit.COLOR_CARD, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
 	return slot
@@ -161,16 +162,40 @@ local function toggleHotbar(index: number)
 	end
 end
 
+-- Controller: the next slot with something to hold. Counted from the last press, because the server answers later.
+local steppedTo, steppedAt = 0, 0
+local function stepHotbar(by: number)
+	local state = InventoryController.GetState()
+	local from = if os.clock() - steppedAt < 0.6 then steppedTo else (state.selected or 0)
+	if from == 0 and by < 0 then
+		from = 1
+	end
+	for count = 1, HOTBAR_SLOTS do
+		local index = (from - 1 + by * count) % HOTBAR_SLOTS + 1
+		local stack = state.hotbar[index]
+		local def = if stack then ItemConfig.Get(stack.id) else nil
+		if def and def.Kind ~= "Placeable" then
+			if index ~= from then
+				steppedTo, steppedAt = index, os.clock()
+				Remotes.get("HotbarSelect"):FireServer(index)
+			end
+			return
+		end
+	end
+end
+
 local function addBagSlot(index: number)
 	local slot = makeSlot(bagGrid, index)
 	bagSlots[index] = slot
 	slot.Activated:Connect(function()
 		useBagSlot(index)
 	end)
-	slot.MouseEnter:Connect(function()
+	local function tell()
 		local stack = InventoryController.GetState().slots[index]
 		hintLabel.Text = if stack then describe(stack.id) else Locale.get("inv.hint")
-	end)
+	end
+	slot.MouseEnter:Connect(tell)
+	slot.SelectionGained:Connect(tell)
 end
 
 local function render()
@@ -268,7 +293,7 @@ local function build()
 
 	local button = HudKit.button(root, "BagButton", "LootBag", "B", function()
 		setBag(not bag.Visible)
-	end)
+	end, "Bag")
 	HudKit.place(button, "right", 0)
 
 	bag = make("Frame", {
@@ -287,6 +312,17 @@ local function build()
 	local close = UIKit.closeButton(bag, function()
 		setBag(false)
 	end)
+	PadInput.removePanel(bag)
+	PadInput.addPanel({
+		frame = bag,
+		close = function()
+			setBag(false)
+		end,
+		first = function(): GuiObject?
+			return bagSlots[1]
+		end,
+		open = true, -- down to the hotbar
+	})
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.new(1, -8, 0, 8)
 
@@ -337,6 +373,18 @@ function InventoryUI.Start()
 	ResourceController.Feedback:Connect(function(payload: Types.GatherFeedbackPayload)
 		HudKit.message(ResourceController.Describe(payload), not payload.ok)
 	end)
+	PadInput.on("Bag", function()
+		if Players.LocalPlayer:GetAttribute("Carrying") == nil then -- else B puts the player down (DownUI)
+			setBag(true)
+		end
+	end)
+	PadInput.on("PreviousTool", function()
+		stepHotbar(-1)
+	end)
+	PadInput.on("NextTool", function()
+		stepHotbar(1)
+	end)
+	UIState.track(PANEL, bag)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= PANEL then
 			bag.Visible = false

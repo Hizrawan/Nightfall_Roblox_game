@@ -15,7 +15,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local ClassMath = require(ReplicatedStorage.Shared.ClassMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local RecipeConfig = require(ReplicatedStorage.Shared.RecipeConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -79,17 +78,6 @@ end
 
 -- Rules shared by the request (early rejection) and the completion (final check).
 -- Returns (true, nil) or (false, reasonCode).
--- L12: Builder level 3 needs fewer materials for the Claim Flag.
-local function ingredientsFor(player: Player, recipe: RecipeConfig.Recipe): { [string]: number }
-	if recipe.Id == "ClaimFlag" then
-		return ClassMath.Discount(
-			recipe.Ingredients,
-			ClassModifiers.Get(player, "FlagCostReduction")
-		)
-	end
-	return recipe.Ingredients
-end
-
 function CraftingService.CanCraft(player: Player, recipeId: string): (boolean, string?)
 	if not open then
 		return false, "NotInSession"
@@ -111,7 +99,7 @@ function CraftingService.CanCraft(player: Player, recipeId: string): (boolean, s
 	end
 	return InventoryService.CanExchange(
 		player,
-		ingredientsFor(player, recipe),
+		recipe.Ingredients,
 		recipe.ResultItem,
 		recipe.ResultQty
 	)
@@ -135,12 +123,8 @@ local function finish(player: Player, entry: PendingCraft)
 		fail(player, entry.recipeId, reason or "Unknown")
 		return
 	end
-	local swapped, swapReason = InventoryService.Exchange(
-		player,
-		ingredientsFor(player, recipe),
-		recipe.ResultItem,
-		recipe.ResultQty
-	)
+	local swapped, swapReason =
+		InventoryService.Exchange(player, recipe.Ingredients, recipe.ResultItem, recipe.ResultQty)
 	if not swapped then
 		fail(player, entry.recipeId, swapReason or "Unknown")
 		return

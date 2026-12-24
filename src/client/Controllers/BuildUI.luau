@@ -19,6 +19,7 @@ local HudKit = require(script.Parent.HudKit)
 local InventoryController = require(script.Parent.InventoryController)
 local ItemIcon = require(script.Parent.ItemIcon)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -31,6 +32,7 @@ local GAP = 4
 local PAD = 6
 local MAX_COSTS = 3
 local THUMB_ROOM = 125 -- screen pixels kept free for each thumb on a phone
+local THUMB_ROOM_TABLET = 216
 local HEIGHT = TILE.Y + 2 * PAD
 local MATERIALS = { "Wood", "Stone", "Scrap" }
 local KEYS: { Enum.KeyCode } = {
@@ -74,16 +76,19 @@ local function missingText(pieceType: string): string
 end
 
 local function refreshStatus()
-	local touch = if UIKit.isTouch() then ".touch" else ""
+	-- A controller has its own words (".pad") with the names of its buttons in them.
+	local pad = PadInput.isActive()
+	local touch = if pad then ".pad" elseif UIKit.isTouch() then ".touch" else ""
+	local place, turn = PadInput.name("Place"), PadInput.name("Turn")
 	local text, color = "", UIKit.COLOR_TEXT
 	local reason = BuildController.GetPreviewReason()
 	if BaseController.GetBase() == nil then
 		text, color = Locale.get("build.noBase"), UIKit.COLOR_ERROR
 	elseif BuildController.IsDemolish() then
-		text = Locale.format(
-			"build.demolishHint" .. touch,
-			math.floor(GameConfig.Building.RefundFraction * 100 + 0.5)
-		)
+		local percent = math.floor(GameConfig.Building.RefundFraction * 100 + 0.5)
+		text = if pad
+			then Locale.format("build.demolishHint.pad", place, percent)
+			else Locale.format("build.demolishHint" .. touch, percent)
 	elseif reason == "MissingMaterials" then
 		text, color = missingText(BuildController.GetSelected()), UIKit.COLOR_ERROR
 	elseif reason then
@@ -94,9 +99,18 @@ local function refreshStatus()
 		end
 	else
 		local def = BuildingConfig.Get(BuildController.GetSelected())
-		text = Locale.get("build.placeHint" .. touch)
-		if def and def.Directional and touch == "" then
-			text ..= "   " .. Locale.get("build.rotate")
+		text = if pad
+			then Locale.format(
+				"build.placeHint.pad",
+				place,
+				PadInput.name("PreviousPiece"),
+				PadInput.name("NextPiece")
+			)
+			else Locale.get("build.placeHint" .. touch)
+		if def and def.Directional and touch ~= ".touch" then
+			text ..= "   " .. (if pad
+				then Locale.format("build.rotate.pad", turn)
+				else Locale.get("build.rotate"))
 		end
 	end
 	if status.Text ~= text then
@@ -207,7 +221,7 @@ local function makeTile(row: Instance, pieceType: string, order: number)
 		Size = UDim2.fromOffset(44, 38),
 	})
 	if not UIKit.isTouch() then
-		HudKit.keyChip(button, KEY_NAMES[order])
+		HudKit.keyChip(button, KEY_NAMES[order], "")
 	end
 	caption(button, Locale.get("piece." .. pieceType), 39)
 	local prices = make("Frame", {
@@ -298,7 +312,7 @@ local function build()
 		Visible = false,
 	}, gui)
 	HudKit.place(
-		HudKit.button(root, "BuildButton", "Wall", "V", BuildController.Toggle),
+		HudKit.button(root, "BuildButton", "Wall", "V", BuildController.Toggle, "Build"),
 		"right",
 		1
 	)
@@ -339,7 +353,9 @@ local function build()
 		local scale = gui:FindFirstChildOfClass("UIScale")
 		local camera = workspace.CurrentCamera
 		local function fit()
-			local room = (camera.ViewportSize.X - 2 * THUMB_ROOM)
+			local view = camera.ViewportSize
+			local tablet = math.min(view.X, view.Y) > 500 -- Roblox makes the thumbstick bigger there
+			local room = (view.X - 2 * (if tablet then THUMB_ROOM_TABLET else THUMB_ROOM))
 				/ (if scale then scale.Scale else 1)
 			local width = math.clamp(room - others, 4.5 * TILE.X, fullRow)
 			row.Size = UDim2.fromOffset(width, TILE.Y)
@@ -354,7 +370,7 @@ local function build()
 		LayoutOrder = 50,
 		TextColor3 = Color3.fromRGB(255, 200, 192),
 	})
-	makeLabel("X", demolishButton, {
+	local cross = makeLabel("X", demolishButton, {
 		Position = UDim2.fromOffset(0, 8),
 		Size = UDim2.new(1, 0, 0, 26),
 		TextScaled = true,
@@ -362,14 +378,17 @@ local function build()
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	caption(demolishButton, Locale.get("build.demolish"), 45)
+	PadInput.watch(function(pad: boolean)
+		cross.Text = if pad then PadInput.name("Demolish") else "X"
+	end)
 	demolishButton.Activated:Connect(function()
 		BuildController.SetDemolish(not BuildController.IsDemolish())
 	end)
 	local done = makeCard(panel, { LayoutOrder = 51 })
 	if not UIKit.isTouch() then
-		HudKit.keyChip(done, "V")
+		HudKit.keyChip(done, "V", "")
 	end
-	makeLabel("OK", done, {
+	local okay = makeLabel("OK", done, {
 		Position = UDim2.fromOffset(0, 10),
 		Size = UDim2.new(1, 0, 0, 24),
 		TextScaled = true,
@@ -378,6 +397,9 @@ local function build()
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	caption(done, Locale.get("build.done"), 45)
+	PadInput.watch(function(pad: boolean)
+		okay.Text = if pad then PadInput.name("BuildDone") else "OK"
+	end)
 	done.Activated:Connect(function()
 		BuildController.SetActive(false)
 	end)
@@ -464,6 +486,7 @@ function BuildUI.Start()
 	ClassController.Changed:Connect(refresh)
 	BaseController.Updated:Connect(refresh)
 	PhaseController.SessionChanged:Connect(renderVisibility)
+	UIState.track(PANEL, panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= PANEL then
 			BuildController.SetActive(false)

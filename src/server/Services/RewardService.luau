@@ -25,6 +25,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LiveOpsMath = require(ReplicatedStorage.Shared.LiveOpsMath)
 local RewardMath = require(ReplicatedStorage.Shared.RewardMath)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
+local MatchMode = require(ServerScriptService.Systems.MatchMode)
 local Services = ServerScriptService.Services
 local GroupService = require(Services.GroupService)
 local LiveOpsService = require(Services.LiveOpsService)
@@ -127,8 +128,12 @@ function RewardService.Grant(player: Player, request: GrantRequest): GrantResult
 	-- hit the cap twice as fast and change nothing for an active player.
 	local coinMultiplier = LiveOpsService.GetMultiplier("Coins", request.source)
 	local xpMultiplier = LiveOpsService.GetMultiplier("Xp", request.source)
-	local wantCoins = LiveOpsMath.Scale(request.coins or 0, coinMultiplier)
-	local wantXp = LiveOpsMath.Scale(request.xp or 0, xpMultiplier)
+	-- Solo Mode pays less for the same work, and its session cap is lower by the same factor.
+	local share = if MatchMode.IsSolo() and CONFIG.Sources[request.source].Capped
+		then GameConfig.SoloMode.RewardMultiplier
+		else 1
+	local wantCoins = LiveOpsMath.Scale(math.ceil((request.coins or 0) * share), coinMultiplier)
+	local wantXp = LiveOpsMath.Scale(math.ceil((request.xp or 0) * share), xpMultiplier)
 	local payCoins, payXp, clipped = wantCoins, wantXp, false
 	local usage: { coins: number, xp: number }? = nil
 	if CONFIG.Sources[request.source].Capped then
@@ -146,8 +151,8 @@ function RewardService.Grant(player: Player, request: GrantRequest): GrantResult
 			wantXp,
 			current.coins,
 			current.xp,
-			capCoins * coinMultiplier,
-			capXp * xpMultiplier
+			math.floor(capCoins * coinMultiplier * share),
+			math.floor(capXp * xpMultiplier * share)
 		)
 		if payCoins == 0 and payXp == 0 then
 			return result("CapReached", 0, 0, true)

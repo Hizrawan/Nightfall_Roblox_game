@@ -20,8 +20,8 @@ local function announce(event: string)
 end
 
 function RaidService.Start()
-	MonsterService.BossEvent:Connect(function(event: string, defId: string)
-		Remotes.get("BossAlert"):FireAllClients(event, defId)
+	MonsterService.BossEvent:Connect(function(event: string, defId: string, teamName: string?)
+		Remotes.get("BossAlert"):FireAllClients(event, defId, teamName)
 	end)
 	PhaseService.PhaseChanged:Connect(function()
 		local phase = PhaseService.GetPhase()

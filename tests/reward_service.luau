@@ -23,7 +23,7 @@ local function check(name: string, condition: boolean)
 	end
 end
 
-local function makeServer(jobId: string, backend, rewards)
+local function makeServer(jobId: string, backend, rewards, systemModules)
 	local session = {
 		id = nil,
 		Ended = Harness.signalMock(),
@@ -58,6 +58,7 @@ local function makeServer(jobId: string, backend, rewards)
 			Rewards = rewards or {},
 		},
 		services = { "ProgressionService", "RewardService" },
+		systemModules = systemModules,
 		mocks = { SessionService = session, GroupService = group, TelemetryService = telemetry },
 	})
 	server.session = session
@@ -246,6 +247,28 @@ do
 		a.reward.Grant(again, { rewardId = "c5", source = "SessionEnd", coins = 50 }).status
 			== "Granted"
 	)
+end
+
+-- 4b. Solo Mode: capped sources and the cap itself pay 60%, missions pay in full.
+do
+	local solo = {
+		MatchMode = {
+			IsSolo = function()
+				return true
+			end,
+		},
+	}
+	local a = makeServer("A", newBackend(), nil, solo)
+	local p = joined(a, 1)
+	a.session.id = "S1"
+	local r = a.reward.Grant(p, { rewardId = "s1", source = "SessionEnd", coins = 50, xp = 25 })
+	check("solo mode pays 60%", r.status == "Granted" and r.coins == 30 and r.xp == 15)
+	local tiny = a.reward.Grant(p, { rewardId = "s2", source = "SessionEnd", xp = 1 })
+	check("solo mode still pays the smallest reward", tiny.status == "Granted" and tiny.xp == 1)
+	local rest = a.reward.Grant(p, { rewardId = "s3", source = "SessionEnd", coins = 5000 })
+	check("solo mode lowers the session cap", rest.clipped and rest.coins == 330)
+	local mission = a.reward.Grant(p, { rewardId = "s4", source = "Mission", coins = 50 })
+	check("solo mode pays missions in full", mission.coins == 50)
 end
 
 -- 5. Two grants right after each other can not both slip under the cap.

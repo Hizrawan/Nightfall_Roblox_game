@@ -19,6 +19,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local StoreName = require(game:GetService("ServerScriptService").Systems.StoreName)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local CONFIG = GameConfig.Stats
@@ -90,7 +91,7 @@ local function getStore(): DataStore?
 	if not storeTried then
 		storeTried = true
 		local ok, result = pcall(function()
-			return DataStoreService:GetDataStore(CONFIG.DataStoreName)
+			return DataStoreService:GetDataStore(StoreName(CONFIG.DataStoreName))
 		end)
 		if ok then
 			store = result

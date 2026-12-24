@@ -23,6 +23,7 @@ local BuildingService = require(ServerScriptService.Services.BuildingService)
 local MonsterService = require(ServerScriptService.Services.MonsterService)
 local PhaseService = require(ServerScriptService.Services.PhaseService)
 local Sight = require(ServerScriptService.Systems.Sight)
+local Nearby = require(ServerScriptService.Systems.Nearby)
 
 type HeadPart = { part: BasePart, localCFrame: CFrame }
 type TurretState = {
@@ -136,7 +137,13 @@ local function updateTurret(piece: DefensePiece, state: TurretState, now: number
 	state.nextShot = now + turretConfig.Cooldown
 	local hit = MonsterService.Damage(target.id, turretConfig.Damage, nil)
 	if hit and shotRemote then
-		shotRemote:FireAllClients(muzzle, aimPoint(target.position))
+		Nearby.Fire(
+			shotRemote,
+			muzzle,
+			GameConfig.EventRange.Action,
+			muzzle,
+			aimPoint(target.position)
+		)
 	end
 end
 

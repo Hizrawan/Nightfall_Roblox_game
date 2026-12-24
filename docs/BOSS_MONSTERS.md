@@ -1,24 +1,33 @@
 # Boss monster (Alpha Beast dan seterusnya)
 
-## Jadwal
+## Aturan (24 Des 2026)
 
-`GameConfig.Monsters.Boss`:
+Semua angka di `GameConfig.Monsters.Boss`.
 
-- `NightInterval = 4`: boss muncul di malam 4, 8, 12, ...
-- `Roster = { "AlphaBeast" }`: id dari `MonsterConfig`, dipakai bergiliran (malam 4 = pertama, malam 8 = kedua, lalu berputar).
-- `TestNights = { [2] = "AlphaBeast" }`: **khusus tes**, malam tambahan. Kosongkan (`{}`) sebelum rilis;
-  `scripts/release_check.py` memberi peringatan selama masih terisi.
-
-Boss muncul `SpawnDelay` detik setelah Raid Active mulai, 90-180 stud dari seorang pemain acak, di luar safe zone dan
-base. Satu boss per malam boss, di luar kuota monster biasa. HP = `MaxHealth` x (1 + 50% per pemain tambahan). Kalau
-belum mati saat Night Ending, boss pergi. Banner muncul / kalah / pergi lewat remote `BossAlert` (`RaidUI`).
+1. **Kapan:** malam 5, 10, 15, dan seterusnya. Saat malam mulai ada pengumuman "datang malam ini"; boss muncul 7 detik setelah raid mulai.
+2. **Di mana:** selalu di Arena, tengah pulau. Jaraknya sama dari ke-12 district (575 stud). Kompas menunjukkan boss dengan tanda `!`.
+3. **Menyerang base bergiliran:** setelah 15 detik (`ArenaSeconds`) ia selalu menyerbu sebuah base, dilawan atau tidak. Pilihannya tim yang paling
+   sedikit didatangi di match ini, lalu yang terdekat (`MonsterMath.NextBossBase`), jadi tidak ada base yang kena dua kali sebelum semua kebagian.
+   Ia tinggal 35 detik (`BaseSeconds`), lalu ke base berikutnya. Nama tim diumumkan.
+4. **Target di base:** pemain TERDEKAT dalam 160 stud dari bendera (`Leash`). Tembok atau pintu hanya diserang kalau menghalangi (`tryBreach`); tanpa
+   pemain di sekitar, ia menyerang bangunan terdekat (`siege`). Ayunan dan hentakannya juga merusak bangunan yang ada di dalam jangkauannya.
+5. **Aliansi:** hanya tim yang bergabung yang bisa melukai boss. Sesama tim aliansi tidak bisa saling menyerang atau merusak base.
+6. **Hadiah:** tidak ada kantong loot. Setiap pemain aliansi dapat satu barang langsung ke tas (`MonsterDef.Reward`, `LootMath.SplitReward`): setengahnya
+   senjata, sisanya (dan yang ganjil) trofi. 2 = 1+1, 4 = 2+2, 5 = 2 pedang + 3 taring, 12 = 6+6, 24 = 12+12, 1 = trofi dulu lalu senjata. Yang dulu dapat
+   trofi didahulukan untuk senjata; lalu dibagi rata antar tim; sisanya undian. Tas penuh = tergeletak di dekat pemain, terkunci untuk timnya.
+   Tampilan "Kamu dapat ini!": client `RewardUI`, gerakan dari Blender (`art/blender/items/RAX_Reward.glb` -> `reward_to_roblox.py`).
+7. **HP:** 1500, lalu +50% setiap kali boss dikalahkan (2250, 3000, ...). Tidak tergantung jumlah pemain. Belum mati saat pagi = kembali di malam
+   boss berikutnya dengan sisa HP. Solo Mode menaikkan damage boss per malam, bukan HP.
+8. **Barang unik:** tiap boss punya senjata (tidak bisa dibuat) dan trofi sendiri. Alpha Beast: `AlphaBlade`, dan `AlphaFang` untuk resep `AlphaArmor`
+   (1 taring + 12 besi bekas + 8 serat + 8 kulit; model `art/blender/armor/RAX_AlphaArmor.glb`).
 
 ## Menambah boss baru
 
 1. Rig di `ServerStorage.MonsterModels.<Id>` (Humanoid + HumanoidRootPart, depan = -Z, tidak di-anchor).
 2. Entri `<Id>` di `MonsterConfig` dengan `Boss = true` (contoh: `AlphaBeast`) dan AnimationId-nya.
 3. `monster.<Id>` di kedua tabel `Locale`.
-4. Tambahkan `<Id>` ke `Boss.Roster`; opsional `Raid.BreachDamage.<Id>` supaya bisa mendobrak tembok.
+4. Hadiah: `Reward = { Weapon, Trophy }` di entri itu; dua item di `ItemConfig`, resep armor dari trofinya, teks `item.*` dan `reward.<Id>`, model lewat `PropMeshBuilder`.
+5. Tambahkan `<Id>` ke `Boss.Roster`; opsional `Raid.BreachDamage.<Id>` supaya bisa mendobrak tembok.
 
 ## Animasi Alpha Beast
 
@@ -42,4 +51,4 @@ langsung diunggah. Konversi per pose: `pose.CFrame = bone.CFrame.Rotation:Invers
 - `MonsterDef.Scale` resizes the template (Alpha Beast 1.5); melee hits on it are measured to its body box (the root part).
 - `CleaveDegrees`: a normal swing hits every player in that cone. `Slam`: telegraphed area attack (`Radius`, `Windup` = impact time of the
   `Slam` animation, `SoloCooldown` when only one player is in reach). It needs line of sight; the push is applied by each client to itself.
-- HP: 2500 for one player, +75% per extra player (`Boss.HealthPerExtraPlayer`).
+- HP: see the schedule above. Solo Mode raises the damage of a boss per night, not its HP.

@@ -77,6 +77,7 @@ export type MonsterDef = {
 	AvoidsLight: boolean, -- GDD 11 [PROPOSED]: will not target players standing in campfire light
 	Zones: { [string]: number }, -- WorldConfig zone Kind -> spawn weight (0..1)
 	Drops: { DropSpec },
+	Reward: { Weapon: string, Trophy: string }?, -- boss: one of the two for every allied player, no loot bag
 
 	-- Graybox model used when ServerStorage.MonsterModels has no model named like the Id.
 	Size: Vector3,
@@ -248,45 +249,6 @@ local DEFS: { [string]: MonsterDef } = {
 		AgentHeight = 5,
 		AgentCanJump = true,
 	},
-	-- RAX Raptor Lizard: skinned Blender rig (docs/RAPTOR_LIZARD.md), ~25 studs long / 15 tall.
-	-- Not part of populate() yet (see GameConfig.Monsters.Population.HostileMix); spawn
-	-- it on purpose in Studio via the debug spawn helper (docs/RAPTOR_LIZARD.md), or add it to the
-	-- population mix when tuned.
-	RaptorLizard = {
-		Id = "RaptorLizard",
-		Kind = "Monster",
-		Aggression = "Hostile",
-		MaxHealth = 240,
-		Damage = 26,
-		Speed = 24,
-		Detection = 85,
-		Leash = 170,
-		AttackRange = 10,
-		AttackCooldown = 1.6,
-		AttackWindup = 0.55,
-		HitRadius = 4,
-		ProvokeRadius = 0,
-		ReactionTime = 0.45,
-		LoseSightSeconds = 5,
-		LoseRangeFactor = 1.5,
-		SearchSeconds = 7,
-		IdleMin = 2,
-		IdleMax = 5,
-		PatrolRadius = 30,
-		RegenFraction = 0.05,
-		AvoidsLight = false,
-		Zones = { District = 0.6, Wild = 0.9, Arena = 0.4, Castle = 0.7, Dock = 0.3 },
-		Drops = { { ItemId = "Food", Min = 3, Max = 5, Chance = 1 } },
-		-- PLACEHOLDER: upload the 12 clips in RaptorLizard.fbx and fill the ids (docs/RAPTOR_LIZARD.md).
-		Animations = { Idle = 0, Walk = 0, Attack = 0, Hurt = 0, Death = 0 },
-		Size = Vector3.new(7.4, 14.9, 24.9),
-		Color = Color3.fromRGB(72, 78, 88),
-		Material = Enum.Material.Slate,
-		AccentColor = Color3.fromRGB(176, 36, 44),
-		AgentRadius = 4,
-		AgentHeight = 15,
-		AgentCanJump = true,
-	},
 	-- First boss: skinned (Bone) rig in ServerStorage.MonsterModels, ~23 studs long / 11 tall.
 	-- When it appears is GameConfig.Monsters.Boss. All numbers PROPOSED.
 	AlphaBeast = {
@@ -307,11 +269,11 @@ local DEFS: { [string]: MonsterDef } = {
 			SoloCooldown = 14,
 			Push = 55,
 		},
-		MaxHealth = 2500, -- for one player; Boss.HealthPerExtraPlayer scales it
+		MaxHealth = 1500, -- the first boss of a match (about 35 full arrows); later ones: GameConfig.Monsters.Boss
 		Damage = 35,
 		Speed = 22,
 		Detection = 220,
-		Leash = 500,
+		Leash = 160, -- its ground: players farther from its home (the Arena) are left alone
 		AttackRange = 18, -- root to root: the muzzle is already ~12 studs in front of the root
 		AttackCooldown = 1.4,
 		AttackWindup = 0.6, -- the paw lands at 0.53-0.67 s in AlphaBeast_AttackSwipe
@@ -324,20 +286,12 @@ local DEFS: { [string]: MonsterDef } = {
 		IdleMin = 1,
 		IdleMax = 3,
 		PatrolRadius = 40,
-		RegenFraction = 0.02,
+		RegenFraction = 0, -- wounds stay: a boss that survives returns with the HP it had left
 		AvoidsLight = false,
 		Zones = { District = 1, Wild = 1, Arena = 1, Castle = 1, Dock = 1 },
-		Drops = {
-			{ ItemId = "Food", Min = 6, Max = 10, Chance = 1 },
-			{ ItemId = "Scrap", Min = 8, Max = 12, Chance = 1 },
-			{ ItemId = "Hide", Min = 6, Max = 8, Chance = 1 },
-			{ ItemId = "MedicalSupply", Min = 2, Max = 3, Chance = 1 },
-			{ ItemId = "IronArmor", Min = 1, Max = 1, Chance = 0.5 },
-			{ ItemId = "IronAxe", Min = 1, Max = 1, Chance = 0.6 },
-			{ ItemId = "IronPickaxe", Min = 1, Max = 1, Chance = 0.6 },
-			{ ItemId = "Machete", Min = 1, Max = 1, Chance = 0.5 },
-			{ ItemId = "Arrow", Min = 10, Max = 20, Chance = 1 },
-		},
+		-- No loot bag: every allied player gets one of these two (LootMath.SplitReward).
+		Reward = { Weapon = "AlphaBlade", Trophy = "AlphaFang" },
+		Drops = {},
 		-- Sources: ServerStorage.AlphaBeast_Animations and src/tools/MonsterClips/AlphaBeast.json.
 		Animations = {
 			Idle = 71961530845435,

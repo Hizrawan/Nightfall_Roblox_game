@@ -36,17 +36,21 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local StoreName = require(ServerScriptService.Systems.StoreName)
 local LeaderboardConfig = require(ReplicatedStorage.Shared.LeaderboardConfig)
 local LeaderboardMath = require(ReplicatedStorage.Shared.LeaderboardMath)
 local MissionConfig = require(ReplicatedStorage.Shared.MissionConfig)
 local MissionMath = require(ReplicatedStorage.Shared.MissionMath)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local MatchMode = require(ServerScriptService.Systems.MatchMode)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
+local WorldText = require(ServerScriptService.Systems.WorldText)
 local Services = ServerScriptService.Services
 local BuildingService = require(Services.BuildingService)
 local CombatService = require(Services.CombatService)
 local CraftingService = require(Services.CraftingService)
 local GroupService = require(Services.GroupService)
+local PhaseService = require(Services.PhaseService)
 local PlayerStatsService = require(Services.PlayerStatsService)
 local ProgressionService = require(Services.ProgressionService)
 local ResourceService = require(Services.ResourceService)
@@ -134,6 +138,8 @@ local sessionStart: number? = nil
 local eligible = false
 local trackers: { [number]: LeaderboardMath.Survival } = {}
 local fled: { [number]: boolean } = {}
+local nights: { [number]: number } = {} -- nights each player lasted in this match
+local lastDawn = 0
 
 local warned: { [string]: number } = {}
 
@@ -166,7 +172,7 @@ local function getStore(def: Board, scope: string): OrderedDataStore?
 	local key = def.StoreName .. "|" .. scope
 	if stores[key] == nil then
 		local ok, result = pcall(function()
-			return DataStoreService:GetOrderedDataStore(def.StoreName, scope)
+			return DataStoreService:GetOrderedDataStore(StoreName(def.StoreName), scope)
 		end)
 		if ok then
 			stores[key] = result
@@ -185,7 +191,7 @@ local function getEntriesStore(): DataStore?
 	if not entriesTried then
 		entriesTried = true
 		local ok, result = pcall(function()
-			return DataStoreService:GetDataStore(CONFIG.EntriesStoreName)
+			return DataStoreService:GetDataStore(StoreName(CONFIG.EntriesStoreName))
 		end)
 		if ok then
 			entriesStore = result
@@ -535,7 +541,7 @@ local function submitSession(def: Board, userId: number, seconds: number, detail
 		return
 	end
 	local score = LeaderboardMath.ToScore(seconds)
-	if score == nil or score < CONFIG.MinRecordSeconds then
+	if score == nil or def.Unit == "seconds" and score < CONFIG.MinRecordSeconds then
 		return
 	end
 	local scope = LeaderboardMath.ScopeFor("Session", 0, CONFIG.ConfigVersion)
@@ -602,21 +608,45 @@ end
 local function submitSurvival(userId: number)
 	local tracker = trackers[userId]
 	if tracker then
-		submitSession(BY_ID.LongestSurvival, userId, LeaderboardMath.SurvivalBest(tracker), nil)
+		local def = if MatchMode.IsSolo() then BY_ID.SoloSurvival else BY_ID.LongestSurvival
+		submitSession(def, userId, LeaderboardMath.SurvivalBest(tracker), nil)
+	end
+end
+
+-- Most Nights: a night counts at dawn for everybody still in the match, down or not, who did something since the dawn
+-- before (no idle accounts). Written every dawn, so a crash loses nothing.
+local function onPhase(phase: { name: string, night: number })
+	if phase.name ~= "Day" or phase.night <= 0 or not sessionStart or MatchMode.IsSolo() then
+		return
+	end
+	local since = lastDawn
+	lastDawn = workspace:GetServerTimeNow()
+	for _, player in Players:GetPlayers() do
+		local tracker = trackerOf(player)
+		if tracker and tracker.lastActivity and tracker.lastActivity >= since then
+			local count = (nights[player.UserId] or 0) + 1
+			nights[player.UserId] = count
+			submitSession(BY_ID.MostNights, player.UserId, count, nil)
+		end
 	end
 end
 
 local function beginSession()
 	trackers = {}
 	fled = {}
+	nights = {}
 	sessionStart = workspace:GetServerTimeNow()
+	lastDawn = workspace:GetServerTimeNow()
 	local participants = 0
 	for _, player in Players:GetPlayers() do
 		if GroupService.GetGroupOf(player) then
 			participants += 1
 		end
 	end
-	eligible = LeaderboardMath.SessionEligible(participants, minSessionPlayers())
+	eligible = LeaderboardMath.SessionEligible(
+		participants,
+		if MatchMode.IsSolo() then 1 else minSessionPlayers()
+	)
 end
 
 local function onVictory(victory: VictoryService.Victory)
@@ -633,6 +663,9 @@ local function onVictory(victory: VictoryService.Victory)
 	for _, userId in ids do
 		submitSurvival(userId)
 		fled[userId] = true
+	end
+	if MatchMode.IsSolo() then
+		return -- the fastest escapes are for matches with opponents
 	end
 	local boardId = LeaderboardMath.FleeBoardId(#ids, 2)
 	local def = BY_ID[boardId]
@@ -1001,10 +1034,10 @@ local function updateBoard(boardId: string)
 	}
 	local muted = Color3.fromRGB(150, 164, 170)
 	if display.title then
-		display.title.Text = def.Title
+		WorldText.Set(display.title, `board.{boardId}.title`)
 	end
 	if display.hint then
-		display.hint.Text = def.Hint
+		WorldText.Set(display.hint, `board.{boardId}.hint`)
 	end
 	local top = tops[boardId]
 	local scoped = top ~= nil and top.scope == scopeOf(def)
@@ -1020,13 +1053,14 @@ local function updateBoard(boardId: string)
 				if type(data.members) == "table" and #data.members > 0 then
 					name ..= ` ({table.concat(data.members, ", ")})`
 				end
-				rowLabels.name.Text = name
+				WorldText.Plain(rowLabels.name, name)
 			elseif index == 1 then
-				rowLabels.name.Text = if top and top.available
-					then "Belum ada data"
-					else "Papan belum tersedia"
+				WorldText.Set(
+					rowLabels.name,
+					if top and top.available then "boards.empty" else "boards.unavailable"
+				)
 			else
-				rowLabels.name.Text = ""
+				WorldText.Plain(rowLabels.name, "")
 			end
 		end
 		if rowLabels.value then
@@ -1037,14 +1071,16 @@ local function updateBoard(boardId: string)
 	end
 	if display.footer then
 		if not (top and top.available) then
-			display.footer.Text = "Papan belum tersedia"
+			WorldText.Set(display.footer, "boards.unavailable")
 		elseif top.updatedAt > 0 then
 			local minutes = math.floor(math.max(0, os.time() - top.updatedAt) / 60)
-			display.footer.Text = if minutes <= 0
-				then "Diperbarui baru saja"
-				else `Diperbarui {minutes} menit lalu`
+			if minutes <= 0 then
+				WorldText.Set(display.footer, "boards.updatedNow")
+			else
+				WorldText.Set(display.footer, "boards.updatedMin", tostring(minutes))
+			end
 		else
-			display.footer.Text = "Memuat..."
+			WorldText.Set(display.footer, "common.loading")
 		end
 	end
 end
@@ -1131,6 +1167,7 @@ function LeaderboardService.Start()
 			beginSession()
 		end
 	end)
+	PhaseService.PhaseChanged:Connect(onPhase)
 	VictoryService.Recorded:Connect(onVictory)
 	SessionService.Ended:Connect(onSessionEnded)
 	SessionService.Eliminated:Connect(function(player: Player)

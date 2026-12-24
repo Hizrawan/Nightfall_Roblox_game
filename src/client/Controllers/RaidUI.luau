@@ -6,7 +6,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local SoundConfig = require(ReplicatedStorage.Shared.SoundConfig)
 local UIKit = require(script.Parent.UIKit)
+local WorldSound = require(script.Parent.WorldSound)
 
 local BANNER_SECONDS = 6
 
@@ -47,10 +49,17 @@ function RaidUI.Start()
 	end
 	Remotes.get("RaidAlert").OnClientEvent:Connect(function(event: string)
 		show(Locale.get("raid." .. event))
+		if event == "Started" then
+			WorldSound.PlaySpec(SoundConfig.Combat.RaidStart)
+		end
 	end)
-	Remotes.get("BossAlert").OnClientEvent:Connect(function(event: string, defId: string)
-		show(Locale.format("boss." .. event, Locale.get("monster." .. defId)))
-	end)
+	Remotes.get("BossAlert").OnClientEvent
+		:Connect(function(event: string, defId: string, teamName: string?)
+			show(Locale.format("boss." .. event, Locale.get("monster." .. defId), teamName or ""))
+			if event == "Spawned" or event == "Marching" then
+				WorldSound.PlaySpec(SoundConfig.Combat.BossRoar)
+			end
+		end)
 end
 
 return RaidUI

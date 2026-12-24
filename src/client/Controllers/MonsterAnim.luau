@@ -25,6 +25,8 @@ local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local MonsterConfig = require(ReplicatedStorage.Shared.MonsterConfig)
+local SoundConfig = require(ReplicatedStorage.Shared.SoundConfig)
+local WorldSound = require(script.Parent.WorldSound)
 
 local TAG = "Monster"
 local FOLDER_NAME = "MonsterVisuals"
@@ -766,6 +768,24 @@ function MonsterAnim.OnAction(monsterId: number, action: string)
 		return
 	end
 	local tracks = visual.tracks
+	local defId = visual.source:GetAttribute("DefId")
+	local sounds = if type(defId) == "string" then SoundConfig.Monsters[defId] else nil
+	local root = rootOf(visual.source) or rootOf(visual.model)
+	local at = if root then root.Position else nil
+	if at then
+		if action == "MonsterHurt" or action == "MonsterDeath" then
+			WorldSound.PlaySpec(SoundConfig.Combat.Hit, at)
+		end
+		if sounds and action == "MonsterAttack" then
+			WorldSound.PlaySpec(sounds.Attack, at)
+		elseif sounds and action == "MonsterDeath" then
+			WorldSound.PlaySpec(sounds.Death, at)
+		elseif sounds and sounds.Slam and action == "MonsterSlam" then
+			local def = MonsterConfig.Defs[defId :: string]
+			local windup = if def and def.Slam then def.Slam.Windup else 0
+			task.delay(windup, WorldSound.PlaySpec, sounds.Slam, at)
+		end
+	end
 	if action == "MonsterAttack" then
 		visual.lungeAt = os.clock()
 		if tracks and tracks.attack then

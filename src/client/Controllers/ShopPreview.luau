@@ -8,7 +8,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
+local CosmeticArt = require(script.Parent.CosmeticArt)
 local UIKit = require(script.Parent.UIKit)
 
 local ShopPreview = {}
@@ -136,7 +138,7 @@ function ShopPreview.Show(self: any, item: CosmeticConfig.Item?)
 	self:_clear()
 	local model = cloneCharacter()
 	if not model then
-		self._caption.Text = "Karakter belum siap"
+		self._caption.Text = Locale.get("cos.notReady")
 		return
 	end
 	model.Parent = self.Frame
@@ -144,14 +146,14 @@ function ShopPreview.Show(self: any, item: CosmeticConfig.Item?)
 	if item and item.Category == "Skin" then
 		applySkin(model, item)
 	elseif item and item.Category == "Nametag" and item.Title then
-		self._caption.Text = item.Title
+		self._caption.Text = CosmeticArt.name(item)
 		self._caption.TextColor3 = if item.TitleColor
 			then rgb(item.TitleColor)
 			else Color3.new(1, 1, 1)
 	elseif item and item.Category == "Effect" and item.Trail then
 		self._swatch.BackgroundColor3 = rgb(item.Trail)
 		self._swatch.Visible = true
-		self._caption.Text = "Jejak langkah"
+		self._caption.Text = Locale.get("cos.trailCaption")
 		self._caption.TextColor3 = UIKit.COLOR_TEXT
 	end
 	if item and item.Category == "Emote" and item.AnimationId and item.AnimationId ~= "" then

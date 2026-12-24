@@ -1,6 +1,6 @@
 --!strict
--- MoveController (GDD Phase 3 Bab P3.6): hold Shift to sprint on keyboard/gamepad, a button on
--- touch. It only sends intent (SprintRequest); the server owns stamina, WalkSpeed and the
+-- MoveController (GDD Phase 3 Bab P3.6): hold Shift to sprint on a keyboard, press the left stick
+-- on a controller, a button on touch. It only sends intent (SprintRequest); the server owns stamina, WalkSpeed and the
 -- `Stamina` / `Sprinting` player attributes this reads back for the HUD.
 
 local Players = game:GetService("Players")
@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 
 local player = Players.LocalPlayer
@@ -66,6 +67,30 @@ function MoveController.Start()
 		if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
 			send(false)
 		end
+	end)
+
+	-- Controller: press the left stick to run; standing still (or pressing again) ends it.
+	local running = 0
+	PadInput.on("Run", function()
+		running += 1
+		local mine = running
+		if sent == true then
+			send(false)
+			return
+		end
+		send(true)
+		task.delay(0.3, function()
+			while mine == running and sent == true do
+				local character = player.Character
+				local humanoid = if character
+					then character:FindFirstChildOfClass("Humanoid")
+					else nil
+				if not humanoid or humanoid.MoveDirection.Magnitude < 0.1 then
+					send(false)
+				end
+				task.wait(0.1)
+			end
+		end)
 	end)
 
 	-- Losing the character (death, respawn, session end) always releases the key.

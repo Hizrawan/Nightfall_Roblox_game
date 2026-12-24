@@ -31,8 +31,7 @@ do
 		Effect = { "Trail" },
 		Emote = { "AnimationId" },
 	}
-	local common =
-		{ Id = true, Category = true, Name = true, Rarity = true, Source = true, Hint = true }
+	local common = { Id = true, Category = true, Rarity = true, Source = true }
 	for _, item in CosmeticConfig.Items do
 		check("unique id " .. item.Id, not seen[item.Id])
 		seen[item.Id] = true

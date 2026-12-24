@@ -209,7 +209,7 @@ function SurvivalService.Start()
 		if not consumeLimiter:check(player) then
 			return
 		end
-		if type(itemId) ~= "string" or (itemId ~= "Food" and itemId ~= "Water") then
+		if itemId ~= "Food" and itemId ~= "Water" and itemId ~= "Bandage" then
 			return
 		end
 		local ok, reason = consume(player, itemId)

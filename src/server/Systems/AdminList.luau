@@ -10,7 +10,7 @@
 -- Admins listed here can not be kicked or banned through the panel (including by another admin).
 
 local AdminList = {
-	UserIds = {} :: { number },
+	UserIds = { 11577025626 } :: { number }, -- hdoka007
 }
 
 return AdminList

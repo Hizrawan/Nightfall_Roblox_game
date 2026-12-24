@@ -31,6 +31,9 @@ local COLORS: { [string]: Color3 } = {
 	red = Color3.fromRGB(178, 48, 42),
 	bone = Color3.fromRGB(230, 220, 192),
 	hide = Color3.fromRGB(168, 116, 74),
+	beast = Color3.fromRGB(70, 62, 112),
+	beastdark = Color3.fromRGB(42, 37, 70),
+	beastlight = Color3.fromRGB(112, 106, 160),
 	-- Resource nodes (art/blender/resources/RAX_Resources.blend)
 	bark = Color3.fromRGB(82, 58, 48),
 	barkdark = Color3.fromRGB(54, 39, 38),
@@ -142,6 +145,7 @@ PropMeshBuilder.Weapons = {
 	"StonePickaxe",
 	"IronPickaxe",
 	"Machete",
+	"AlphaBlade",
 	"WoodenSpear",
 	"IronSpear",
 	"HuntingBow",
@@ -293,7 +297,7 @@ function PropMeshBuilder.installItem(id: string): Model
 	return model
 end
 
--- Armor suit (art/blender/armor/make_armor.py): one mesh per kind of limb, made for a 1 x 1 x 1 limb. The parts
+-- Armor suit (art/blender/armor/make_armor.py; AlphaArmor: RAX_AlphaArmor.glb): one mesh per kind of limb, made for a 1 x 1 x 1 limb. The parts
 -- stand around an ordinary body here (that is what the icon shows); ArmorService uses the Limb attributes.
 type LimbSpot = { Mesh: string, Limb: string, Size: Vector3, At: Vector3 }
 local LIMBS: { LimbSpot } = {
@@ -647,14 +651,15 @@ function PropMeshBuilder.installKit(): { string }
 	return missing
 end
 
--- The effect meshes of client MatchFx go to ReplicatedStorage.Assets.Fx (Ring, Rays, Shard).
+-- The effect meshes of client MatchFx (Ring, Rays, Shard) and RewardUI (Halo, Star, Shock) go to
+-- ReplicatedStorage.Assets.Fx.
 function PropMeshBuilder.installFx(): string
 	local assets = (ReplicatedStorage :: any).Assets :: Instance
 	local folder = assets:FindFirstChild("Fx") or Instance.new("Folder")
 	folder.Name = "Fx"
 	folder.Parent = assets
 	local sizes: { string } = {}
-	for _, name in { "Ring", "Rays", "Shard" } do
+	for _, name in { "Ring", "Rays", "Shard", "Halo", "Star", "Shock" } do
 		local pieces: { Piece } = (require :: any)(
 			(script.Parent :: any).PropMeshes["Map_Fx_" .. name]
 		)

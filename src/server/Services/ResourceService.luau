@@ -30,6 +30,7 @@ local PromptAnchor = require(ServerScriptService.Systems.PromptAnchor)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
+local Nearby = require(ServerScriptService.Systems.Nearby)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 
@@ -158,6 +159,14 @@ local function dressTemplate(
 	if not main then
 		main = clone:FindFirstChildWhichIsA("BasePart", true)
 		clone.PrimaryPart = main
+	end
+	-- Berries, rubble and glowing runes cost a shadow nobody sees next to the main part's.
+	local minSize = GameConfig.Visual.Shadows.MinPartSize
+	for _, part in clone:GetDescendants() do
+		if part:IsA("BasePart") and part ~= main then
+			part.CastShadow = part.CastShadow
+				and math.max(part.Size.X, part.Size.Y, part.Size.Z) >= minSize
+		end
 	end
 	return clone, main :: BasePart
 end
@@ -807,6 +816,7 @@ local function deplete(model: Model, state: NodeState, pending: PendingYield?, b
 		model:SetAttribute("Health", spec.MaxHealth)
 		model:SetAttribute("Depleted", false)
 		setDepletedVisual(model, false)
+		-- To everybody: also a client that is far away now may still show the fallen tree.
 		nodeRemote:FireAllClients(
 			nodePayload(state, spec.MaxHealth, false, true, model:GetPivot().Position)
 		)
@@ -989,7 +999,10 @@ local function applyNodeHit(
 	else
 		model:SetAttribute("Health", health)
 	end
-	nodeRemote:FireAllClients(
+	Nearby.Fire(
+		nodeRemote,
+		model:GetPivot().Position,
+		GameConfig.EventRange.Action,
 		nodePayload(nodeState, health, depleted, nil, point, player.UserId, blow)
 	)
 end
@@ -1051,10 +1064,7 @@ function ResourceService.AttackNode(
 	local spec = nodeState.spec
 	local now = os.clock()
 	local last = lastGather[player]
-	if
-		last
-		and now - last < config.GatherCooldown * (1 - ClassModifiers.Get(player, "GatherSpeed"))
-	then
+	if last and now - last < config.GatherCooldown then
 		return true
 	end
 	local ok, tier, _heldItemId = nodeTool(player, spec)
@@ -1117,10 +1127,7 @@ local function gatherAttempt(player: Player, aim: unknown, chosen: Model?)
 
 	local now = os.clock()
 	local last = lastGather[player]
-	if
-		last
-		and now - last < config.GatherCooldown * (1 - ClassModifiers.Get(player, "GatherSpeed"))
-	then
+	if last and now - last < config.GatherCooldown then
 		return
 	end
 

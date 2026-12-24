@@ -105,15 +105,6 @@ defeated, resources gathered, your own row and, if the DataStore loaded, your pe
 "session ended in the middle of this night" report. Stats are saved on leaving, every 5 minutes, at session end and on shutdown; rejoin to
 check that Nights Survived, deaths and resources persisted. Config: `GameConfig.Stats`.
 
-## Testing Recruitment & Surrender (M15)
-
-Needs 2+ players in different groups with a base each. In Studio use `Test > Clients and Servers`. Player B kills player A with the Machete
-(real PvP; a monster or fall never offers anything). A sees the Join / Reject panel with a 20 s countdown. **Join**: A moves into B's team
-(respawn at B's base; A's old base passes ownership on or is Released if A was its last original member). **Reject** (or wait 20 s): a Solo
-A loses the base claim, a Team member leaves the team and plays Solo. To get a Surrender Victory every original member of A's group
-must be killed and choose Join on the same winner team (a Solo group needs just one). Kill the same victim again within the session or
-within 10 minutes and nothing is offered. All numbers: `GameConfig.Recruitment` and `GameConfig.Surrender`.
-
 ## Testing Capture the Flag (M14)
 
 Needs 2 players in different groups (Test > Clients and Servers), each with a claimed base (Studio gives a Claim Flag; claim

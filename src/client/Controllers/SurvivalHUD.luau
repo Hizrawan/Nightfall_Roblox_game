@@ -19,6 +19,7 @@ local HudKit = require(script.Parent.HudKit)
 local InventoryController = require(script.Parent.InventoryController)
 local ItemIcon = require(script.Parent.ItemIcon)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 
 local LOW = 0.3 -- share below which a meter blinks
@@ -270,6 +271,12 @@ function SurvivalHUD.Start()
 			bandageAlly()
 		end
 	end)
+	for _, id in { "Food", "Water", "Bandage" } do
+		PadInput.on(id, function()
+			consume(id)
+		end)
+	end
+	PadInput.on("BandageAlly", bandageAlly)
 	RunService.Heartbeat:Connect(render)
 	renderBag()
 end

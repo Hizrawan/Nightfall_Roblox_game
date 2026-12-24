@@ -25,6 +25,7 @@ local groups: { [string]: Types.GroupData } = {}
 local playerGroup: { [number]: string } = {}
 local nextGroupNumber = 0
 local formationOpen = true
+local groupLimit = GameConfig.Social.MaxGroups
 local broadcastQueued = false
 local allianceResolver: ((a: Player, b: Player) -> boolean)? = nil
 
@@ -328,6 +329,54 @@ function GroupService.SetFormationOpen(open: boolean)
 	queueBroadcast()
 end
 
+-- A lobby server holds the groups of several matches at once (SessionService checks the limit per match).
+function GroupService.SetGroupLimit(limit: number)
+	groupLimit = limit
+end
+
+-- Match server: rebuilds a group the lobby server sent, with the members who are here. nil if nobody is.
+function GroupService.Restore(
+	name: string,
+	kind: "Solo" | "Team",
+	leaderId: number,
+	members: { number }
+): string?
+	local here: { Player } = {}
+	for _, userId in members do
+		local player = Players:GetPlayerByUserId(userId)
+		if player and not playerGroup[userId] then
+			table.insert(here, if userId == leaderId then 1 else #here + 1, player)
+		end
+	end
+	if #here == 0 then
+		return nil
+	end
+	local group = addGroup(kind, name, here[1])
+	for index = 2, #here do
+		table.insert(group.members, here[index].UserId)
+		playerGroup[here[index].UserId] = group.id
+	end
+	changed()
+	return group.id
+end
+
+-- Match server: a member who arrived after the start joins the team they were sent with.
+function GroupService.AddLate(player: Player, groupId: string): boolean
+	local group = groups[groupId]
+	if
+		not group
+		or playerGroup[player.UserId]
+		or #group.members >= GameConfig.Social.TeamCapacity
+	then
+		return false
+	end
+	table.insert(group.members, player.UserId)
+	table.insert(group.originalMembers, player.UserId)
+	playerGroup[player.UserId] = groupId
+	changed()
+	return true
+end
+
 -- Registered by AllianceService later so GetRelation can return "Alliance".
 function GroupService.SetAllianceResolver(resolver: (a: Player, b: Player) -> boolean)
 	allianceResolver = resolver
@@ -340,7 +389,7 @@ function GroupService.CreateSolo(player: Player): (boolean, string?)
 	if playerGroup[player.UserId] then
 		return false, "AlreadyInGroup"
 	end
-	if countGroups() >= GameConfig.Social.MaxGroups then
+	if countGroups() >= groupLimit then
 		return false, "TooManyTeams"
 	end
 	addGroup("Solo", player.DisplayName, player)
@@ -437,7 +486,7 @@ function GroupService.CreateTeam(player: Player, name: string): (boolean, string
 	if playerGroup[player.UserId] then
 		return false, "AlreadyInGroup"
 	end
-	if countGroups() >= GameConfig.Social.MaxGroups then
+	if countGroups() >= groupLimit then
 		return false, "TooManyTeams"
 	end
 	addGroup("Team", name, player)
@@ -564,11 +613,8 @@ function GroupService.AssignUnassigned(players: { Player }): { Player }
 			byId[player.UserId] = player
 		end
 	end
-	local made, left = DistrictMath.Distribute(
-		ids,
-		GameConfig.Social.MaxGroups - countGroups(),
-		GameConfig.Social.TeamCapacity
-	)
+	local made, left =
+		DistrictMath.Distribute(ids, groupLimit - countGroups(), GameConfig.Social.TeamCapacity)
 	for _, members in made do
 		local leader = byId[members[1]]
 		local group = addGroup(if #members == 1 then "Solo" else "Team", leader.DisplayName, leader)

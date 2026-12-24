@@ -141,6 +141,10 @@ function CompassHUD.Start()
 				{ label = "B", position = base.position, color = UIKit.COLOR_ACCENT }
 			)
 		end
+		local boss = workspace:GetAttribute("BossPosition")
+		if typeof(boss) == "Vector3" then
+			table.insert(markers, { label = "!", position = boss, color = UIKit.COLOR_DANGER })
+		end
 		for _, zone in WorldConfig.Zones do
 			local label = if zone.Kind == "Dock"
 				then "D"

@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AchievementConfig = require(ReplicatedStorage.Shared.AchievementConfig)
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
 local CosmeticController = require(script.Parent.CosmeticController)
+local CosmeticArt = require(script.Parent.CosmeticArt)
 local DailyRewardController = require(script.Parent.DailyRewardController)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LeaderboardMath = require(ReplicatedStorage.Shared.LeaderboardMath)
@@ -25,16 +26,6 @@ local UIState = require(script.Parent.UIState)
 local PANEL = "Profile"
 
 local ProfileUI = {}
-
-local function formatReset(seconds: number): string
-	local total = math.max(0, math.floor(seconds))
-	local hours = total // 3600
-	local minutes = (total % 3600) // 60
-	if hours > 0 then
-		return `{hours} jam {minutes} menit`
-	end
-	return `{minutes} menit`
-end
 
 function ProfileUI.Start()
 	local localPlayer = Players.LocalPlayer
@@ -157,7 +148,7 @@ function ProfileUI.Start()
 			return nil
 		end
 		local item = CosmeticConfig.ById[itemId]
-		return if item then item.Name else itemId
+		return if item then CosmeticArt.name(item) else itemId
 	end
 
 	local function render()
@@ -171,17 +162,17 @@ function ProfileUI.Start()
 		if prog then
 			addLine(
 				header,
-				`Level {prog.level} · XP {LeaderboardMath.GroupDigits(prog.xp)}`,
+				Locale.format("profile.level", prog.level, LeaderboardMath.GroupDigits(prog.xp)),
 				2,
 				UIKit.COLOR_GOLD,
 				16
 			)
 		else
-			addLine(header, "Data progres belum tersedia.", 2, UIKit.COLOR_MUTED, 15)
+			addLine(header, Locale.get("profile.noData"), 2, UIKit.COLOR_MUTED, 15)
 		end
 
 		-- Uang: the Coins balance.
-		local money = makeSection(1, "Uang Saya")
+		local money = makeSection(1, Locale.get("profile.money"))
 		if prog then
 			addLine(
 				money,
@@ -190,33 +181,27 @@ function ProfileUI.Start()
 				UIKit.COLOR_GOLD_BRIGHT,
 				24
 			)
-			addLine(
-				money,
-				"Coins didapat dari misi, hadiah harian, dan akhir sesi.",
-				2,
-				UIKit.COLOR_MUTED,
-				14
-			)
+			addLine(money, Locale.get("profile.moneyHint"), 2, UIKit.COLOR_MUTED, 14)
 		else
-			addLine(money, "Saldo belum bisa dimuat kali ini.", 1, UIKit.COLOR_MUTED, 15)
+			addLine(money, Locale.get("profile.noMoney"), 1, UIKit.COLOR_MUTED, 15)
 		end
 
 		-- Gelar yang dipakai: the equipped Nametag title; changing it happens in the Locker.
 		local cosPayload = CosmeticController.Get()
 		local cosmetics = if cosPayload and cosPayload.available then cosPayload.cosmetics else nil
-		local title = makeSection(2, "Gelar Dipakai")
+		local title = makeSection(2, Locale.get("profile.title"))
 		local equippedTitle = if cosmetics then itemName(cosmetics.loadout.nametag) else nil
 		if equippedTitle then
 			addLine(title, equippedTitle, 1, UIKit.COLOR_GOLD_BRIGHT, 20)
 		else
-			addLine(title, "Belum ada gelar. Pasang gelar dari Locker.", 1, UIKit.COLOR_MUTED, 15)
+			addLine(title, Locale.get("profile.noTitle"), 1, UIKit.COLOR_MUTED, 15)
 		end
-		addAction(title, "Ganti gelar di locker", 2, function()
+		addAction(title, Locale.get("profile.changeTitle"), 2, function()
 			openLocker("Nametag")
 		end)
 
 		-- Badge: every achievement, owned ones lit up.
-		local badges = makeSection(3, "Badge Saya")
+		local badges = makeSection(3, Locale.get("profile.badges"))
 		local ownedCount = 0
 		local owned: { [string]: boolean } = {}
 		if prog then
@@ -233,13 +218,22 @@ function ProfileUI.Start()
 				ownedCount += 1
 			end
 		end
-		addLine(badges, `Badge terbuka: {ownedCount}/{#AchievementConfig}`, 1, UIKit.COLOR_GOLD, 16)
+		addLine(
+			badges,
+			Locale.format("profile.badgeCount", ownedCount, #AchievementConfig),
+			1,
+			UIKit.COLOR_GOLD,
+			16
+		)
 		local order = 2
 		for _, def in AchievementConfig do
 			local has = owned[def.Id] == true
 			addLine(
 				badges,
-				`{if has then "[x]" else "[ ]"} {def.Name} — {def.Text}`,
+				`{if has then "[x]" else "[ ]"} {Locale.get(`badge.{def.Id}.name`)}: {Locale.format(
+					`badge.{def.Id}.text`,
+					def.Goal
+				)}`,
 				order,
 				if has then UIKit.COLOR_TEXT else UIKit.COLOR_MUTED,
 				15
@@ -248,26 +242,29 @@ function ProfileUI.Start()
 		end
 
 		-- Streak: the daily login reward streak, with a claim shortcut while today is claimable.
-		local streakSection = makeSection(4, "Streak Harian")
+		local streakSection = makeSection(4, Locale.get("profile.streak"))
 		local daily = DailyRewardController.Get()
 		local cycle = GameConfig.DailyReward.CycleLength
 		if daily then
 			addLine(
 				streakSection,
-				`Streak: {daily.streak}/{cycle} hari`,
+				Locale.format("daily.streak", daily.streak, cycle),
 				1,
 				UIKit.COLOR_GOLD_BRIGHT,
 				18
 			)
 			if daily.claimable then
-				addLine(streakSection, "Hadiah hari ini siap diklaim!", 2, UIKit.COLOR_TEXT, 15)
-				addAction(streakSection, "Klaim hadiah hari ini", 3, function()
+				addLine(streakSection, Locale.get("profile.ready"), 2, UIKit.COLOR_TEXT, 15)
+				addAction(streakSection, Locale.get("profile.claim"), 3, function()
 					DailyRewardController.Claim()
 				end)
 			else
 				addLine(
 					streakSection,
-					`Hadiah berikutnya dalam {formatReset(DailyRewardController.SecondsToReset())}`,
+					Locale.format(
+						"profile.next",
+						Locale.duration(DailyRewardController.SecondsToReset())
+					),
 					2,
 					UIKit.COLOR_MUTED,
 					15
@@ -276,20 +273,20 @@ function ProfileUI.Start()
 		elseif prog then
 			addLine(
 				streakSection,
-				`Streak: {prog.dailyReward.streak}/{cycle} hari`,
+				Locale.format("daily.streak", prog.dailyReward.streak, cycle),
 				1,
 				UIKit.COLOR_TEXT,
 				16
 			)
 		else
-			addLine(streakSection, "Streak belum bisa dimuat.", 1, UIKit.COLOR_MUTED, 15)
+			addLine(streakSection, Locale.get("profile.noStreak"), 1, UIKit.COLOR_MUTED, 15)
 		end
 		if dailyResult ~= "" then
 			addLine(streakSection, dailyResult, 9, UIKit.COLOR_MUTED, 14)
 		end
 
 		-- Aset saya: owned cosmetics per category + what is equipped. The button opens the Locker.
-		local assets = makeSection(5, "Aset Saya")
+		local assets = makeSection(5, Locale.get("profile.assets"))
 		if cosmetics then
 			local ownedPerCategory: { [string]: number } =
 				{ Skin = 0, Nametag = 0, Effect = 0, Emote = 0 }
@@ -300,36 +297,43 @@ function ProfileUI.Start()
 			end
 			addLine(
 				assets,
-				`Skin: {itemName(cosmetics.loadout.skin) or "bawaan"} ({ownedPerCategory.Skin} dimiliki)`,
+				Locale.format(
+					"profile.skin",
+					itemName(cosmetics.loadout.skin) or Locale.get("cos.default"),
+					ownedPerCategory.Skin
+				),
 				1,
 				UIKit.COLOR_TEXT,
 				15
 			)
 			addLine(
 				assets,
-				`Efek: {itemName(cosmetics.loadout.effect) or "tidak ada"} ({ownedPerCategory.Effect} dimiliki)`,
+				Locale.format(
+					"profile.effect",
+					itemName(cosmetics.loadout.effect) or Locale.get("cos.none"),
+					ownedPerCategory.Effect
+				),
 				2,
 				UIKit.COLOR_TEXT,
 				15
 			)
 			addLine(
 				assets,
-				`Emote terpasang: {#cosmetics.loadout.emotes}/{CosmeticConfig.MaxEmotes} ({ownedPerCategory.Emote} dimiliki)`,
+				Locale.format(
+					"profile.emotes",
+					#cosmetics.loadout.emotes,
+					CosmeticConfig.MaxEmotes,
+					ownedPerCategory.Emote
+				),
 				3,
 				UIKit.COLOR_TEXT,
 				15
 			)
-			addLine(
-				assets,
-				"Gelar dan semua aset diatur di Locker (lobby).",
-				4,
-				UIKit.COLOR_MUTED,
-				14
-			)
+			addLine(assets, Locale.get("profile.assetHint"), 4, UIKit.COLOR_MUTED, 14)
 		else
-			addLine(assets, "Aset belum bisa dimuat kali ini.", 1, UIKit.COLOR_MUTED, 15)
+			addLine(assets, Locale.get("profile.noAssets"), 1, UIKit.COLOR_MUTED, 15)
 		end
-		addAction(assets, "Lihat di locker", 9, function()
+		addAction(assets, Locale.get("profile.openLocker"), 9, function()
 			openLocker(nil)
 		end)
 	end
@@ -382,6 +386,7 @@ function ProfileUI.Start()
 			open()
 		end
 	end)
+	UIState.track(PANEL, panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= PANEL and isOpen then
 			close()
@@ -415,8 +420,8 @@ function ProfileUI.Start()
 	end)
 	DailyRewardController.Result:Connect(function(result: any)
 		dailyResult = if type(result) == "table" and result.ok == true
-			then "Hadiah diklaim!"
-			else "Hadiah belum bisa diklaim, coba lagi sebentar."
+			then Locale.get("profile.claimed")
+			else Locale.get("profile.claimFailed")
 		if isOpen then
 			render()
 		end

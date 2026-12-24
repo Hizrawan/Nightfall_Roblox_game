@@ -87,13 +87,12 @@ end
 function VictoryService.SendSummary(
 	reason: string,
 	duration: number,
+	nights: number,
 	personal: (
 		Player
 	) -> { nightsSurvived: number, kills: number, deaths: number }
 )
 	local entries = VictoryService.GetSummary()
-	local phase = PhaseService.GetPhase()
-	local nights = if phase then phase.night else 0
 	for _, player in Players:GetPlayers() do
 		local won: { string } = {}
 		for _, victory in records do

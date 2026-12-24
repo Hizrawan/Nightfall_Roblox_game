@@ -10,7 +10,6 @@
 local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -22,6 +21,7 @@ local ResourceConfig = require(ReplicatedStorage.Shared.ResourceConfig)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatAnim = require(script.Parent.CombatAnim)
+local UIKit = require(script.Parent.UIKit)
 local WorldSound = require(script.Parent.WorldSound)
 
 local TAG = "ResourceNode"
@@ -627,6 +627,34 @@ local function onTagRemoved(inst: Instance)
 	end
 end
 
+-- Phones and tablets: only nodes near the camera cast a shadow. Works through them a slice at a time.
+local function cullShadows()
+	local config = GameConfig.Visual.Shadows
+	while true do
+		for index, model in CollectionService:GetTagged(TAG) do
+			if index % 100 == 0 then
+				task.wait(0.1)
+			end
+			local camera = workspace.CurrentCamera
+			if model:IsA("Model") and camera and model.Parent then
+				local offset = model:GetPivot().Position - camera.CFrame.Position
+				local close = offset.Magnitude <= config.TouchDistance
+				for _, part in model:GetChildren() do
+					if part:IsA("BasePart") then
+						part.CastShadow = close
+							and (
+								part == model.PrimaryPart
+								or math.max(part.Size.X, part.Size.Y, part.Size.Z)
+									>= config.MinPartSize
+							)
+					end
+				end
+			end
+		end
+		task.wait(0.5)
+	end
+end
+
 function ResourceController.Start()
 	Remotes.get("GatherFeedback").OnClientEvent
 		:Connect(function(payload: Types.GatherFeedbackPayload)
@@ -644,26 +672,10 @@ function ResourceController.Start()
 	WorldSound.Preload(SOUNDS)
 	CollectionService:GetInstanceRemovedSignal(TAG):Connect(onTagRemoved)
 
-	-- The server cannot know the player's language, so it tags each prompt with locale keys
-	-- and the client rewrites the visible text when the prompt appears (local change only).
-	ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt)
-		local actionKey = prompt:GetAttribute("ActionKey")
-		if typeof(actionKey) == "string" then
-			prompt.ActionText = Locale.get(actionKey)
-		end
-		local nameKey = prompt:GetAttribute("NameKey")
-		if typeof(nameKey) == "string" then
-			local name = Locale.get(nameKey)
-			local count = prompt:GetAttribute("Count")
-			if typeof(count) == "number" and count > 0 then
-				prompt.ObjectText = Locale.format("drop.label", name, count)
-			else
-				prompt.ObjectText = name
-			end
-		end
-	end)
-
 	RunService.Heartbeat:Connect(updateFx)
+	if UIKit.isTouch() then
+		task.spawn(cullShadows)
+	end
 end
 
 return ResourceController

@@ -12,13 +12,13 @@
 
 export type Category = {
 	Id: string,
-	Label: string, -- shown in the report panel (Indonesian, like the rest of the UI)
+	Label: string, -- shown to the admin; players see Locale report.cat.<Id>
 }
 
 export type Reason = {
 	Id: string,
 	Label: string, -- shown to the admin
-	Display: string, -- shown to the player (kick message / ban DisplayReason)
+	Display: string, -- shown to the player in both languages (kick message / ban DisplayReason)
 }
 
 export type Duration = {
@@ -40,22 +40,22 @@ ModerationConfig.Reasons = {
 	{
 		Id = "Cheating",
 		Label = "Cheat / exploit",
-		Display = "Dikeluarkan dari RAX: curang atau memakai exploit.",
+		Display = "Removed from RAX: cheating or using exploits. / Dikeluarkan dari RAX: curang atau memakai exploit.",
 	},
 	{
 		Id = "Griefing",
 		Label = "Griefing",
-		Display = "Dikeluarkan dari RAX: mengganggu pemain lain.",
+		Display = "Removed from RAX: harassing other players. / Dikeluarkan dari RAX: mengganggu pemain lain.",
 	},
 	{
 		Id = "InappropriateName",
 		Label = "Nama tidak pantas",
-		Display = "Dikeluarkan dari RAX: nama tidak pantas.",
+		Display = "Removed from RAX: inappropriate name. / Dikeluarkan dari RAX: nama tidak pantas.",
 	},
 	{
 		Id = "Other",
 		Label = "Pelanggaran lain",
-		Display = "Dikeluarkan dari RAX: melanggar aturan permainan.",
+		Display = "Removed from RAX: breaking the game rules. / Dikeluarkan dari RAX: melanggar aturan permainan.",
 	},
 } :: { Reason }
 

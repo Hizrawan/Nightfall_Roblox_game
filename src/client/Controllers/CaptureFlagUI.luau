@@ -27,8 +27,6 @@ local function eventText(event: Types.FlagEvent): string
 		return Locale.format("ctf.Returned", owner)
 	elseif event.kind == "Captured" then
 		return "" -- announced by VictoryUI (victory.CTF)
-	elseif event.kind == "Defeated" then
-		return Locale.get("ctf.Defeated")
 	elseif event.kind == "Denied" then
 		return Locale.get("ctf.err." .. (event.reason or "NotAvailable"))
 	end

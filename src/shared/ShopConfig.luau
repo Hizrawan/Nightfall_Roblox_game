@@ -6,7 +6,7 @@
 --     (tests/shop_math checks both, so the Locker never lists an item that can not be bought).
 --   * Two ways to pay (GDD 3.1, 8.2): "Coins" (earned in game) and "Robux" (a Developer Product). Coins can NOT be
 --     bought with Robux (Q-01), so there is no Coins pack and no offer may use a product for anything but its item.
---   * Cosmetics only (Q-08): no random / loot-box offers, nothing that changes damage, HP, hitbox or visibility.
+--   * Cosmetics only, except the Medkit (ReviveId below) (Q-08): no random / loot-box offers, nothing that changes damage, HP, hitbox or visibility.
 --   * Price is [PROPOSED] and tunable. For a Robux offer `Price` is the R$ amount SHOWN in the UI; the amount the
 --     player is really charged is the one set on the Developer Product in Creator Hub, so keep them equal.
 --   * ProductId: the Developer Product id from Creator Hub. 0 = not created yet, the offer is listed as "segera
@@ -61,5 +61,8 @@ local ShopConfig = {}
 ShopConfig.Offers = OFFERS
 ShopConfig.ByItem = byItem
 ShopConfig.ByProductId = byProduct
+-- The Medkit card (decision of the owner, December 2026: the one paid item that is not a cosmetic). It is a Revive Now
+-- token: product id and price are GameConfig.Down.ReviveProductId / RevivePrice, DownService grants and spends it.
+ShopConfig.ReviveId = "ReviveKit"
 
 return ShopConfig

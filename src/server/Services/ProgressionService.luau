@@ -32,6 +32,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local StoreName = require(ServerScriptService.Systems.StoreName)
 local ProgressionData = require(ReplicatedStorage.Shared.ProgressionData)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
@@ -85,7 +86,7 @@ local function getStore(): DataStore?
 	if not storeTried then
 		storeTried = true
 		local ok, result = pcall(function()
-			return DataStoreService:GetDataStore(CONFIG.DataStoreName)
+			return DataStoreService:GetDataStore(StoreName(CONFIG.DataStoreName))
 		end)
 		if ok then
 			store = result

@@ -19,6 +19,8 @@ local GATE = Vector3.new(0, 0, -75)
 local FIRE = Color3.fromRGB(255, 160, 72)
 -- Multiplied with the mesh colours: full neon burns out to flat cyan.
 local NEON = Color3.fromRGB(176, 176, 186)
+local SOLO_TINT = Color3.fromRGB(255, 150, 70) -- times the blue of the mesh = green
+local LEAF = Color3.fromRGB(120, 255, 130)
 local ARCANE = Color3.fromRGB(110, 190, 255)
 
 -- Station id -> kit model, height of its name plaque, Locale key.
@@ -276,6 +278,100 @@ function LobbyDresser.build(): string
 		LightInfluence = 0,
 	})
 
+	-- Solo Mode: the same circle, smaller and in green light, with its own banners
+	local soloAt = CFrame.new(config.SoloZoneOffset)
+	local soloRune = place("Rune", soloAt * CFrame.new(0, 0.35, 0), 0.62)
+	motion(soloRune, { SpinY = -9 })
+	for _, part in soloRune:GetDescendants() do
+		if part:IsA("BasePart") and part.Material == Enum.Material.Neon then
+			part.Color = SOLO_TINT
+		end
+	end
+	local soloFx = anchor(soloAt * CFrame.new(0, 0.6, 0), Vector3.new(16, 0.4, 16))
+	light(soloFx, LEAF, 20, 1)
+	emit(soloFx, "sparkles_main.dds", {
+		Rate = 11,
+		Lifetime = NumberRange.new(2, 4),
+		Speed = NumberRange.new(1.5, 3),
+		Size = NumberSequence.new(0.3, 0),
+		Color = ColorSequence.new(Color3.fromRGB(230, 255, 170), LEAF),
+		LightEmission = 1,
+		LightInfluence = 0,
+	})
+	local soloBack = soloAt * CFrame.Angles(0, math.rad(34), 0) -- front (+Z) turned to the plaza
+	for _, side in { -1, 1 } do
+		local at = soloBack * CFrame.new(8.5 * side, 0, -8.5)
+		place("Banner", at, 0.62)
+		block(Vector3.new(1.2, 13, 0), at, true)
+	end
+	-- An arch at the entrance of each circle; the board under it says what the circle is for (readable from both sides)
+	for _, sign in
+		{
+			{
+				At = zone * CFrame.new(0, 0, 19.5),
+				Scale = 1.3,
+				Tint = nil :: Color3?,
+				Title = { "lobby.circle.versus", "Lawan Tim" },
+				Info = { "lobby.circle.versusInfo", "Solo atau tim, melawan tim lain" },
+			},
+			{
+				At = soloBack * CFrame.new(0, 0, 11.5),
+				Scale = 1,
+				Tint = SOLO_TINT :: Color3?,
+				Title = { "lobby.circle.solo", "Mode Solo" },
+				Info = { "lobby.circle.soloInfo", "Hanya kamu dan monster" },
+			},
+		}
+	do
+		local scale = sign.Scale
+		local arch = place("Arch", sign.At, scale)
+		for _, part in arch:GetDescendants() do
+			if sign.Tint and part:IsA("BasePart") and part.Material == Enum.Material.Neon then
+				part.Color = sign.Tint
+			end
+		end
+		for _, side in { -1, 1 } do
+			block(Vector3.new(3, 15, 3) * scale, sign.At * CFrame.new(6.2 * side * scale, 0, 0))
+		end
+		local function plank(size: Vector3, material: Enum.Material, color: Color3): Part
+			local part = anchor(sign.At * CFrame.new(0, 13.6 * scale, 0), size * scale)
+			part.Name = "CircleSign"
+			part.Transparency = 0
+			part.Material = material
+			part.Color = color
+			return part
+		end
+		plank(Vector3.new(9.6, 4.2, 1.3), Enum.Material.Metal, Color3.fromRGB(196, 148, 62))
+		local board =
+			plank(Vector3.new(9.1, 3.7, 1.5), Enum.Material.Wood, Color3.fromRGB(58, 38, 28))
+		for _, face in { Enum.NormalId.Back, Enum.NormalId.Front } do
+			local gui = Instance.new("SurfaceGui")
+			gui.Face = face
+			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			gui.PixelsPerStud = 50
+			gui.LightInfluence = 0.15
+			gui.Parent = board
+			for index, text in { sign.Title, sign.Info } do
+				local label = Instance.new("TextLabel")
+				label.AnchorPoint = Vector2.new(0.5, 0)
+				label.Position = UDim2.fromScale(0.5, if index == 1 then 0.06 else 0.62)
+				label.Size = UDim2.fromScale(0.92, if index == 1 then 0.54 else 0.3)
+				label.BackgroundTransparency = 1
+				label.Font = if index == 1
+					then Enum.Font.BuilderSansBold
+					else Enum.Font.BuilderSansMedium
+				label.TextScaled = true
+				label.TextColor3 = if index == 1
+					then Color3.fromRGB(255, 232, 180)
+					else Color3.fromRGB(236, 226, 210)
+				label.Text = text[2]
+				label:SetAttribute("Key", text[1])
+				label.Parent = gui
+				CollectionService:AddTag(label, "LobbySign")
+			end
+		end
+	end
+
 	-- Stations with their name plaque
 	for _, spec in config.Stations do
 		local station = STATIONS[spec.Id]
@@ -345,7 +441,7 @@ function LobbyDresser.build(): string
 			{ 75, 70, 1 },
 			{ 118, 71, 0.9 },
 			{ 160, 66, 1.05 },
-			{ -28, 73, 0.75 },
+			{ -97, 77, 0.7 },
 			{ -75, 70, 0.95 },
 			{ -118, 71, 1.05 },
 			{ -160, 66, 0.95 },

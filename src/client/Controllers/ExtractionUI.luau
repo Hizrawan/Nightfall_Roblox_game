@@ -57,6 +57,9 @@ function ExtractionUI.Start()
 		if payload.state == "Locked" then
 			HudKit.message(Locale.format("boat.Locked", payload.teams or 0), true, 5)
 			return
+		elseif payload.state == "TooEarly" then
+			HudKit.message(Locale.format("boat.TooEarly", payload.nights or 0), true, 5)
+			return
 		elseif payload.state == "Missing" then
 			HudKit.message(
 				Locale.format("boat.Missing", ExtractionUI.CostText(payload.cost)),

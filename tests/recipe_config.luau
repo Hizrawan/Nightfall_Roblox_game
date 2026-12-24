@@ -37,7 +37,7 @@ local function check(name, ok)
 	end
 end
 
--- What can be had without crafting, and with which tool tier. Hide comes from hunting.
+-- What can be had without crafting, and with which tool tier. Hide comes from hunting, AlphaFang from the boss.
 local function countKey(key)
 	local _, count = string.gsub(Locale, `%["{string.gsub(key, "%.", "%%.")}"%]`, "")
 	return count
@@ -70,7 +70,7 @@ for _, id in Recipes.Order do
 end
 
 -- Play it through: craft everything reachable until nothing new appears.
-local owned = { Hide = true }
+local owned = { Hide = true, AlphaFang = true }
 local benches = { Workbench = true } -- StationService: every team starts with a crafting table
 local tier = { Axe = 0, Pickaxe = 0 }
 local kit = { WoodAxe = true, WoodPickaxe = true } -- GameConfig.StarterKit
@@ -117,9 +117,13 @@ check(
 	Recipes.Get("IronPickaxe").Ingredients.StonePickaxe == 1
 )
 
--- Every tool, weapon and suit has a recipe.
+-- Every tool, weapon and suit has a recipe, but the boss weapon is only a reward.
+check("the boss weapon cannot be crafted", Recipes.Get("AlphaBlade") == nil)
+check("one boss trophy is enough", Recipes.Get("AlphaArmor").Ingredients.AlphaFang == 1)
 for id, def in Items.Items do
-	if def.Kind == "Tool" or def.Kind == "Weapon" or def.Kind == "Armor" then
+	if
+		id ~= "AlphaBlade" and (def.Kind == "Tool" or def.Kind == "Weapon" or def.Kind == "Armor")
+	then
 		check(`{id}: has a recipe`, Recipes.Get(id) ~= nil)
 	end
 end
@@ -170,6 +174,7 @@ local function hitsToKill(armor)
 end
 check("machete: 4 hits bare", hitsToKill(nil) == 4)
 check("machete: iron armor buys two hits", hitsToKill("IronArmor") == 6)
+check("machete: boss armor buys three", hitsToKill("AlphaArmor") == 7)
 
 print(`recipe_config: {passed} passed, {failed} failed`)
 if failed > 0 then

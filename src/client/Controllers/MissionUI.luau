@@ -24,17 +24,6 @@ local COLOR_OFF = UIKit.COLOR_OFF
 local COLOR_ARCANE_DEEP = UIKit.COLOR_ARCANE_DEEP
 local CARD_HEIGHT = 92
 
-local MESSAGES: { [string]: string } = {
-	Claimed = "Hadiah diklaim.",
-	Rerolled = "Misi diganti.",
-	NotReady = "Misi belum selesai.",
-	NoReroll = "Jatah ganti misi hari ini sudah dipakai.",
-	NoCandidate = "Tidak ada misi pengganti.",
-	Unavailable = "Data belum siap, coba lagi sebentar.",
-	UnknownMission = "Misi tidak dikenal.",
-	Invalid = "Permintaan tidak valid.",
-}
-
 local MissionUI = {}
 
 function MissionUI.Start()
@@ -169,21 +158,26 @@ function MissionUI.Start()
 		UIKit.glassBody(card)
 		UIKit.corner(card, UIKit.RADIUS_MD)
 
+		local name = Locale.get(`mission.{def.Id}.name`)
 		local carried = mission.period ~= 0
 			and mission.period < (if scope == "Daily" then state.dayKey else state.weekKey)
-		UIKit.makeLabel(`{def.Name}{if carried then " (periode lalu)" else ""}`, card, {
+		UIKit.makeLabel(if carried then Locale.format("missions.previous", name) else name, card, {
 			Position = UDim2.fromOffset(12, 6),
 			Size = UDim2.new(1, -150, 0, 24),
 			Font = UIKit.FONT_TITLE,
 			TextSize = 18,
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		})
-		UIKit.makeLabel(`{def.Text}  |  +{def.Coins} Coins`, card, {
-			Position = UDim2.fromOffset(12, 30),
-			Size = UDim2.new(1, -150, 0, 18),
-			TextSize = 13,
-			TextColor3 = UIKit.COLOR_MUTED,
-		})
+		UIKit.makeLabel(
+			`{Locale.format(`mission.{def.Id}.text`, def.Target)}  |  +{def.Coins} Coins`,
+			card,
+			{
+				Position = UDim2.fromOffset(12, 30),
+				Size = UDim2.new(1, -150, 0, 18),
+				TextSize = 13,
+				TextColor3 = UIKit.COLOR_MUTED,
+			}
+		)
 
 		local barBack = UIKit.make("Frame", {
 			Position = UDim2.fromOffset(12, 54),
@@ -222,11 +216,11 @@ function MissionUI.Start()
 		}, card)
 		UIKit.corner(button, UIKit.RADIUS_MD)
 		if mission.claimed then
-			button.Text = "Diklaim"
+			button.Text = Locale.get("missions.claimed")
 			button.BackgroundColor3 = COLOR_OFF
 			button.TextColor3 = UIKit.COLOR_MUTED
 		elseif done then
-			button.Text = "Klaim"
+			button.Text = Locale.get("missions.claim")
 			button.BackgroundColor3 = Color3.new(1, 1, 1)
 			button.TextColor3 = UIKit.COLOR_TEXT_DARK
 			UIKit.goldGradient(button, 90)
@@ -237,7 +231,7 @@ function MissionUI.Start()
 				claimRemote:FireServer(scope, mission.missionId)
 			end)
 		elseif scope == "Daily" and not carried and state.rerollUsedDay ~= state.dayKey then
-			button.Text = "Ganti (1x)"
+			button.Text = Locale.get("missions.reroll")
 			button.BackgroundColor3 = COLOR_ARCANE_DEEP
 			button.TextColor3 = Color3.fromRGB(232, 244, 255)
 			UIKit.stroke(button, UIKit.COLOR_ARCANE, 1, 0.45)
@@ -252,7 +246,7 @@ function MissionUI.Start()
 				rerollRemote:FireServer(mission.missionId)
 			end)
 		else
-			button.Text = "Berjalan"
+			button.Text = Locale.get("missions.running")
 			button.BackgroundColor3 = COLOR_OFF
 			button.TextColor3 = UIKit.COLOR_MUTED
 		end
@@ -270,7 +264,7 @@ function MissionUI.Start()
 		local data = if payload and payload.available then payload.progression else nil
 		if not data then
 			UIKit.makeLabel(
-				"Data misi belum tersedia.",
+				Locale.get("missions.noData"),
 				list,
 				{ Size = UDim2.new(1, 0, 0, 30), LayoutOrder = order() }
 			)
@@ -279,7 +273,7 @@ function MissionUI.Start()
 		end
 		local state = data.missions
 		local claimable = false
-		dayLabel = header("Misi Harian")
+		dayLabel = header(Locale.get("missions.daily"))
 		for _, mission in state.daily do
 			local def = MissionConfig.ById[mission.missionId]
 			if def then
@@ -288,7 +282,7 @@ function MissionUI.Start()
 					or (not mission.claimed and mission.progress >= mission.target)
 			end
 		end
-		weekLabel = header("Misi Mingguan")
+		weekLabel = header(Locale.get("missions.weekly"))
 		for _, mission in state.weekly do
 			local def = MissionConfig.ById[mission.missionId]
 			if def then
@@ -306,17 +300,19 @@ function MissionUI.Start()
 		local days = total // 86400
 		local rest = total - days * 86400
 		local text = string.format("%02d:%02d", rest // 3600, (rest % 3600) // 60)
-		return if days > 0 then `{days} hari {text}` else text
+		return if days > 0 then Locale.format("time.daysClock", days, text) else text
 	end
 	local function tick()
 		if dayLabel then
 			local now = os.time()
-			dayLabel.Text = `Misi Harian  (reset {clock(
-				MissionMath.SecondsToDayReset(now, SETTINGS.UtcOffsetHours)
-			)})`
-			weekLabel.Text = `Misi Mingguan  (reset {clock(
-				MissionMath.SecondsToWeekReset(now, SETTINGS.UtcOffsetHours)
-			)})`
+			dayLabel.Text = Locale.format(
+				"missions.dailyReset",
+				clock(MissionMath.SecondsToDayReset(now, SETTINGS.UtcOffsetHours))
+			)
+			weekLabel.Text = Locale.format(
+				"missions.weeklyReset",
+				clock(MissionMath.SecondsToWeekReset(now, SETTINGS.UtcOffsetHours))
+			)
 		end
 	end
 
@@ -340,6 +336,7 @@ function MissionUI.Start()
 			tick()
 		end
 	end)
+	UIState.track("Missions", panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= "Missions" then
 			panel.Visible = false
@@ -357,13 +354,13 @@ function MissionUI.Start()
 		local def = if type(result.missionId) == "string"
 			then MissionConfig.ById[result.missionId]
 			else nil
-		local name = if def then def.Name else "misi"
+		local name = Locale.get(if def then `mission.{def.Id}.name` else "missions.unknown")
 		if result.code == "Completed" then
-			say(`Misi selesai: {name}. Buka panel Misi untuk klaim.`)
+			say(Locale.format("missions.done", name))
 		elseif result.code == "Claimed" then
 			say(`+{result.coins or 0} Coins ({name})`)
 		else
-			say(MESSAGES[result.code] or "Gagal.")
+			say(Locale.reason("missions.msg.", result.code))
 		end
 		render() -- also re-enables a button that was pressed
 		tick()

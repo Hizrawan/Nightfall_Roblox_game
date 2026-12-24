@@ -24,6 +24,7 @@ local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local ClassController = require(script.Parent.ClassController)
 local BaseController = require(script.Parent.BaseController)
 local InventoryController = require(script.Parent.InventoryController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 local WorldSound = require(script.Parent.WorldSound)
 
@@ -377,14 +378,14 @@ end
 local aimParams = RaycastParams.new() -- reused (no allocation per search)
 aimParams.FilterType = Enum.RaycastFilterType.Exclude
 
--- Mouse: through the cursor. Touch: through the middle of the screen, so the thumbs stay on the buttons.
+-- Mouse: through the cursor. Touch and controller: through the middle of the screen, so the thumbs stay on the buttons.
 local function castAim(): (Ray?, RaycastResult?)
 	local camera = workspace.CurrentCamera
 	if not camera then
 		return nil, nil
 	end
 	local ray: Ray
-	if UIKit.isTouch() then
+	if UIKit.isTouch() or PadInput.isActive() then
 		local size = camera.ViewportSize
 		ray = camera:ViewportPointToRay(size.X / 2, size.Y / 2)
 	else
@@ -953,6 +954,31 @@ function BuildController.Start()
 		elseif input.KeyCode == Enum.KeyCode.X then
 			BuildController.SetDemolish(not demolishMode)
 		end
+	end)
+	PadInput.on("Place", function()
+		BuildController.Hold(true)
+	end, function()
+		BuildController.Hold(false)
+	end)
+	PadInput.on("Turn", BuildController.Rotate)
+	PadInput.on("Demolish", function()
+		BuildController.SetDemolish(not demolishMode)
+	end)
+	PadInput.on("BuildDone", function()
+		BuildController.SetActive(false)
+	end)
+	PadInput.on("BuildToggle", BuildController.Toggle)
+	PadInput.on("Build", BuildController.Toggle)
+	local function step(by: number)
+		local bar = BuildingConfig.Bar :: { string }
+		local index = table.find(bar, selected) or 1
+		BuildController.Select(bar[(index - 1 + by) % #bar + 1])
+	end
+	PadInput.on("PreviousPiece", function()
+		step(-1)
+	end)
+	PadInput.on("NextPiece", function()
+		step(1)
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then

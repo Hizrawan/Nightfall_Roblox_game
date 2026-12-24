@@ -7,14 +7,36 @@ Decided by the user (D) or chosen while building (C, tunable).
 - D: every district has its own theme; resources and chests are the same per district. C: 12 districts on one ring (radius 590), so all are equally far from the
   centre. C: the placeholder shop stands in the central arena, because "middle of the map" is also the only spot that is fair to all twelve.
 - C: the team flag stands in the district from the start (no Claim Flag item).
-- D: HP 0 = DOWN, not dead. A teammate with a medkit (`MedicalSupply`) revives; Revive Now costs Robux. Enemies can carry a downed player anywhere.
+- D: HP 0 = DOWN, not dead. A teammate with a medkit (`MedicalSupply`) revives; Revive Now costs Robux; only a SOLO player gets one free per session (`GameConfig.Down.SoloFreeRevives`), a team gets none. Enemies can carry a downed player anywhere.
 - D: leaving the game = down (a body stays). D: nobody of the team standing -> countdown (90 s) -> the team loses and goes to the lobby.
 - D: flag brought to the enemy's own district = the flag's team loses at once. Possible only in Raid Active.
 - D: only the LAST team can build the boat and escape = win. No session time limit. Longest stay (days) goes on the leaderboard.
 - D: a boss opens the Alliance offer per team. Allied teams can not hurt each other, C: nor any base; teams that refuse can not hurt the boss and get no loot or stats.
   The Alliance button exists at night only.
 - D: bases can be damaged by players and monsters only at night (Raid Active). PvP is allowed by day.
-- D: Recruitment and Surrender are switched off (code kept).
+- D: Recruitment and Surrender are switched off (code in `archive/recruitment`).
+
+## Solo Mode (second circle in the lobby)
+
+One player alone on an island of their own. `GameConfig.SoloMode` holds the numbers (all C), `Systems/MatchMode.IsSolo()` tells
+every service, clients read the Workspace attribute `SoloMode`.
+
+| | Versus Teams | Solo Mode |
+|---|---|---|
+| Start | big blue circle, countdown, up to 12 groups | small green circle (`SoloZone`), at once |
+| Boat | last team only | after `BoatAfterNights` nights |
+| Night monsters | fixed strength | HP and damage grow every night (`MonsterPowerPerNight`) |
+| Coins and XP of capped sources | full | `RewardMultiplier`; missions, achievements and rank-ups stay full |
+| Boards | Most Nights, Longest Survival, Fastest Flee | `SoloSurvival` only; an escape does not count as a career escape |
+
+The free revive of a solo player applies in both. Live: `SessionService.StartSolo` sends the player to an own match server. In Studio
+and private servers the match runs in place, so it is refused while anybody else is on the server.
+
+## Losing the connection
+
+Team member: down at once, as before. Solo player (`GameConfig.Down.SoloAwaySeconds`, 3 min): who left standing and not in a fight stands up
+again at the same spot with the same health, no free revive used. Left while down or in a fight, or picked up by an enemy meanwhile = down with the
+normal `WipeSeconds`. In a live Solo Mode match the server closes when its only player leaves, so that match can still be lost.
 
 ## Where it lives
 
@@ -22,6 +44,7 @@ Decided by the user (D) or chosen while building (C, tunable).
 |---|---|
 | Themes, angles, ring radius | `src/shared/DistrictConfig.luau` |
 | Picking and home position | `DistrictService`, client `DistrictUI` |
+| Solo Mode | `MatchMode`, `SessionService.StartSolo`, client `SoloModeUI`, circle in `LobbyDresser` / `LobbyBuilder` |
 | Teams left, losing | `MatchService`, client `MatchUI` |
 | Down, revive, carry, body of a player who left | `DownService`, client `DownUI`, `GameConfig.Down` |
 | Truce during a boss | `AllianceService`, client `AllianceUI` |
@@ -49,6 +72,10 @@ require(game.ServerStorage.Tools.IslandBuilder).build() -- terrain and scenery; 
 ## Before release
 
 - Game Settings / Creator Hub: 24 players per server.
-- Create the Developer Product "Revive Now" and put its id in `GameConfig.Down.ReviveProductId` (0 = button says "soon").
-- Empty `GameConfig.Monsters.Boss.TestNights`.
+- Create the Developer Product "Revive Now" and put its id in `GameConfig.Down.ReviveProductId` (0 = button and shop say "soon"), see `docs/ROBUX_PRODUCTS.md`.
+
 - A beaten team waits in the lobby of the same server until the last team leaves; there is no time limit on that.
+
+Night light: `GameConfig.Visual.Night` (applied by `LobbyAmbience`, client only). Raise `Ambient` / `ExposureCompensation` if monsters are hard to see.
+
+Grass under floors: `Systems/GroundCover` turns the terrain under a foundation into Ground and hides small plants in the cell; both come back when the foundation is gone.

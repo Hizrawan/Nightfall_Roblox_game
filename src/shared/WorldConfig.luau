@@ -43,6 +43,9 @@ WorldConfig.Lobby = table.freeze({
 	-- Enlarged north court in front of the keep gate, wide enough for a full 30-player server.
 	ZoneOffset = Vector3.new(0, 0, -53), -- in front of the dragon gate
 	ZoneSize = Vector3.new(34, 12, 34),
+	-- Solo Mode circle, west of the big one (GameConfig.SoloMode).
+	SoloZoneOffset = Vector3.new(-39, 0, -57),
+	SoloZoneSize = Vector3.new(18, 12, 18),
 	ZoneExitMargin = 6, -- studs in front of the box (towards the spawn pad) where Close/Leave drop you
 	-- Spawn pad on the south edge facing the plaza (16x16 so 30 players do not stack on one tile).
 	SpawnOffset = Vector3.new(0, 0, 70),

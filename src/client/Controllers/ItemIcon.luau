@@ -49,6 +49,21 @@ function ItemIcon.new(parent: Instance, props: { [string]: any }?): any
 	return view
 end
 
+-- A copy of the visible parts of `id`, and whether it is a held tool (those point along -Z). nil = no model (yet).
+function ItemIcon.model(id: string): (Model?, boolean)
+	local source, held = sourceOf(id)
+	if not source then
+		return nil, false
+	end
+	local model = Instance.new("Model")
+	for _, piece in source:GetDescendants() do
+		if piece:IsA("BasePart") and piece.Transparency < 1 then
+			piece:Clone().Parent = model
+		end
+	end
+	return model, held
+end
+
 -- Shows `id` (nil = nothing). Returns false when there is no model for it.
 function ItemIcon.set(view: any, id: string?): boolean
 	if view:GetAttribute("ItemId") == id then
@@ -58,21 +73,15 @@ function ItemIcon.set(view: any, id: string?): boolean
 	if old then
 		old:Destroy()
 	end
-	local source, held = nil, false
+	local model: Model?, held = nil, false
 	if id then
-		source, held = sourceOf(id)
+		model, held = ItemIcon.model(id)
 	end
 	-- Not remembered when missing: the models may still be on their way from the server.
-	view:SetAttribute("ItemId", if source then id else nil)
-	view:SetAttribute("HasModel", source ~= nil)
-	if not source or not id then
+	view:SetAttribute("ItemId", if model then id else nil)
+	view:SetAttribute("HasModel", model ~= nil)
+	if not model or not id then
 		return false
-	end
-	local model = Instance.new("Model")
-	for _, piece in source:GetDescendants() do
-		if piece:IsA("BasePart") and piece.Transparency < 1 then
-			piece:Clone().Parent = model
-		end
 	end
 	model.Parent = view
 	local frame, size = model:GetBoundingBox()

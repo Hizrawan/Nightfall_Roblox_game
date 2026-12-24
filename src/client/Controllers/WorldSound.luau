@@ -2,18 +2,28 @@
 -- WorldSound: one-shot 3D sound effects on the client (AudioPlayer -> AudioEmitter -> AudioListener on the
 -- camera -> AudioDeviceOutput). Not a controller, like UIKit: other controllers call Play.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+
+local SoundConfig = require(ReplicatedStorage.Shared.SoundConfig)
 
 local WorldSound = {}
 
 local MAX_PLAYING = 12
 
 local RETRY_SECONDS = 10
+local SAME_GAP = 0.06 -- seconds between two plays of one sound: a crowd hitting at once is not one loud bang
+local NEAR = { [0] = 1, [12] = 0.9, [45] = 0.35, [90] = 0 } -- studs -> loudness
+local FAR = { [0] = 1, [60] = 0.8, [180] = 0.3, [350] = 0 }
+local NEAR_RANGE, FAR_RANGE = 90, 350
 
 local playing = 0
 local ready = false
 local loaded: { [string]: boolean } = {} -- assets that really arrived
 local wanted: { [string]: boolean } = {}
+local lastPlayed: { [SoundConfig.Sound]: number } = {}
+local output: AudioDeviceOutput
+local rng = Random.new()
 
 local function wire(from: Instance, to: Instance)
 	local link = Instance.new("Wire")
@@ -24,7 +34,7 @@ end
 
 local function setup()
 	ready = true
-	local output = Instance.new("AudioDeviceOutput")
+	output = Instance.new("AudioDeviceOutput")
 	output.Name = "RAXWorldOutput"
 	output.Parent = SoundService
 	local listener = Instance.new("AudioListener")
@@ -96,6 +106,62 @@ function WorldSound.Play(asset: string, position: Vector3, volume: number, speed
 		playing -= 1
 		holder:Destroy()
 	end)
+end
+
+-- Plays an entry of SoundConfig. No position = heard everywhere at the same loudness (raid, boss arrival). Sounds out of
+-- earshot are not created at all, so fights elsewhere on the island never use up the places of the near ones.
+function WorldSound.PlaySpec(spec: SoundConfig.Sound, position: Vector3?)
+	local camera = workspace.CurrentCamera
+	local now = os.clock()
+	local important = spec.Far or not position
+	if
+		(wanted[spec.Asset] and not loaded[spec.Asset])
+		or (not important and playing >= MAX_PLAYING)
+		or now - (lastPlayed[spec] or 0) < SAME_GAP
+	then
+		return
+	end
+	if position and camera then
+		local range = if spec.Far then FAR_RANGE else NEAR_RANGE
+		if (camera.CFrame.Position - position).Magnitude > range then
+			return
+		end
+	end
+	if not ready then
+		setup()
+	end
+	lastPlayed[spec] = now
+	playing += 1
+	local holder = Instance.new("Attachment")
+	holder.Name = "RAXSound"
+	holder.Parent = workspace.Terrain
+	local player = Instance.new("AudioPlayer")
+	player.Asset = spec.Asset
+	player.Volume = spec.Volume
+	player.PlaybackSpeed = (spec.Speed or 1) * rng:NextNumber(0.94, 1.06)
+	player.TimePosition = spec.Start or 0
+	player.Parent = holder
+	if position then
+		holder.WorldPosition = position
+		local emitter = Instance.new("AudioEmitter")
+		emitter.AudioInteractionGroup = "RAXWorld"
+		emitter:SetDistanceAttenuation(if spec.Far then FAR else NEAR)
+		emitter.Parent = holder
+		wire(player, emitter)
+	else
+		wire(player, output)
+	end
+	local done = false
+	local function finish()
+		if not done then
+			done = true
+			playing -= 1
+			holder:Destroy()
+		end
+	end
+	player.Ended:Connect(finish)
+	task.delay(10, finish)
+	player:Play()
 end
 
 return WorldSound

@@ -39,11 +39,14 @@ local SurvivalService = require(ServerScriptService.Services.SurvivalService)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local MoveSpeed = require(ServerScriptService.Systems.MoveSpeed)
+local MoveGuard = require(ServerScriptService.Systems.MoveGuard)
+local Nearby = require(ServerScriptService.Systems.Nearby)
 local Projectiles = require(ServerScriptService.Systems.Projectiles)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local Sight = require(ServerScriptService.Systems.Sight)
 
 local CONFIG = GameConfig.Combat
+local RANGE = GameConfig.EventRange
 
 type State = {
 	nextSwing: number,
@@ -53,6 +56,7 @@ type State = {
 	drawing: boolean, -- bow is currently drawn
 	drawStartedAt: number,
 	drawWeaponId: string?,
+	drawSeenBy: { Player }, -- the clients that show the draw and have to hear that it ended
 	protectedUntil: number,
 	taggedUntil: number,
 	lastDamager: number?, -- UserId of the last player who damaged this one
@@ -105,6 +109,7 @@ local function stateOf(player: Player): State
 		drawing = false,
 		drawStartedAt = 0,
 		drawWeaponId = nil,
+		drawSeenBy = {},
 		protectedUntil = 0,
 		taggedUntil = 0,
 		lastDamageAt = 0,
@@ -138,7 +143,7 @@ end
 -- True if nothing solid (terrain, map or a placed structure) is between the two points.
 local clearPath = Sight.Clear
 
--- Stops a bow draw: clears the slow-down modifier and tells every client to end the draw pose.
+-- Stops a bow draw: clears the slow-down modifier and tells every client that shows it to end the draw pose.
 -- Safe to call on any player at any time (no-op when not drawing).
 local function cancelDraw(player: Player, state: State)
 	if not state.drawing then
@@ -149,7 +154,8 @@ local function cancelDraw(player: Player, state: State)
 	local weaponId = state.drawWeaponId
 	state.drawWeaponId = nil
 	MoveSpeed.SetModifier(player, "BowDraw", nil)
-	bowStateRemote:FireAllClients(player, false, weaponId)
+	Nearby.FireTo(bowStateRemote, state.drawSeenBy, player, false, weaponId)
+	state.drawSeenBy = {}
 end
 
 -- Attacking / firing gives up respawn protection (GDD 12.2).
@@ -465,6 +471,7 @@ local function applyPlayerHit(
 		if push.Magnitude > 0.05 then
 			push = push.Unit * hit.knockback
 			local velocity = targetRoot.AssemblyLinearVelocity
+			MoveGuard.Bonus(target, hit.knockback)
 			targetRoot.AssemblyLinearVelocity = Vector3.new(push.X, math.max(velocity.Y, 0), push.Z)
 		end
 	end
@@ -658,7 +665,18 @@ local function launchArrow(
 
 	nextShotId += 1
 	local shotId = nextShotId
-	rangedRemote:FireAllClients(player, shotId, origin, velocity, bow.Gravity, charge)
+	-- Whoever saw the arrow leave also hears where it stopped.
+	local watchers = Nearby.Fire(
+		rangedRemote,
+		origin,
+		RANGE.Shot,
+		player,
+		shotId,
+		origin,
+		velocity,
+		bow.Gravity,
+		charge
+	)
 	local character = player.Character
 	Projectiles.Launch({
 		origin = origin,
@@ -672,11 +690,11 @@ local function launchArrow(
 			return arrowBodies(player)
 		end,
 		onHit = function(instance: Instance, position: Vector3, onBody: boolean)
-			rangedHitRemote:FireAllClients(shotId, position, onBody)
+			Nearby.FireTo(rangedHitRemote, watchers, shotId, position, onBody)
 			arrowHit(player, state, instance, damage, charge)
 		end,
 		onMiss = function(position: Vector3)
-			rangedHitRemote:FireAllClients(shotId, position, true) -- true: nothing to stick in, just vanish
+			Nearby.FireTo(rangedHitRemote, watchers, shotId, position, true) -- true: nothing to stick in, just vanish
 		end,
 	})
 end
@@ -747,7 +765,7 @@ local function attack(player: Player, aim: unknown, heavy: boolean?)
 	local direction = aimDirection(aim, root)
 	endProtection(player, state, now)
 
-	swingRemote:FireAllClients(player, weaponId, heavy == true, step)
+	Nearby.Fire(swingRemote, root.Position, RANGE.Action, player, weaponId, heavy == true, step)
 	task.delay(
 		anim.Windup,
 		resolveSwing,
@@ -798,7 +816,8 @@ local function startDraw(player: Player)
 	state.drawStartedAt = now
 	state.drawWeaponId = weaponId
 	MoveSpeed.SetModifier(player, "BowDraw", CONFIG.Bow.MoveSpeedMultiplier)
-	bowStateRemote:FireAllClients(player, true, weaponId)
+	state.drawSeenBy =
+		Nearby.Fire(bowStateRemote, root.Position, RANGE.Action, player, true, weaponId)
 end
 
 -- Releases the drawn bow. Releasing sooner than MinDrawSeconds (or after switching away from the
@@ -842,7 +861,7 @@ local function releaseDraw(player: Player, aim: unknown)
 	state.swingToken += 1
 	endProtection(player, state, now)
 
-	swingRemote:FireAllClients(player, weaponId, false, 0)
+	Nearby.Fire(swingRemote, root.Position, RANGE.Action, player, weaponId, false, 0)
 	launchArrow(player, state, spec, root, aim, charge)
 	if ref then
 		InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
@@ -1022,6 +1041,17 @@ local function watch(player: Player)
 	end
 end
 
+-- Hit or was hit by a player during the combat tag, or by a monster in the last `monsterSeconds`.
+function CombatService.InCombat(player: Player, monsterSeconds: number): boolean
+	local state = states[player.UserId]
+	local now = os.clock()
+	return state ~= nil
+		and (
+			now < state.taggedUntil
+			or (state.lastMonsterHitAt > 0 and now - state.lastMonsterHitAt < monsterSeconds)
+		)
+end
+
 -- True if monsters may target this player right now.
 function CombatService.IsTargetable(player: Player): boolean
 	if not open then
@@ -1150,7 +1180,7 @@ function CombatService.Reset()
 			local player = Players:GetPlayerByUserId(userId)
 			if player then
 				MoveSpeed.SetModifier(player, "BowDraw", nil)
-				bowStateRemote:FireAllClients(player, false, state.drawWeaponId)
+				Nearby.FireTo(bowStateRemote, state.drawSeenBy, player, false, state.drawWeaponId)
 			end
 		end
 	end

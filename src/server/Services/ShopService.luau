@@ -136,6 +136,15 @@ local function buildPayload(): ShopMath.ShopPayload
 			forSale = offer.Currency == "Coins" or (offer.ProductId ~= nil and offer.ProductId > 0),
 		})
 	end
+	local down = GameConfig.Down
+	table.insert(offers, {
+		itemId = ShopConfig.ReviveId,
+		currency = "Robux",
+		price = down.RevivePrice,
+		basePrice = math.max(down.RevivePrice, down.RevivePriceBefore),
+		featured = false,
+		forSale = down.ReviveProductId > 0,
+	})
 	return {
 		enabled = true,
 		offers = offers,
@@ -282,6 +291,23 @@ local function purchaseWithCoins(
 end
 
 -- ShopPurchase(itemId). Junk arguments are ignored without an answer; everything else gets exactly one ShopResult.
+-- Opens the Roblox purchase window and tells the shop screen.
+local function promptRobux(player: Player, id: string, productId: number?)
+	if productId == nil or productId <= 0 then
+		reply(player, false, "NotForSale", nil, id)
+		return
+	end
+	local ok, err = pcall(function()
+		MarketplaceService:PromptProductPurchase(player, productId)
+	end)
+	if not ok then
+		warn(`[ShopService] could not open the purchase prompt for {id}: {tostring(err)}`)
+		reply(player, false, "Unavailable", nil, id)
+		return
+	end
+	reply(player, true, nil, "Prompted", id)
+end
+
 local function onPurchase(player: Player, itemId: any)
 	if not ShopMath.IsItemId(itemId) then
 		return
@@ -295,6 +321,16 @@ local function onPurchase(player: Player, itemId: any)
 		return
 	end
 	local offer = ShopConfig.ByItem[id]
+	if id == ShopConfig.ReviveId then
+		if not canShop(player) then
+			reply(player, false, "NotInLobby", nil, id)
+		elseif not ProgressionService.IsAvailable(player) then
+			reply(player, false, "Unavailable", nil, id)
+		else
+			promptRobux(player, id, GameConfig.Down.ReviveProductId)
+		end
+		return
+	end
 	if not offer then
 		reply(player, false, "BadItem", nil, id)
 		return
@@ -317,20 +353,7 @@ local function onPurchase(player: Player, itemId: any)
 	end
 
 	if offer.Currency == "Robux" then
-		local productId = offer.ProductId
-		if productId == nil or productId <= 0 then
-			reply(player, false, "NotForSale", nil, id)
-			return
-		end
-		local ok, err = pcall(function()
-			MarketplaceService:PromptProductPurchase(player, productId)
-		end)
-		if not ok then
-			warn(`[ShopService] could not open the purchase prompt for {id}: {tostring(err)}`)
-			reply(player, false, "Unavailable", nil, id)
-			return
-		end
-		reply(player, true, nil, "Prompted", id)
+		promptRobux(player, id, offer.ProductId)
 		return
 	end
 
@@ -433,6 +456,8 @@ local function compensateOwned(
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
+local announced: { [string]: boolean } = {} -- medkit receipts already logged on this server
+
 -- The game's only ProcessReceipt (GDD 15.5). Never throws; see the header for the contract.
 local function processReceipt(receiptInfo: { [string]: any }): Enum.ProductPurchaseDecision
 	local notYet = Enum.ProductPurchaseDecision.NotProcessedYet
@@ -450,6 +475,15 @@ local function processReceipt(receiptInfo: { [string]: any }): Enum.ProductPurch
 			task.wait(CONFIG.ReceiptPollSeconds)
 		end
 		if buyer and handler(buyer, receiptId) then
+			if productId == GameConfig.Down.ReviveProductId and not announced[receiptId] then
+				announced[receiptId] = true
+				local spent = receiptInfo.CurrencySpent
+				local price = if type(spent) == "number" then spent else GameConfig.Down.RevivePrice
+				local kit: ShopConfig.Offer =
+					{ ItemId = ShopConfig.ReviveId, Currency = "Robux", Price = price }
+				record(buyer, kit, price, "ShopRobux", true, tostring(receiptInfo.PurchaseId))
+				reply(buyer, true, nil, "Robux", ShopConfig.ReviveId, true)
+			end
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
 		return notYet

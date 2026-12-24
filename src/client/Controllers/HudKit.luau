@@ -14,6 +14,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local ItemIcon = require(script.Parent.ItemIcon)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 
 local HudKit = {}
@@ -88,7 +89,8 @@ function HudKit.setRow(shown: boolean)
 	end
 end
 
-function HudKit.keyChip(parent: Instance, key: string): any
+-- padAction: the controller button shown instead of the key while the player uses a controller ("" = no chip then).
+function HudKit.keyChip(parent: Instance, key: string, padAction: string?): any
 	local chip = UIKit.make("TextLabel", {
 		Name = "Key",
 		Text = key,
@@ -104,6 +106,30 @@ function HudKit.keyChip(parent: Instance, key: string): any
 		ZIndex = 4,
 	}, parent)
 	UIKit.corner(chip, 5)
+	local picture = UIKit.make("ImageLabel", {
+		Name = "Pad",
+		Size = UDim2.fromOffset(20, 20),
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 5,
+	}, chip)
+	PadInput.watch(function(pad: boolean)
+		local action = padAction or ""
+		local image = if pad and action ~= "" then PadInput.image(action) else ""
+		picture.Image = image
+		-- The D-pad picture has finer detail (which arm is meant).
+		local side = if string.find(image, "DPad") then 26 else 20
+		picture.Size = UDim2.fromOffset(side, side)
+		picture.Visible = image ~= ""
+		chip.BackgroundTransparency = if image ~= "" then 1 else 0.15
+		if not pad then
+			chip.Text = key
+			chip.Visible = not UIKit.isTouch()
+		else
+			chip.Text = if image == "" and action ~= "" then PadInput.name(action) else ""
+			chip.Visible = action ~= ""
+		end
+	end)
 	return chip
 end
 
@@ -132,7 +158,8 @@ function HudKit.button(
 	name: string,
 	icon: string,
 	key: string,
-	onPress: () -> ()
+	onPress: () -> (),
+	padAction: string?
 ): any
 	local button = UIKit.make("TextButton", {
 		Name = name,
@@ -167,7 +194,7 @@ function HudKit.button(
 			task.wait(1)
 		end
 	end)
-	HudKit.keyChip(button, key)
+	HudKit.keyChip(button, key, padAction or name)
 	HudKit.countLabel(button)
 	UIKit.hover(button, UIKit.COLOR_PANEL, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
 	button.Activated:Connect(onPress)

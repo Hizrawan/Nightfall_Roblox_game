@@ -11,6 +11,7 @@ local Locale = require(ReplicatedStorage.Shared.Locale)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ExtractionUI = require(script.Parent.ExtractionUI)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -19,7 +20,7 @@ local REFRESH_SECONDS = 0.5
 
 local ObjectiveUI = {}
 
-type Card = { status: TextLabel, done: TextLabel }
+type Card = { frame: Frame, how: TextLabel, status: TextLabel, done: TextLabel }
 
 local function countOf(list: { string }?, kind: string): number
 	local total = 0
@@ -76,7 +77,7 @@ function ObjectiveUI.Start()
 			Font = UIKit.FONT_TITLE,
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		})
-		UIKit.makeLabel(Locale.get("obj." .. kind .. ".how"), card, {
+		local how = UIKit.makeLabel(Locale.get("obj." .. kind .. ".how"), card, {
 			Position = UDim2.fromOffset(10, 28),
 			Size = UDim2.new(1, -20, 0, 40),
 			TextWrapped = true,
@@ -94,7 +95,7 @@ function ObjectiveUI.Start()
 			Size = UDim2.new(1, -20, 0, 18),
 			Font = Enum.Font.BuilderSansMedium,
 		})
-		cards[kind] = { status = status, done = done }
+		cards[kind] = { frame = card, how = how, status = status, done = done }
 	end
 
 	local function refresh()
@@ -104,6 +105,14 @@ function ObjectiveUI.Start()
 		local match = UIState.get("match") :: Types.MatchPayload?
 		local teams = if match then match.teams else 0
 		local now = workspace:GetServerTimeNow()
+		local solo = workspace:GetAttribute("SoloMode") == true
+		local phase = PhaseController.GetPhase()
+		local day = if phase then phase.day else 1
+		cards.ctf.frame.Visible = not solo -- no flags without other teams
+		for index, kind in if solo then { "stay", "flee" } else { "ctf", "stay", "flee" } do
+			cards[kind].frame.Position = UDim2.fromOffset(10, 46 + (index - 1) * (CARD_HEIGHT + 6))
+		end
+		panel.Size = UDim2.fromOffset(380, 56 + (if solo then 2 else 3) * (CARD_HEIGHT + 6))
 
 		-- Boat
 		local step = if boat then boat.state else "Reset"
@@ -112,14 +121,21 @@ function ObjectiveUI.Start()
 				Locale.format("obj.flee.active", UIKit.formatClock((boat.endsAt or now) - now))
 		elseif step == "Built" or step == "Sailing" then
 			cards.flee.status.Text = Locale.get("obj.flee.built")
+		elseif solo and day <= GameConfig.SoloMode.BoatAfterNights then
+			cards.flee.status.Text =
+				Locale.format("obj.solo.wait", GameConfig.SoloMode.BoatAfterNights + 1 - day)
 		elseif teams == 1 then
 			cards.flee.status.Text =
 				Locale.format("obj.flee.ready", ExtractionUI.CostText(GameConfig.Extraction.Cost))
 		else
 			cards.flee.status.Text = Locale.get("obj.flee.idle")
 		end
-		cards.stay.status.Text =
-			Locale.format("obj.stay.status", teams, if match then match.total else 0)
+		cards.flee.how.Text = if solo
+			then Locale.format("obj.solo.how", GameConfig.SoloMode.BoatAfterNights)
+			else Locale.get("obj.flee.how")
+		cards.stay.status.Text = if solo
+			then Locale.get("obj.solo.stay")
+			else Locale.format("obj.stay.status", teams, if match then match.total else 0)
 
 		-- Capture the Flag
 		local ctf = cards.ctf
@@ -183,6 +199,13 @@ function ObjectiveUI.Start()
 	toggle.Activated:Connect(function()
 		setPanel(not panel.Visible)
 	end)
+	PadInput.addPanel({
+		frame = panel,
+		passive = true,
+		close = function()
+			setPanel(false)
+		end,
+	})
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if not processed and input.KeyCode == Enum.KeyCode.O then
 			setPanel(not panel.Visible)

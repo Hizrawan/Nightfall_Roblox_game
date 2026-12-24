@@ -11,6 +11,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local BaseController = require(script.Parent.BaseController)
 local HudKit = require(script.Parent.HudKit)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -246,6 +247,12 @@ function BaseUI.Start()
 		render()
 	end)
 
+	PadInput.addPanel({
+		frame = panel,
+		close = function()
+			UIState.set("panel", nil)
+		end,
+	})
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if
 			not processed
@@ -256,6 +263,7 @@ function BaseUI.Start()
 		end
 	end)
 
+	UIState.track("Base", panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" then
 			panel.Visible = value == "Base" and root.Visible

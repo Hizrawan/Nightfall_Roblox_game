@@ -10,6 +10,7 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local HudKit = require(script.Parent.HudKit)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -47,7 +48,7 @@ function MatchUI.Start()
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
-	UIKit.primaryButton(panel, Locale.get("summary.close"), function()
+	local closeButton = UIKit.primaryButton(panel, Locale.get("summary.close"), function()
 		panel.Visible = false
 	end, {
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -55,14 +56,30 @@ function MatchUI.Start()
 		Size = UDim2.fromOffset(180, UIKit.touchHeight(44, gui)),
 	})
 
+	PadInput.addPanel({
+		frame = panel,
+		passive = true,
+		close = function()
+			panel.Visible = false
+		end,
+	})
+	PadInput.watch(function(pad: boolean)
+		closeButton.Text = Locale.get("summary.close")
+			.. (if pad then `  ({PadInput.name("Close")})` else "")
+	end)
 	remote.OnClientEvent:Connect(function(payload: Types.MatchPayload)
 		UIState.set("match", payload)
 		local defeat = payload.defeat
 		if not defeat then
 			return
 		end
-		local text = if defeat.reason == "Flag"
-			then Locale.format("match.out.Flag", defeat.team, defeat.by or "?")
+		local text = if workspace:GetAttribute("SoloMode") == true
+			then Locale.get("match.out.Solo")
+			elseif defeat.reason == "Flag" then Locale.format(
+				"match.out.Flag",
+				defeat.team,
+				defeat.by or "?"
+			)
 			else Locale.format("match.out.Wiped", defeat.team)
 		if table.find(defeat.userIds, me.UserId) then
 			reason.Text = text .. "\n" .. Locale.get("match.lostNext")

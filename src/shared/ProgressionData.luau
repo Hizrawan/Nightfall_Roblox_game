@@ -66,6 +66,7 @@ export type ClientProgression = {
 	achievements: { [string]: number },
 	missions: MissionState,
 	dailyReward: DailyRewardState,
+	reviveTokens: number,
 }
 
 -- S->C payload (remote ProgressionUpdated). available=false: the data could not be loaded, so
@@ -309,6 +310,7 @@ function ProgressionData.ClientView(data: PlayerProgression): ClientProgression
 		achievements = deepClone(data.achievements),
 		missions = deepClone(data.missions),
 		dailyReward = deepClone(data.dailyReward),
+		reviveTokens = data.reviveTokens,
 	}
 end
 

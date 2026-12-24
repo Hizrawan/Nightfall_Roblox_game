@@ -6,6 +6,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
 local UIKit = require(script.Parent.UIKit)
 
@@ -16,6 +17,28 @@ function CosmeticArt.rgb(values: { number }?): Color3
 		return Color3.fromRGB(values[1], values[2], values[3])
 	end
 	return Color3.fromRGB(120, 130, 140)
+end
+
+function CosmeticArt.name(item: CosmeticConfig.Item): string
+	return Locale.get("cosmetic." .. item.Id)
+end
+
+-- How to get the item: read from the reward tables, so it cannot drift from what the server grants.
+function CosmeticArt.hint(item: CosmeticConfig.Item): string
+	if item.Source == "Rank" then
+		for _, reward in CosmeticConfig.RankRewards do
+			if reward.Item == item.Id then
+				return Locale.format("cos.hint.Rank", reward.Level)
+			end
+		end
+	elseif item.Source == "Achievement" then
+		for id, itemId in CosmeticConfig.AchievementRewards do
+			if itemId == item.Id then
+				return Locale.format("cos.hint.Achievement", Locale.get(`badge.{id}.name`))
+			end
+		end
+	end
+	return Locale.get("cos.hint." .. item.Source)
 end
 
 -- Small left-aligned uppercase caption (13px body font, muted).
@@ -84,7 +107,7 @@ function CosmeticArt.draw(
 		if not item.TitleColor then
 			titleColor = rarity
 		end
-		UIKit.makeLabel(item.Title or item.Name, art, {
+		UIKit.makeLabel(CosmeticArt.name(item), art, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.44),
 			Size = UDim2.new(0.9, 0, 0, 38),
@@ -102,7 +125,7 @@ function CosmeticArt.draw(
 				BorderSizePixel = 0,
 			}, art)
 		end
-		CosmeticArt.smallLabel("Gelar di bawah namamu", art, {
+		CosmeticArt.smallLabel(Locale.get("cos.tagCaption"), art, {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0.44, 24),
 			Size = UDim2.fromOffset(220, 16),
@@ -136,7 +159,7 @@ function CosmeticArt.draw(
 			}, art)
 			UIKit.corner(dot, UIKit.RADIUS_PILL)
 		end
-		CosmeticArt.smallLabel("Jejak langkah", art, {
+		CosmeticArt.smallLabel(Locale.get("cos.trailCaption"), art, {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0.42, 44),
 			Size = UDim2.fromOffset(180, 16),

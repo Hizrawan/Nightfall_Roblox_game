@@ -6,8 +6,11 @@
 -- edge, a single clean sans family for all text (hierarchy by size and weight, never by a second font or capitals)
 -- and pictures made in Blender instead of letters. New panels build from these helpers.
 
+local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+
+local PadInput = require(script.Parent.PadInput)
 
 local UIKit = {}
 
@@ -450,6 +453,11 @@ function UIKit.closeButton(parent: Instance, onClose: () -> (), order: number?):
 	}, parent)
 	UIKit.corner(button, UIKit.RADIUS_SM)
 	button.Activated:Connect(onClose)
+	button:SetAttribute("CloseButton", true)
+	PadInput.addPanel({ frame = parent, close = onClose })
+	PadInput.watch(function(pad: boolean)
+		button.Text = if pad and PadInput.hasPanel(parent) then PadInput.name("Close") else "X"
+	end)
 	UIKit.hover(button, UIKit.COLOR_CARD, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
 	return button
 end
@@ -899,28 +907,89 @@ end
 
 -- Decided once: layouts and visibility must agree, and KeyboardEnabled can change during play.
 local touchDevice = UserInputService.TouchEnabled
-	and UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	and (
+		UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		or not UserInputService.KeyboardEnabled
+	)
 
 -- True on phones/tablets where the Roblox thumbstick sits in the bottom-left corner.
 function UIKit.isTouch(): boolean
 	return touchDevice
 end
 
--- Touch: puts a round button of `px` screen pixels around the Roblox jump button, `left` and `up` steps
--- away from it. The jump numbers are those of the default TouchJump script (small / large screen).
-function UIKit.placeByJump(button: any, gui: any, left: number, up: number, px: number)
+-- Touch: keeps a round button of `px` screen pixels beside the Roblox jump button, `left` and `up` steps away from it.
+-- It follows the real jump button, which Roblox places and sizes by the kind of screen; until that button exists the
+-- numbers of the default TouchJump script (small / large screen) are used.
+local besideJump: { () -> () } = {}
+local jumpButton: GuiObject? = nil
+
+local function placeAllByJump()
+	for _, place in besideJump do
+		place()
+	end
+end
+
+local function watchJumpButton()
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local function found(item: Instance)
+		if
+			item.Name == "JumpButton"
+			and item:IsA("GuiObject")
+			and item:FindFirstAncestor("TouchGui")
+		then
+			jumpButton = item
+			item:GetPropertyChangedSignal("AbsolutePosition"):Connect(placeAllByJump)
+			item:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeAllByJump)
+			placeAllByJump()
+		end
+	end
+	playerGui.DescendantAdded:Connect(found)
+	for _, item in playerGui:GetDescendants() do
+		found(item)
+	end
 	local camera = workspace.CurrentCamera
-	local view = if camera then camera.ViewportSize else Vector2.new(800, 400)
-	local small = math.min(view.X, view.Y) <= 500
-	local jump = if small then 70 else 120
-	local right = if small then 60 else 110
-	local bottom = if small then 55 else 150
-	local found = gui:FindFirstChildOfClass("UIScale")
-	local scale = if found then found.Scale else 1
-	local step = jump / 2 + px / 2 + 8
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(placeAllByJump)
+	end
+end
+
+function UIKit.placeByJump(button: any, gui: any, left: number, up: number, px: number)
 	button.AnchorPoint = Vector2.new(0.5, 0.5)
-	button.Position = UDim2.new(1, -(right + left * step) / scale, 1, -(bottom + up * step) / scale)
-	button.Size = UDim2.fromOffset(px / scale, px / scale)
+	local function place()
+		local found = gui:FindFirstChildOfClass("UIScale")
+		local scale = if found then found.Scale else 1
+		local real = jumpButton
+		local jump, right, bottom
+		if real and real.Parent and real.AbsoluteSize.X > 0 then
+			-- from the bottom right corner of our screen to the middle of the jump button
+			local gap = gui.AbsolutePosition
+				+ gui.AbsoluteSize
+				- (real.AbsolutePosition + real.AbsoluteSize / 2)
+			jump, right, bottom = real.AbsoluteSize.X, gap.X, gap.Y
+		else
+			local camera = workspace.CurrentCamera
+			local view = if camera then camera.ViewportSize else Vector2.new(800, 400)
+			local small = math.min(view.X, view.Y) <= 500
+			jump = if small then 70 else 120
+			right = if small then 60 else 110
+			bottom = if small then 55 else 150
+		end
+		local size = if jump > 100 then px * 1.3 else px -- tablets: the jump button is larger, so are ours
+		local step = jump / 2 + size / 2 + 8
+		button.Position =
+			UDim2.new(1, -(right + left * step) / scale, 1, -(bottom + up * step) / scale)
+		button.Size = UDim2.fromOffset(size / scale, size / scale)
+	end
+	if #besideJump == 0 then
+		task.spawn(watchJumpButton)
+	end
+	table.insert(besideJump, place)
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	local uiScale = gui:FindFirstChildOfClass("UIScale")
+	if uiScale then
+		uiScale:GetPropertyChangedSignal("Scale"):Connect(place)
+	end
+	place()
 end
 
 -- "07:05" style clock from a number of seconds (rounded up so 0:00 only shows at zero).

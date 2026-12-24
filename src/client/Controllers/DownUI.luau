@@ -9,11 +9,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local GroupController = require(script.Parent.GroupController)
 local HudKit = require(script.Parent.HudKit)
+local ItemIcon = require(script.Parent.ItemIcon)
+local PadInput = require(script.Parent.PadInput)
+local ProgressionController = require(script.Parent.ProgressionController)
 local UIKit = require(script.Parent.UIKit)
 
 local CARRY_KEY = Enum.KeyCode.T
@@ -76,7 +80,29 @@ function DownUI.Start()
 	end, {
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -42),
-		Size = UDim2.fromOffset(240, UIKit.touchHeight(44, gui)),
+		Size = UDim2.fromOffset(250, UIKit.touchHeight(54, gui)),
+	})
+	-- Only the item and what it costs.
+	local offer = UIKit.make("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+	}, reviveButton)
+	UIKit.make("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 8),
+	}, offer)
+	local kitIcon = ItemIcon.new(offer, { Size = UDim2.fromOffset(52, 48), LayoutOrder = 1 })
+	local priceLabel = UIKit.makeLabel("", offer, {
+		Size = UDim2.fromOffset(0, 40),
+		AutomaticSize = Enum.AutomaticSize.X,
+		LayoutOrder = 2,
+		Font = UIKit.FONT_STRONG,
+		TextSize = 20,
+		RichText = true,
+		TextColor3 = UIKit.COLOR_TEXT_DARK,
 	})
 	local small = line(204, 18, { TextColor3 = UIKit.COLOR_MUTED })
 
@@ -122,18 +148,38 @@ function DownUI.Start()
 			end
 			if payload.losesAt then
 				help.Text = Locale.format(
-					"down.losing",
+					if payload.solo then "down.losingSolo" else "down.losing",
 					UIKit.formatClock(math.max(0, payload.losesAt - workspace:GetServerTimeNow()))
 				)
 				help.TextColor3 = UIKit.COLOR_ERROR
 			else
 				help.Text = if carrier
 					then Locale.format("down.carried", carrier)
+					elseif payload.solo then ""
 					else Locale.get("down.wait")
 				help.TextColor3 = UIKit.COLOR_TEXT
 			end
 			local soon = payload.reviveNow == "Soon"
-			reviveButton.Text = Locale.get("down.now." .. payload.reviveNow)
+			ItemIcon.set(kitIcon, "MedicalSupply")
+			local progression = ProgressionController.Get()
+			local data = if progression then progression.progression else nil
+			local kits = if data then data.reviveTokens else 1
+			local price, before = GameConfig.Down.RevivePrice, GameConfig.Down.RevivePriceBefore
+			priceLabel.Text = (
+				if payload.reviveNow == "Buy" and before > price
+					then `<font size="15" transparency="0.3"><s>R$ {before}</s></font>  `
+					else ""
+			)
+				.. Locale.format(
+					"down.now." .. payload.reviveNow,
+					if payload.reviveNow == "Token" then math.max(1, kits) else price
+				)
+				.. (
+					if PadInput.isActive() and not soon
+						then `  ({PadInput.name("ReviveNow")})`
+						else ""
+				)
+			priceLabel.TextTransparency = if soon then 0.4 else 0
 			reviveButton.Active = not soon
 			reviveButton.BackgroundTransparency = if soon then 0.6 else 0
 			small.Text = Locale.get("down.bag")
@@ -180,12 +226,30 @@ function DownUI.Start()
 		local name = me:GetAttribute("Carrying")
 		dropButton.Visible = name ~= nil
 		if typeof(name) == "string" then
-			dropButton.Text =
-				Locale.format(if UIKit.isTouch() then "down.dropTouch" else "down.drop", name)
+			dropButton.Text = if PadInput.isActive()
+				then Locale.format("down.drop.pad", PadInput.name("Bag"), name)
+				else Locale.format(
+					if UIKit.isTouch() then "down.dropTouch" else "down.drop",
+					name
+				)
 		end
 		filterPrompts()
 	end
 	me:GetAttributeChangedSignal("Carrying"):Connect(onCarrying)
+	PadInput.watch(function()
+		onCarrying()
+		render()
+	end)
+	PadInput.on("Bag", function()
+		if me:GetAttribute("Carrying") ~= nil then
+			Remotes.get("CarryDrop"):FireServer()
+		end
+	end)
+	PadInput.on("ReviveNow", function()
+		if reviveButton.Active and panel.Visible then
+			Remotes.get("ReviveNow"):FireServer()
+		end
+	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if not processed and input.KeyCode == CARRY_KEY and me:GetAttribute("Carrying") ~= nil then
 			Remotes.get("CarryDrop"):FireServer()

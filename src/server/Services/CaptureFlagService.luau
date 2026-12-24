@@ -19,13 +19,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
-local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
+local WorldText = require(ServerScriptService.Systems.WorldText)
 local MoveSpeed = require(ServerScriptService.Systems.MoveSpeed)
 local Services = ServerScriptService.Services
 local BaseService = require(Services.BaseService)
@@ -175,8 +175,7 @@ local function makePrompt(
 ): ProximityPrompt
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "FlagPrompt"
-	prompt.ActionText = Locale.get(actionKey)
-	prompt.ObjectText = Locale.format("ctf.flagOf", flag.ownerName)
+	WorldText.Prompt(prompt, actionKey, "ctf.flagOf", flag.ownerName)
 	prompt.HoldDuration = CONFIG.PromptHoldSeconds
 	prompt.MaxActivationDistance = CONFIG.PromptDistance
 	prompt.RequiresLineOfSight = false
@@ -184,7 +183,7 @@ local function makePrompt(
 	return prompt
 end
 
-local function makeLabel(text: string, adornee: Instance, offset: Vector3): BillboardGui
+local function makeLabel(key: string, arg: string, adornee: Instance, offset: Vector3): BillboardGui
 	local gui = Instance.new("BillboardGui")
 	gui.Adornee = adornee :: any
 	gui.AlwaysOnTop = true
@@ -194,7 +193,7 @@ local function makeLabel(text: string, adornee: Instance, offset: Vector3): Bill
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Text = text
+	WorldText.Set(label, key, arg)
 	label.TextScaled = true
 	label.Font = Enum.Font.BuilderSansBold
 	label.TextColor3 = Color3.fromRGB(255, 215, 90)
@@ -259,7 +258,7 @@ local function createDropped(flag: Flag, onTriggered: (Player) -> ())
 	attachment.Position = Vector3.new(0, -2, 0)
 	attachment.Parent = pole
 	makePrompt(flag, "ctf.prompt.dropped", onTriggered).Parent = attachment
-	makeLabel(Locale.format("ctf.flagOf", flag.ownerName), pole, Vector3.new(0, 6, 0)).Parent = pole
+	makeLabel("ctf.flagOf", flag.ownerName, pole, Vector3.new(0, 6, 0)).Parent = pole
 
 	model.PrimaryPart = pole
 	model:SetAttribute("FlagId", flag.data.id)
@@ -302,8 +301,7 @@ local function attachCarrierVisuals(flag: Flag, player: Player)
 		flag.carrierBanner = banner
 	end
 	if head and head:IsA("BasePart") then
-		local marker =
-			makeLabel(Locale.format("ctf.marker", flag.ownerName), head, Vector3.new(0, 3.5, 0))
+		local marker = makeLabel("ctf.marker", flag.ownerName, head, Vector3.new(0, 3.5, 0))
 		marker.Name = "CarrierMarker"
 		marker.Parent = head
 		flag.carrierMarker = marker

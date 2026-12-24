@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 
 local AUTO_HIDE_SECONDS = 30
@@ -17,11 +18,12 @@ local NightReportUI = {}
 function NightReportUI.Start()
 	local remote = Remotes.get("NightReport")
 	local token = 0
+	local localPlayer = Players.LocalPlayer
 
 	local gui = UIKit.make(
 		"ScreenGui",
 		{ Name = "NightReportUI", ResetOnSpawn = false, DisplayOrder = 10 },
-		Players.LocalPlayer:WaitForChild("PlayerGui")
+		localPlayer:WaitForChild("PlayerGui")
 	)
 	UIKit.applyScale(gui)
 	local panel = UIKit.make("Frame", {
@@ -42,7 +44,7 @@ function NightReportUI.Start()
 		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 	})
 	local lines: { TextLabel } = {}
-	for index = 1, 9 do
+	for index = 1, 10 do
 		lines[index] = UIKit.makeLabel("", panel, {
 			Position = UDim2.fromOffset(16, 48 + (index - 1) * 28),
 			Size = UDim2.new(1, -32, 0, 24),
@@ -58,12 +60,27 @@ function NightReportUI.Start()
 	})
 	UIKit.make("UITextSizeConstraint", { MaxTextSize = 20 }, closeButton)
 
+	PadInput.addPanel({
+		frame = panel,
+		passive = true,
+		close = function()
+			panel.Visible = false
+		end,
+	})
+	PadInput.watch(function(pad: boolean)
+		closeButton.Text = Locale.get("night.close")
+			.. (if pad then `  ({PadInput.name("Close")})` else "")
+	end)
+	localPlayer:GetAttributeChangedSignal("Downed"):Connect(function()
+		if localPlayer:GetAttribute("Downed") == true then
+			panel.Visible = false
+		end
+	end)
 	remote.OnClientEvent:Connect(function(payload: Types.NightReportPayload)
 		local record = payload.record
 		title.Text = Locale.format("night.title", record.nightNumber)
 
 		local text: { string } = {
-			if record.partial then Locale.get("night.partial") else "",
 			Locale.format(
 				"night.deaths",
 				record.deaths.pvp + record.deaths.monster + record.deaths.environment,
@@ -77,6 +94,9 @@ function NightReportUI.Start()
 			Locale.format("night.defeated", record.playersDefeated),
 			Locale.format("night.resources", record.resourcesGathered),
 		}
+		if record.partial then
+			table.insert(text, 1, Locale.get("night.partial"))
+		end
 		local mine = payload.mine
 		if mine then
 			table.insert(
@@ -96,8 +116,7 @@ function NightReportUI.Start()
 					"night.lifetime.line1",
 					lifetime.nightsSurvived,
 					lifetime.successfulEscapes,
-					lifetime.ctfVictories,
-					lifetime.surrenderVictories
+					lifetime.ctfVictories
 				)
 			)
 			table.insert(
@@ -105,7 +124,6 @@ function NightReportUI.Start()
 				Locale.format(
 					"night.lifetime.line2",
 					lifetime.playersDefeated,
-					lifetime.timesSurrendered,
 					lifetime.totalDeaths,
 					lifetime.totalResourcesGathered
 				)
@@ -117,6 +135,9 @@ function NightReportUI.Start()
 			label.Text = text[index] or ""
 		end
 
+		if localPlayer:GetAttribute("Downed") == true then
+			return -- the down screen (Revive Now, countdown) is what matters now
+		end
 		panel.Visible = true
 		token += 1
 		local mineToken = token

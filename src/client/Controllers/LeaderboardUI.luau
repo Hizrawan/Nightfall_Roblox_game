@@ -54,24 +54,11 @@ local LeaderboardUI = {}
 local function formatAge(updatedAt: number): string
 	local minutes = math.max(0, math.floor((os.time() - updatedAt) / 60))
 	if minutes < 1 then
-		return "baru saja"
+		return Locale.get("time.justNow")
 	elseif minutes < 60 then
-		return `{minutes} menit lalu`
+		return Locale.format("time.minAgo", minutes)
 	end
-	return `{math.floor(minutes / 60)} jam lalu`
-end
-
-local function formatReset(seconds: number): string
-	local total = math.max(0, math.floor(seconds))
-	local days = total // 86400
-	local hours = (total % 86400) // 3600
-	local minutes = (total % 3600) // 60
-	if days > 0 then
-		return if hours > 0 then `{days} hari {hours} jam` else `{days} hari`
-	elseif hours > 0 then
-		return `{hours} jam {minutes} menit`
-	end
-	return `{minutes} menit`
+	return Locale.format("time.hourAgo", minutes // 60)
 end
 
 function LeaderboardUI.Start()
@@ -108,12 +95,12 @@ function LeaderboardUI.Start()
 	UIKit.panelChrome(panel, 12)
 
 	local tabHeight = math.max(30, UIKit.touchHeight(30, gui))
-	local tabsHeight = tabHeight * 2 + 4
+	local tabsHeight = (tabHeight + 4) * math.ceil(#TABS / 4) - 4
 	local headerHeight = 42
 	local infoHeight = 56
 	local topList = headerHeight + 4 + tabsHeight + infoHeight + 4
 
-	UIKit.flourishTitle(panel, "Papan Legenda", {
+	UIKit.flourishTitle(panel, Locale.get("boards.legend"), {
 		Position = UDim2.fromOffset(2, 2),
 		Size = UDim2.new(1, -70, 0, 32),
 	})
@@ -274,8 +261,8 @@ function LeaderboardUI.Start()
 		if not def then
 			return
 		end
-		boardTitle.Text = def.Title
-		boardHint.Text = def.Hint
+		boardTitle.Text = Locale.get(`board.{def.Id}.title`)
+		boardHint.Text = Locale.get(`board.{def.Id}.hint`)
 		local rows = if type(payload) == "table" and type(payload.rows) == "table"
 			then payload.rows
 			else {}
@@ -324,29 +311,30 @@ function LeaderboardUI.Start()
 		local shown = shownCount
 
 		if type(mine) == "table" and type(mine.rank) == "number" then
-			mineLabel.Text = `Kamu: peringkat {mine.rank}`
+			mineLabel.Text = Locale.format("boards.rank", mine.rank)
 				.. if type(mine.value) == "number"
 					then ` · {LeaderboardMath.FormatValue(def.Unit, mine.value)}`
 					else ""
 		elseif type(mine) == "table" and type(mine.value) == "number" then
-			mineLabel.Text = `Kamu: di luar {VISIBLE_ROWS} besar · {LeaderboardMath.FormatValue(
-				def.Unit,
-				mine.value
-			)}`
+			mineLabel.Text = Locale.format("boards.outside", VISIBLE_ROWS)
+				.. ` · {LeaderboardMath.FormatValue(def.Unit, mine.value)}`
 		else
-			mineLabel.Text = "Kamu: belum masuk papan"
+			mineLabel.Text = Locale.get("boards.absent")
 		end
 
 		if not available then
-			footer.Text = "Papan belum tersedia, coba lagi sebentar."
+			footer.Text = Locale.get("boards.unavailable")
 		elseif shown == 0 then
-			footer.Text = "Belum ada data."
+			footer.Text = Locale.get("boards.empty")
 		elseif def.Kind == "Weekly" then
-			footer.Text = `Reset dalam {formatReset(
-				MissionMath.SecondsToWeekReset(os.time(), MissionConfig.Settings.UtcOffsetHours)
-			)}`
+			footer.Text = Locale.format(
+				"boards.reset",
+				Locale.duration(
+					MissionMath.SecondsToWeekReset(os.time(), MissionConfig.Settings.UtcOffsetHours)
+				)
+			)
 		elseif type(payload.updatedAt) == "number" and payload.updatedAt > 0 then
-			footer.Text = `Diperbarui {formatAge(payload.updatedAt)}`
+			footer.Text = Locale.format("boards.updated", formatAge(payload.updatedAt))
 		else
 			footer.Text = ""
 		end
@@ -361,11 +349,11 @@ function LeaderboardUI.Start()
 		setTabColors()
 		local def = LeaderboardConfig.ById[id]
 		if def then
-			boardTitle.Text = def.Title
-			boardHint.Text = def.Hint
+			boardTitle.Text = Locale.get(`board.{def.Id}.title`)
+			boardHint.Text = Locale.get(`board.{def.Id}.hint`)
 		end
 		mineLabel.Text = ""
-		footer.Text = "Memuat..."
+		footer.Text = Locale.get("common.loading")
 		clearRows()
 		request()
 	end
@@ -379,7 +367,7 @@ function LeaderboardUI.Start()
 			TextColor3 = UIKit.COLOR_TEXT,
 			TextSize = 12,
 			Font = UIKit.FONT_MEDIUM,
-			Text = board.Title,
+			Text = Locale.get(`board.{board.Id}.title`),
 			TextScaled = true,
 			TextWrapped = true,
 			AutoButtonColor = false,
@@ -452,6 +440,7 @@ function LeaderboardUI.Start()
 			open()
 		end
 	end)
+	UIState.track(PANEL, panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= PANEL and isOpen then
 			close()

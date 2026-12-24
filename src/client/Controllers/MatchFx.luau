@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local MonsterConfig = require(ReplicatedStorage.Shared.MonsterConfig)
+local SoundConfig = require(ReplicatedStorage.Shared.SoundConfig)
+local WorldSound = require(script.Parent.WorldSound)
 
 local RED = Color3.fromRGB(235, 60, 56)
 local GOLD = Color3.fromRGB(255, 214, 110)
@@ -100,6 +102,9 @@ local function footOf(character: Model?): CFrame?
 end
 
 function MatchFx.Down(character: Model?)
+	if character then
+		WorldSound.PlaySpec(SoundConfig.Combat.Down, character:GetPivot().Position)
+	end
 	local at = footOf(character)
 	if at then
 		burst("Ring", RED, at, at, Vector3.one, Vector3.new(7, 2, 7), 0.8)

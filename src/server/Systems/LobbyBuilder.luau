@@ -1,7 +1,7 @@
 --!strict
 -- LobbyBuilder: the working parts of the pre-game lobby (WorldConfig.Lobby): an invisible floor slab and ring of
 -- walls, the only SpawnLocation (tag `LobbySpawn`), the Gathering Point box (tag `LobbyZone`; the client opens the
--- lobby panel only while the player stands inside), one invisible sensor with a prompt per station (tag
+-- lobby panel only while the player stands inside), the smaller Solo Mode box (tag `SoloZone`), one invisible sensor with a prompt per station (tag
 -- `LobbyStation`) and the leaderboard boards (tag `LeaderboardBoard`, text written by LeaderboardService).
 -- Everything you SEE is Workspace/World/Lobby/Map, placed in edit mode by src/tools/LobbyDresser.luau and saved in
 -- the place file.
@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local LeaderboardConfig = require(ReplicatedStorage.Shared.LeaderboardConfig)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
+local WorldText = require(script.Parent.WorldText)
 
 local LOBBY_RADIUS = 200 -- a LobbySpawn farther than this from the lobby centre is a stray
 
@@ -48,15 +49,9 @@ local function lobbyFolder(): Folder
 	return getOrCreateFolder(world, "Lobby")
 end
 
--- Centre of the zone box (it stands on the platform surface).
-local function zoneCenter(): Vector3
-	local config = WorldConfig.Lobby
-	return config.Center + config.ZoneOffset + Vector3.new(0, config.ZoneSize.Y / 2, 0)
-end
-
-local function findZone(): BasePart?
+local function findZone(tag: string): BasePart?
 	local center = WorldConfig.Lobby.Center
-	for _, instance in CollectionService:GetTagged("LobbyZone") do
+	for _, instance in CollectionService:GetTagged(tag) do
 		if instance:IsA("BasePart") and (instance.Position - center).Magnitude <= LOBBY_RADIUS then
 			return instance
 		end
@@ -64,21 +59,20 @@ local function findZone(): BasePart?
 	return nil
 end
 
--- Re-syncs (or creates) the Gathering Point box, its floor plate and sign from the config.
-local function ensureZone(folder: Folder)
-	local config = WorldConfig.Lobby
-	local size = config.ZoneSize
-	local centerCFrame = CFrame.new(zoneCenter())
-	local zone = findZone()
+-- Re-syncs (or creates) a start box standing on the platform; its name is also its tag.
+local function ensureZone(folder: Folder, tag: string, offset: Vector3, size: Vector3)
+	local centerCFrame =
+		CFrame.new(WorldConfig.Lobby.Center + offset + Vector3.new(0, size.Y / 2, 0))
+	local zone = findZone(tag)
 	if zone then
 		zone.Size = size
 		zone.CFrame = centerCFrame
 	else
-		zone = newPart("LobbyZone", size, centerCFrame, folder)
+		zone = newPart(tag, size, centerCFrame, folder)
 		zone.CanCollide = false
 		zone.CanTouch = false
 		zone.CanQuery = false
-		CollectionService:AddTag(zone, "LobbyZone")
+		CollectionService:AddTag(zone, tag)
 	end
 	zone.Transparency = 1
 	for _, name in { "Sign", "LobbyZoneFloor" } do
@@ -94,12 +88,13 @@ end
 -- StationId / Milestone and the ProximityPrompt that opens the matching panel on the client.
 local SENSOR_FORWARD = 6
 
+-- Station id -> locale key of its name; the action is station.<Id>.
 local LIVE_STATIONS: { [string]: string } = {
-	MissionBoard = "Buka misi",
-	ClassStation = "Pilih class",
-	Locker = "Buka locker",
-	ShopKiosk = "Buka shop",
-	TutorialPortal = "Buka panduan",
+	MissionBoard = "menu.mission",
+	ClassStation = "menu.class",
+	Locker = "menu.locker",
+	ShopKiosk = "menu.shop",
+	TutorialPortal = "menu.tutorial",
 }
 
 local function ensureStations(folder: Folder)
@@ -128,11 +123,11 @@ local function ensureStations(folder: Folder)
 		part:SetAttribute("StationId", spec.Id)
 		part:SetAttribute("Milestone", spec.Milestone)
 		CollectionService:AddTag(part, "LobbyStation")
-		local action = LIVE_STATIONS[spec.Id]
-		if action and not part:FindFirstChildOfClass("ProximityPrompt") then
-			local prompt = Instance.new("ProximityPrompt")
-			prompt.ActionText = action
-			prompt.ObjectText = spec.Name
+		local nameKey = LIVE_STATIONS[spec.Id]
+		if nameKey then
+			local prompt = part:FindFirstChildOfClass("ProximityPrompt")
+				or Instance.new("ProximityPrompt")
+			WorldText.Prompt(prompt, "station." .. spec.Id, nameKey)
 			prompt.HoldDuration = 0
 			prompt.MaxActivationDistance = 12
 			prompt.RequiresLineOfSight = false
@@ -185,12 +180,7 @@ local function limitText(label: TextLabel, maxText: number)
 	constraint.Parent = label
 end
 
-local function buildBoardGui(
-	panel: BasePart,
-	def: LeaderboardConfig.Board,
-	rows: number,
-	pixelsPerStud: number
-)
+local function buildBoardGui(panel: BasePart, rows: number, pixelsPerStud: number)
 	local gui = Instance.new("SurfaceGui")
 	gui.Name = "Board"
 	gui.Face = Enum.NormalId.Right -- boards face local +X, turned toward the fountain by the part CFrame
@@ -234,7 +224,7 @@ local function buildBoardGui(
 
 	textLabel(
 		"Title",
-		def.Title,
+		"",
 		UDim2.fromScale(0.03, 0.012),
 		UDim2.fromScale(0.94, 0.07),
 		Enum.Font.BuilderSansBold,
@@ -244,7 +234,7 @@ local function buildBoardGui(
 	)
 	textLabel(
 		"Hint",
-		def.Hint,
+		"",
 		UDim2.fromScale(0.03, 0.082),
 		UDim2.fromScale(0.94, 0.038),
 		Enum.Font.BuilderSansMedium,
@@ -290,7 +280,7 @@ local function buildBoardGui(
 		)
 		local rowName = textLabel(
 			"Row" .. index .. "Name",
-			if index == 1 then "Memuat..." else "",
+			"",
 			UDim2.fromScale(0.165, y),
 			UDim2.fromScale(0.55, rowHeight),
 			Enum.Font.BuilderSansMedium,
@@ -310,9 +300,9 @@ local function buildBoardGui(
 			20
 		)
 	end
-	textLabel(
+	local footer = textLabel(
 		"Footer",
-		"Memuat...",
+		"",
 		UDim2.fromScale(0.03, 0.95),
 		UDim2.fromScale(0.94, 0.04),
 		Enum.Font.BuilderSansMedium,
@@ -320,6 +310,7 @@ local function buildBoardGui(
 		Enum.TextXAlignment.Center,
 		14
 	)
+	WorldText.Set(footer, "common.loading")
 	gui.Parent = panel
 end
 
@@ -386,14 +377,13 @@ local function ensureLeaderboardMonument(folder: Folder)
 	title.Font = Enum.Font.BuilderSansBold
 	title.TextScaled = true
 	title.TextColor3 = Color3.fromRGB(48, 36, 52) -- carved into the light stone
-	title.Text = "Papan Legenda"
+	WorldText.Set(title, "boards.legend")
 	title.Parent = gui
 
 	-- Opens the readable panel (LeaderboardUI).
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "LeaderboardPrompt"
-	prompt.ActionText = "Lihat papan"
-	prompt.ObjectText = "Papan Legenda"
+	WorldText.Prompt(prompt, "boards.open", "boards.legend")
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 20
 	prompt.RequiresLineOfSight = false
@@ -406,7 +396,7 @@ local function ensureLeaderboardMonument(folder: Folder)
 			piece("Board_" .. def.Id, Vector3.new(0.7, boardHeight, boardWidth), 0.45, boardY, z)
 		panel:SetAttribute("BoardId", def.Id)
 		CollectionService:AddTag(panel, "LeaderboardBoard")
-		buildBoardGui(panel, def, GameConfig.Leaderboard.MonumentRows, 45 / scale)
+		buildBoardGui(panel, GameConfig.Leaderboard.MonumentRows, 45 / scale)
 	end
 end
 
@@ -486,7 +476,8 @@ function LobbyBuilder.ensure(): SpawnLocation
 	local folder = lobbyFolder()
 	ensurePlatform(folder)
 	local spawn = ensureSpawn(folder, findLobbySpawn(config.Center))
-	ensureZone(folder)
+	ensureZone(folder, "LobbyZone", config.ZoneOffset, config.ZoneSize)
+	ensureZone(folder, "SoloZone", config.SoloZoneOffset, config.SoloZoneSize)
 	ensureStations(folder)
 	ensureLeaderboardMonument(folder)
 	return spawn

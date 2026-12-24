@@ -1,7 +1,8 @@
 --!strict
 -- L5 mission pool and rules (GDD Phase 2 Bab 6). Everything here is data: add a mission by adding a row.
 -- All numbers are [PROPOSED] and tuned by playtest (Phase 2 Bab 1.1). The pure rules that use this
--- config live in MissionMath; the server side is MissionService; the client only reads names/texts.
+-- config live in MissionMath; the server side is MissionService; names and texts are in Locale
+-- (mission.<Id>.name / .text, where %d is the Target).
 --
 -- Event kinds a mission can listen to (MissionService turns core signals into these; it never
 -- reads a number from a client):
@@ -19,8 +20,6 @@ export type Difficulty = "Easy" | "Medium" | "Hard" | "Weekly"
 
 export type Def = {
 	Id: string, -- <= 30 chars: it is part of the reward id (Reward ids are capped at 64 chars)
-	Name: string,
-	Text: string,
 	Scope: "Daily" | "Weekly",
 	Difficulty: Difficulty,
 	Event: string,
@@ -38,8 +37,6 @@ local POOL: { Def } = {
 	-- Daily / Easy
 	{
 		Id = "GatherWood",
-		Name = "Kumpulkan Wood",
-		Text = "Kumpulkan 100 Wood",
 		Scope = "Daily",
 		Difficulty = "Easy",
 		Event = "Gather",
@@ -51,8 +48,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "GatherStone",
-		Name = "Kumpulkan Stone",
-		Text = "Kumpulkan 60 Stone",
 		Scope = "Daily",
 		Difficulty = "Easy",
 		Event = "Gather",
@@ -64,8 +59,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "GatherFiber",
-		Name = "Kumpulkan Fiber",
-		Text = "Kumpulkan 60 Fiber",
 		Scope = "Daily",
 		Difficulty = "Easy",
 		Event = "Gather",
@@ -77,8 +70,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "CraftTools",
-		Name = "Tukang Alat",
-		Text = "Craft 3 alat atau senjata berbeda dalam satu sesi",
 		Scope = "Daily",
 		Difficulty = "Easy",
 		Event = "CraftNewTool",
@@ -90,8 +81,6 @@ local POOL: { Def } = {
 	-- Daily / Medium
 	{
 		Id = "SurviveNight",
-		Name = "Lewati Malam",
-		Text = "Bertahan sampai Night Ending",
 		Scope = "Daily",
 		Difficulty = "Medium",
 		Event = "Night",
@@ -102,8 +91,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "Build10",
-		Name = "Pembangun",
-		Text = "Bangun 10 bagian di base kamu",
 		Scope = "Daily",
 		Difficulty = "Medium",
 		Event = "Piece",
@@ -114,8 +101,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "HuntStalkers",
-		Name = "Pemburu Malam",
-		Text = "Kalahkan 5 Feral Lynx",
 		Scope = "Daily",
 		Difficulty = "Medium",
 		Event = "Monster",
@@ -127,8 +112,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "DefeatOne",
-		Name = "Duel yang Adil",
-		Text = "Kalahkan 1 pemain lawan (kill valid)",
 		Scope = "Daily",
 		Difficulty = "Medium",
 		Event = "Defeat",
@@ -141,8 +124,6 @@ local POOL: { Def } = {
 	-- Daily / Hard
 	{
 		Id = "WinAny",
-		Name = "Pemenang",
-		Text = "Rebut bendera tim lain atau kabur dengan perahu",
 		Scope = "Daily",
 		Difficulty = "Hard",
 		Event = "Victory",
@@ -153,8 +134,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "Survive3",
-		Name = "Tiga Malam",
-		Text = "Bertahan 3 malam di satu sesi",
 		Scope = "Daily",
 		Difficulty = "Hard",
 		Event = "SessionNights",
@@ -166,8 +145,6 @@ local POOL: { Def } = {
 	-- Weekly
 	{
 		Id = "WeekSessions",
-		Name = "Rutin Bermain",
-		Text = "Selesaikan 3 sesi",
 		Scope = "Weekly",
 		Difficulty = "Weekly",
 		Event = "Session",
@@ -178,8 +155,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "WeekNights",
-		Name = "Penyintas Pekan Ini",
-		Text = "Bertahan 5 malam (total)",
 		Scope = "Weekly",
 		Difficulty = "Weekly",
 		Event = "Night",
@@ -190,8 +165,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "WeekGather",
-		Name = "Pengumpul Rajin",
-		Text = "Kumpulkan 300 resource apa saja",
 		Scope = "Weekly",
 		Difficulty = "Weekly",
 		Event = "Gather",
@@ -203,8 +176,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "WeekWins",
-		Name = "Juara Pekan Ini",
-		Text = "Menang 2 kali",
 		Scope = "Weekly",
 		Difficulty = "Weekly",
 		Event = "Victory",
@@ -215,8 +186,6 @@ local POOL: { Def } = {
 	},
 	{
 		Id = "WeekStalkers",
-		Name = "Pembasmi Lynx",
-		Text = "Kalahkan 15 Feral Lynx",
 		Scope = "Weekly",
 		Difficulty = "Weekly",
 		Event = "Monster",

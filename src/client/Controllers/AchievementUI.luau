@@ -87,7 +87,7 @@ function AchievementUI.Start()
 				if got then 0.25 else 0.5
 			)
 			UIKit.makeLabel(
-				`{if got then "[x]" else "[ ]"} {def.Name}   ·   +{def.Coins} Coins`,
+				`{if got then "[x]" else "[ ]"} {Locale.get(`badge.{def.Id}.name`)}   ·   +{def.Coins} Coins`,
 				card,
 				{
 					Position = UDim2.fromOffset(10, 4),
@@ -97,7 +97,7 @@ function AchievementUI.Start()
 					TextColor3 = if got then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_TEXT,
 				}
 			)
-			UIKit.makeLabel(def.Text, card, {
+			UIKit.makeLabel(Locale.format(`badge.{def.Id}.text`, def.Goal), card, {
 				Position = UDim2.fromOffset(10, 29),
 				Size = UDim2.new(1, -20, 0, 24),
 				TextSize = 12,
@@ -116,6 +116,7 @@ function AchievementUI.Start()
 			UIState.set("panel", "Achievements") -- other panels that share this corner close themselves
 		end
 	end)
+	UIState.track("Achievements", panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= "Achievements" then
 			panel.Visible = false

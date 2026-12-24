@@ -40,7 +40,7 @@ and stashes the originals in `ServerStorage.SessionScenery`; `Reset` puts them b
 
 # Crafting, recipes and armor
 
-Data: `RecipeConfig` (20 recipes, tabs Tools / Weapons / Armor / Base / Supplies), `ItemConfig`, `ArmorConfig`. Path: starter wood tools -> stone tools and wood
+Data: `RecipeConfig` (19 recipes, tabs Tools / Weapons / Armor / Base / Supplies), `ItemConfig`, `ArmorConfig`. Path: starter wood tools -> stone tools and wood
 armor -> scrap (by hand, press E) and Hide (hunting) -> iron tools, which are made FROM the stone tool. Everything is crafted at a Crafting Table (E prompt, no HUD
 button): each team gets one beside its flag (`StationService.placeHomeTable`), more can be crafted. `lune run tests/recipe_config` plays that path and fails when a recipe
 can not be reached, a better item is cheaper, or a text is missing.
@@ -60,3 +60,17 @@ hits (not hunger, thirst or falls). It drops with the loot on death. Look: `Armo
 `HudKit` holds the layout: hotbar in the middle, survival buttons left (they are the hunger / thirst meters), menu buttons right (touch: 2 x 2 block on the left).
 Pictures come from `ItemIcon` (viewport of the real model, copied by `IconService` to `ReplicatedStorage.ItemIcons`): a new item with a model needs no icon work.
 Short texts to the player: `HudKit.message`. Panels that cover the HUD use `HudKit.panelGui` and `UIState.set("panel", ...)`.
+
+## Sounds
+
+`SoundConfig` (shared) lists every combat, monster and raid sound: asset, loudness, silence to skip, pitch. `WorldSound.PlaySpec(entry, position?)`
+plays it. New monster: add its id under `SoundConfig.Monsters`. Only server-confirmed events make a hit sound. Use Pro Sound Effects assets
+(licensed for Roblox), not uploads from other games.
+
+## Shadows of nodes
+
+`GameConfig.Visual.Shadows`: only the main part of a node and parts of 8 studs or more cast a shadow; on touch devices only nodes within 100
+studs of the camera do (`cullShadows` in `ResourceController`). Measured in Studio at District 4: most shadow triangles come from the animated
+terrain grass (`Terrain.Decoration`), not from models. A script may not change that property: it is a setting of the place.
+
+Nearby events: swings, arrows, animations, node hits and turret shots go only to players within `GameConfig.EventRange` (`Systems/Nearby`). Node respawns still go to everybody.

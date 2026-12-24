@@ -37,14 +37,14 @@ function ClassMath.CheckStep(owned: number, target: number, maxLevel: number): s
 	return nil
 end
 
--- A material cost after a discount. Rounded to nearest, never free.
+-- A material cost after a discount. Rounded down so that 10% already helps on the cheap pieces (4-8 wood), never free.
 function ClassMath.Discount(cost: { [string]: number }, fraction: number): { [string]: number }
 	if fraction <= 0 then
 		return cost
 	end
 	local out: { [string]: number } = {}
 	for itemId, qty in cost do
-		out[itemId] = math.max(1, math.floor(qty * (1 - fraction) + 0.5))
+		out[itemId] = math.max(1, math.floor(qty * (1 - fraction) + 1e-6))
 	end
 	return out
 end

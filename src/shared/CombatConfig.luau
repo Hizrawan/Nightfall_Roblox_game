@@ -24,6 +24,8 @@ local FISTS: WeaponSpec = table.freeze({ Damage = 5, Range = 6, Cooldown = 0.45,
 
 local WEAPONS: { [string]: WeaponSpec } = table.freeze({
 	Machete = table.freeze({ Damage = 28, Range = 7, Cooldown = 0.55, Wear = 1 }),
+	-- Boss weapon (only a boss reward, no recipe): a player in iron armor falls in 5 hits instead of the 6 of the Machete.
+	AlphaBlade = table.freeze({ Damage = 34, Range = 7.5, Cooldown = 0.6, Wear = 1 }),
 	WoodenSpear = table.freeze({ Damage = 20, Range = 9, Cooldown = 0.8, Wear = 1 }),
 	IronSpear = table.freeze({ Damage = 28, Range = 9.5, Cooldown = 0.8, Wear = 1 }), -- reach; the Machete is faster
 	-- Gathering tools also fight (PROPOSED): Lv1 Wood < Lv2 Stone < Lv3 Iron.
@@ -53,6 +55,7 @@ end
 local SWING_ANIMS: { [string]: SwingAnim } = table.freeze({
 	Fists = anim("Punch", 0.13, 0.42),
 	Machete = anim("Slash", 0.17, 0.52),
+	AlphaBlade = anim("Slash", 0.18, 0.56),
 	WoodenSpear = anim("Thrust", 0.22, 0.62),
 	IronSpear = anim("Thrust", 0.22, 0.62),
 	WoodAxe = anim("Chop", 0.23, 0.62),

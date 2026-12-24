@@ -10,14 +10,13 @@
 --   Source (AllTime only) = where the server reads the player's current total:
 --           { From = "Progression", Field = "xp" } or { From = "Stats", Field = "<PlayerLifetimeStats counter>" }.
 --   Team = true for the board whose rows are teams (Group Flee): key = lowest member UserId, details in the entries store.
+-- Titles and hints are in Locale (board.<Id>.title / .hint).
 -- StoreName is the OrderedDataStore name; it must end in _v<number> (scripts/release_check.py checks that).
 -- Players Defeated is deliberately NOT a board (Bab 7.1, Q-07).
 
 export type Source = { From: string, Field: string }
 export type Board = {
 	Id: string,
-	Title: string,
-	Hint: string,
 	Kind: string,
 	Order: string,
 	Unit: string,
@@ -29,8 +28,6 @@ export type Board = {
 local boards: { Board } = {
 	{
 		Id = "RankXp",
-		Title = "Total XP",
-		Hint = "XP seumur hidup",
 		Kind = "AllTime",
 		Order = "Desc",
 		Unit = "xp",
@@ -39,8 +36,6 @@ local boards: { Board } = {
 	},
 	{
 		Id = "NightsSurvived",
-		Title = "Malam Bertahan",
-		Hint = "Jumlah malam yang dilewati hidup-hidup",
 		Kind = "AllTime",
 		Order = "Desc",
 		Unit = "number",
@@ -49,8 +44,6 @@ local boards: { Board } = {
 	},
 	{
 		Id = "SuccessfulEscapes",
-		Title = "Kabur Berhasil",
-		Hint = "Flee Victory",
 		Kind = "AllTime",
 		Order = "Desc",
 		Unit = "number",
@@ -59,8 +52,6 @@ local boards: { Board } = {
 	},
 	{
 		Id = "CtfVictories",
-		Title = "Kemenangan CTF",
-		Hint = "Capture the Flag",
 		Kind = "AllTime",
 		Order = "Desc",
 		Unit = "number",
@@ -69,26 +60,34 @@ local boards: { Board } = {
 	},
 	{
 		Id = "WeeklyXp",
-		Title = "XP Mingguan",
-		Hint = "XP minggu ini, reset Senin 00:00 WIB",
 		Kind = "Weekly",
 		Order = "Desc",
 		Unit = "xp",
 		StoreName = "Leaderboard_WeeklyXP_v1",
 	},
 	{
+		Id = "MostNights",
+		Kind = "Session",
+		Order = "Desc",
+		Unit = "number",
+		StoreName = "Leaderboard_MostNights_v1",
+	},
+	{
 		Id = "LongestSurvival",
-		Title = "Bertahan Terlama",
-		Hint = "Waktu bertahan terlama di pulau dalam satu pertandingan",
 		Kind = "Session",
 		Order = "Desc",
 		Unit = "seconds",
 		StoreName = "Leaderboard_LongestSurvival_v1",
 	},
 	{
+		Id = "SoloSurvival",
+		Kind = "Session",
+		Order = "Desc",
+		Unit = "seconds",
+		StoreName = "Leaderboard_SoloSurvival_v1",
+	},
+	{
 		Id = "FastestGroupFlee",
-		Title = "Kabur Tercepat (Tim)",
-		Hint = "Waktu tercepat tim berlayar keluar pulau",
 		Kind = "Session",
 		Order = "Asc",
 		Unit = "seconds",
@@ -97,8 +96,6 @@ local boards: { Board } = {
 	},
 	{
 		Id = "FastestSoloFlee",
-		Title = "Kabur Tercepat (Solo)",
-		Hint = "Waktu tercepat berlayar sendirian",
 		Kind = "Session",
 		Order = "Asc",
 		Unit = "seconds",

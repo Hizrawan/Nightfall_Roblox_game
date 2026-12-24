@@ -1,15 +1,8 @@
 --!strict
--- BaseService (GDD Bab 9.1, 19.3.6): base claiming with a Claim Flag, ownership, per-member
--- permissions and Release. Server-authoritative: the client only asks to claim at the spot in
--- front of the character; every rule below is checked here, with no yields between the checks
--- and the changes, so two simultaneous claims cannot both succeed.
--- Rules: session running, player has a group, the group has no active base, a living character,
--- a Claim Flag in the bag, dry ground that is flat enough and close in height, outside safe and
--- no-build zones, and at least MinFlagDistance from every other active flag.
+-- BaseService (GDD Bab 9.1, 19.3.6): the base of every team, ownership, per-member permissions and Release.
+-- District mode: SessionService gives every team its base (GrantBase); players can not claim one.
 -- Permissions: Owner (the claimer) > Builder > Access > None. Teammates start at
 -- GameConfig.Bases.DefaultMemberLevel; the owner changes them with SetBasePermission.
--- District mode: SessionService gives every team its base (GrantBase); claiming with a flag item is switched off
--- (GameConfig.Bases.ClaimEnabled).
 -- Release: when the team loses the match (MatchService): flag removed, claim dropped. Structures
 -- (BuildingService, M7) must listen to `Released` and apply the 25% HP decay (GDD 8.5).
 -- SessionService commands this service (SetOpen / Reset).
@@ -25,11 +18,8 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
-local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
-local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
 local GroupService = require(ServerScriptService.Services.GroupService)
-local InventoryService = require(ServerScriptService.Services.InventoryService)
 
 local config = GameConfig.Bases
 
@@ -41,7 +31,6 @@ local baseOfGroup: { [string]: string } = {} -- groupId -> active baseId
 local flagModels: { [string]: Instance } = {} -- baseId -> flag Model (server only)
 local nextBaseNumber = 0
 local open = false
-local claimLimiter = RateLimiter.new(config.RateLimit.Max, config.RateLimit.Window)
 local permissionLimiter = RateLimiter.new(6, 5)
 local updatedRemote: RemoteEvent
 local resultRemote: RemoteEvent
@@ -53,12 +42,7 @@ local BaseService = {}
 BaseService.Claimed = Signal.new()
 BaseService.Released = Signal.new()
 
-local function respond(
-	player: Player,
-	action: "Claim" | "SetPermission",
-	ok: boolean,
-	reason: string?
-)
+local function respond(player: Player, action: "SetPermission", ok: boolean, reason: string?)
 	local payload: Types.BaseResultPayload = { action = action, ok = ok, reason = reason }
 	resultRemote:FireClient(player, payload)
 end
@@ -332,107 +316,6 @@ function BaseService.GrantBase(group: Types.GroupData, position: Vector3): Types
 	return createBase(group, group.leaderId, position)
 end
 
--- Places a base for the player's group. Returns (true, nil) or (false, reasonCode).
-function BaseService.ClaimBase(player: Player): (boolean, string?)
-	if not open or not config.ClaimEnabled then
-		return false, "NotInSession"
-	end
-	local group = GroupService.GetGroupOf(player)
-	if group == nil then
-		return false, "NoGroup"
-	end
-	if baseOfGroup[group.id] ~= nil then
-		return false, "AlreadyHasBase"
-	end
-	if config.LeaderOnlyClaim and group.leaderId ~= player.UserId then
-		return false, "NotLeader"
-	end
-	if player:GetAttribute("CarryingFlag") == true then
-		return false, "CarryingFlag" -- set by CaptureFlagService (M14)
-	end
-
-	local character = player.Character
-	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then
-		return false, "NoCharacter"
-	end
-	if InventoryService.CountItem(player, config.FlagItemId) < 1 then
-		return false, "NoFlag"
-	end
-
-	local look = root.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude < 0.01 then
-		flat = Vector3.new(0, 0, -1)
-	end
-	local target = root.Position + flat.Unit * config.PlaceDistance
-
-	local zone = WorldConfig.ZoneAt(target.X, target.Z)
-	if zone and (zone.Safe or zone.NoBuild) then
-		return false, "NoBuildZone"
-	end
-	-- Centre plus four neighbours: a flag on a thin shelf or a cliff edge fails the spread check.
-	local hit = GroundProbe.Cast(target.X, target.Z)
-	if not hit then
-		return false, "NoGround"
-	end
-	local feetY = root.Position.Y - 3 -- HumanoidRootPart is about 3 studs above the feet
-	local lowest, highest = hit.Position.Y, hit.Position.Y
-	local spacing = config.SampleSpacing
-	local samples: { RaycastResult } = { hit }
-	for _, offset in
-		{
-			Vector3.new(spacing, 0, 0),
-			Vector3.new(-spacing, 0, 0),
-			Vector3.new(0, 0, spacing),
-			Vector3.new(0, 0, -spacing),
-		}
-	do
-		local sample = GroundProbe.Cast(target.X + offset.X, target.Z + offset.Z)
-		if not sample then
-			return false, "NoGround"
-		end
-		lowest = math.min(lowest, sample.Position.Y)
-		highest = math.max(highest, sample.Position.Y)
-		table.insert(samples, sample)
-	end
-	for _, sample in samples do
-		if
-			sample.Material == Enum.Material.Water
-			or sample.Position.Y <= WorldConfig.SeaLevel + 1
-		then
-			return false, "NoGround"
-		end
-		local slope = math.deg(math.acos(math.clamp(sample.Normal.Y, -1, 1)))
-		if slope > config.MaxSlopeDegrees then
-			return false, "TooSteep"
-		end
-	end
-	if
-		highest - lowest > config.MaxHeightSpread
-		or math.abs(hit.Position.Y - feetY) > config.MaxPlaceHeightDelta
-	then
-		return false, "TooSteep"
-	end
-	for _, other in bases do
-		if other.state == "Active" then
-			local delta = other.claimPosition - hit.Position
-			if Vector3.new(delta.X, 0, delta.Z).Magnitude < config.MinFlagDistance then
-				return false, "TooCloseToBase"
-			end
-		end
-	end
-
-	-- Everything validated and nothing above yields: take the flag, then create the base.
-	if not InventoryService.RemoveItem(player, config.FlagItemId, 1) then
-		return false, "NoFlag"
-	end
-	createBase(group, player.UserId, hit.Position)
-	ActionAnim.Player(player, "Claim")
-	return true, nil
-end
-
 -- Drops the claim: the flag disappears and the spot can be claimed again by anyone.
 function BaseService.ReleaseBase(baseId: string, reason: string): boolean
 	local base = bases[baseId]
@@ -572,16 +455,7 @@ function BaseService.Init()
 end
 
 function BaseService.Start()
-	local claimRemote = Remotes.get("ClaimBaseRequest")
 	local permissionRemote = Remotes.get("SetBasePermission")
-
-	claimRemote.OnServerEvent:Connect(function(player: Player)
-		if not claimLimiter:check(player) then
-			return
-		end
-		local ok, reason = BaseService.ClaimBase(player)
-		respond(player, "Claim", ok, reason)
-	end)
 
 	permissionRemote.OnServerEvent:Connect(function(player: Player, userId: unknown, level: unknown)
 		if typeof(userId) ~= "number" or typeof(level) ~= "string" or #level > 12 then
@@ -598,7 +472,6 @@ function BaseService.Start()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
-		claimLimiter:clear(player)
 		permissionLimiter:clear(player)
 		if open then
 			onPlayerLeaving(player)

@@ -27,6 +27,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local BuildController = require(script.Parent.BuildController)
 local InventoryController = require(script.Parent.InventoryController)
 local PhaseController = require(script.Parent.PhaseController)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 
 local make = UIKit.make
@@ -102,12 +103,17 @@ end
 -- Small crosshair marker that flashes where the hit landed (the pointer on PC, screen centre on
 -- touch / while outside) when a hit or kill is confirmed: instant feedback independent of the
 -- message line.
+-- Touch and controller have no pointer: they aim through the middle of the screen.
+local function noPointer(): boolean
+	return PadInput.isActive() or UserInputService:GetLastInputType() == Enum.UserInputType.Touch
+end
+
 local function flashHitMarker(kill: boolean)
 	if markerTween then
 		markerTween:Cancel()
 	end
 	local x, y, inside = pointerInRoot()
-	if UserInputService.TouchEnabled or not inside then
+	if UserInputService.TouchEnabled or PadInput.isActive() or not inside then
 		local size = aimRoot.AbsoluteSize
 		x, y = size.X * 0.5, size.Y * 0.5
 	end
@@ -207,9 +213,11 @@ local function touchAim(): Vector3?
 			best, bestScore = centre, score
 		end
 	end
-	for _, descendant in workspace:GetDescendants() do
-		if descendant:IsA("Model") and descendant:GetAttribute("MonsterId") ~= nil then
-			consider(descendant)
+	local runtime = workspace:FindFirstChild("Runtime")
+	local monsters = if runtime then runtime:FindFirstChild("Monsters") else nil
+	if monsters then
+		for _, model in monsters:GetChildren() do
+			consider(model)
 		end
 	end
 	for _, other in Players:GetPlayers() do
@@ -225,7 +233,7 @@ local function aimRay(): (Vector3?, Instance?)
 	if not camera then
 		return nil, nil
 	end
-	if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then
+	if noPointer() then
 		return touchAim(), nil
 	end
 	-- GetMouseLocation is already in viewport space: subtracting the GUI inset aimed too high.
@@ -336,7 +344,7 @@ local function updateAim()
 	if not aimRoot or not reticle then
 		return
 	end
-	local touch = UserInputService.TouchEnabled
+	local touch = UserInputService.TouchEnabled or PadInput.isActive()
 	local x, y, inside = pointerInRoot()
 	local showReticle = not touch and inside and canAct() and heldRangedSpec() ~= nil
 	if reticleShown ~= showReticle then
@@ -771,6 +779,8 @@ function CombatHUD.Start()
 			releaseDrawNow()
 		end
 	end)
+	PadInput.on("Attack", primaryAction, releaseDrawNow)
+	PadInput.on("Heavy", heavyAction)
 	PhaseController.SessionChanged:Connect(renderVisibility)
 	BuildController.Changed:Connect(renderVisibility)
 	Players.LocalPlayer.CharacterAdded:Connect(forgetDraw)
@@ -778,7 +788,7 @@ function CombatHUD.Start()
 		updateDraw()
 		updateRotationLock()
 		-- Keep facing the pointer for the whole draw, not only at the start and release.
-		if drawing and UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then
+		if drawing and (PadInput.isActive() or not noPointer()) then
 			facePoint(arrowAim())
 		end
 		updateAim()

@@ -10,6 +10,7 @@ local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
+local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
 
 local DistrictUI = {}
@@ -85,6 +86,7 @@ function DistrictUI.Start()
 		UIKit.make("UICorner", { CornerRadius = UDim.new(0.5, 0) }, frame)
 		return frame
 	end
+	PadInput.addPanel({ frame = sea }) -- no way out: a district has to be picked
 	disc(0, 0, WorldConfig.IslandRadius, Color3.fromRGB(196, 178, 132), 1)
 	disc(0, 0, WorldConfig.IslandRadius - 25, Color3.fromRGB(86, 128, 70), 2)
 	disc(0, 0, 205, Color3.fromRGB(58, 132, 160), 3)

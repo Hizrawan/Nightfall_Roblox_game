@@ -1,5 +1,7 @@
 # Raptor Lizard (RAX) — model, rig & 12 animasi
 
+> Belum dipakai di game: angka dan suaranya ada di `archive/raptor_lizard/README.md`.
+
 Monster **Raptor Lizard** dari character sheet RAX (Uncommon · Melee / Charge), dibuat 100% dari
 script Blender di repo ini dan siap diimpor ke Roblox Studio. Ukurannya **~3× monster yang sudah
 ada**: ±24,9 stud ujung hidung ke ujung ekor dan ±14,9 stud tinggi (WildBoar 8,33 panjang,

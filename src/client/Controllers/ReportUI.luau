@@ -17,18 +17,6 @@ local UIState = require(script.Parent.UIState)
 local COLOR_OFF = UIKit.COLOR_OFF
 local COLOR_OK = UIKit.COLOR_SUCCESS
 
-local MESSAGES: { [string]: string } = {
-	RateLimited = "Terlalu cepat, coba lagi sebentar.",
-	Disabled = "Fitur lapor sedang dimatikan.",
-	BadTarget = "Pemain tidak valid.",
-	Self = "Kamu tidak bisa melaporkan dirimu sendiri.",
-	BadCategory = "Kategori tidak valid.",
-	NotInServer = "Pemain itu sudah tidak ada di server ini.",
-	Cooldown = "Tunggu sebentar sebelum melapor lagi.",
-	LimitReached = "Batas laporan untuk sesi ini sudah tercapai.",
-	Duplicate = "Kamu sudah melaporkan pemain ini untuk alasan yang sama.",
-}
-
 local ReportUI = {}
 
 function ReportUI.Start()
@@ -127,20 +115,16 @@ function ReportUI.Start()
 			order += 1
 			return order
 		end
-		local note = UIKit.makeLabel(
-			"Laporan dicatat untuk ditinjau admin. Laporan palsu bisa membuatmu dibatasi.",
-			list,
-			{
-				Size = UDim2.new(1, 0, 0, 40),
-				TextWrapped = true,
-				TextColor3 = UIKit.COLOR_MUTED,
-				LayoutOrder = nextOrder(),
-			}
-		)
+		local note = UIKit.makeLabel(Locale.get("report.note"), list, {
+			Size = UDim2.new(1, 0, 0, 40),
+			TextWrapped = true,
+			TextColor3 = UIKit.COLOR_MUTED,
+			LayoutOrder = nextOrder(),
+		})
 		note.TextScaled = false
 		note.TextSize = 14
 
-		UIKit.makeLabel("1. Pilih pemain", list, {
+		UIKit.makeLabel(Locale.get("report.pickPlayer"), list, {
 			Size = UDim2.new(1, 0, 0, 22),
 			Font = UIKit.FONT_TITLE,
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
@@ -171,14 +155,14 @@ function ReportUI.Start()
 			selectedId = nil
 		end
 		if others == 0 then
-			UIKit.makeLabel("Tidak ada pemain lain di server ini.", list, {
+			UIKit.makeLabel(Locale.get("report.noPlayers"), list, {
 				Size = UDim2.new(1, 0, 0, 22),
 				TextColor3 = UIKit.COLOR_MUTED,
 				LayoutOrder = nextOrder(),
 			})
 		end
 
-		UIKit.makeLabel("2. Pilih kategori", list, {
+		UIKit.makeLabel(Locale.get("report.pickCategory"), list, {
 			Size = UDim2.new(1, 0, 0, 22),
 			Font = UIKit.FONT_TITLE,
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
@@ -187,7 +171,7 @@ function ReportUI.Start()
 		for _, category in ModerationConfig.ReportCategories do
 			local id = category.Id
 			button(
-				category.Label,
+				Locale.get("report.cat." .. id),
 				if id == selectedCategory then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD,
 				nextOrder(),
 				function()
@@ -200,7 +184,7 @@ function ReportUI.Start()
 
 		local ready = selectedId ~= nil and selectedCategory ~= nil and not sending
 		local send = button(
-			if sending then "Mengirim..." else "Kirim laporan",
+			if sending then Locale.get("report.sending") else Locale.get("report.send"),
 			if ready then UIKit.COLOR_DANGER else COLOR_OFF,
 			nextOrder(),
 			function()
@@ -209,7 +193,7 @@ function ReportUI.Start()
 					return
 				end
 				sending = true
-				status = "Mengirim..."
+				status = Locale.get("report.sending")
 				statusColor = UIKit.COLOR_MUTED
 				reportRemote:FireServer(target, category)
 				render()
@@ -237,6 +221,7 @@ function ReportUI.Start()
 			UIState.set("panel", "Report")
 		end
 	end)
+	UIState.track("Report", panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= "Report" then
 			panel.Visible = false
@@ -259,11 +244,11 @@ function ReportUI.Start()
 		local result = payload :: ModerationMath.ReportResultPayload
 		sending = false
 		if result.ok then
-			status = "Laporan terkirim. Terima kasih."
+			status = Locale.get("report.msg.ok")
 			statusColor = COLOR_OK
 			selectedCategory = nil
 		else
-			status = MESSAGES[result.reason or ""] or "Laporan tidak dapat dikirim."
+			status = Locale.reason("report.msg.", result.reason)
 			statusColor = UIKit.COLOR_DANGER
 		end
 		refreshIfOpen()

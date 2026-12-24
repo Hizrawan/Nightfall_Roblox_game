@@ -7,6 +7,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local ResourceConfig = require(ReplicatedStorage.Shared.ResourceConfig)
 local ClassController = require(script.Parent.ClassController)
@@ -22,7 +23,7 @@ local function isRare(nodeType: any): boolean
 	return item ~= nil and item.Rarity == "Rare"
 end
 
--- "depan / kanan / belakang / kiri" relative to where the camera looks.
+-- "ahead / right / behind / left" relative to where the camera looks.
 local function directionTo(offset: Vector3): string
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -33,9 +34,9 @@ local function directionTo(offset: Vector3): string
 	local forward = offset:Dot(look.Unit)
 	local side = offset:Dot(right.Unit)
 	if math.abs(forward) >= math.abs(side) then
-		return if forward >= 0 then "depan" else "belakang"
+		return if forward >= 0 then Locale.get("scout.front") else Locale.get("scout.back")
 	end
-	return if side >= 0 then "kanan" else "kiri"
+	return if side >= 0 then Locale.get("scout.right") else Locale.get("scout.left")
 end
 
 function ScoutMarkers.Start()
@@ -95,10 +96,11 @@ function ScoutMarkers.Start()
 					if node:IsA("Model") and node:GetAttribute("Depleted") ~= true then
 						local distance = (node:GetPivot().Position - origin).Magnitude
 						local nodeType = node:GetAttribute("NodeType")
+						local nodeName = Locale.get(`node.{nodeType}`)
 						if lootRadius > 0 and distance <= lootRadius and isRare(nodeType) then
-							mark(node, `Langka {nodeType}`, UIKit.COLOR_DAY, seen)
+							mark(node, Locale.format("scout.rare", nodeName), UIKit.COLOR_DAY, seen)
 						elseif distance <= nodeRadius then
-							mark(node, tostring(nodeType), UIKit.COLOR_TEXT, seen)
+							mark(node, nodeName, UIKit.COLOR_TEXT, seen)
 						end
 					end
 				end
@@ -111,7 +113,7 @@ function ScoutMarkers.Start()
 						elseif bag:IsA("Model") then bag:GetPivot().Position
 						else nil
 					if bagPos and (bagPos - origin).Magnitude <= lootRadius then
-						mark(bag, "Loot Bag", UIKit.COLOR_DAY, seen)
+						mark(bag, Locale.get("loot.bag"), UIKit.COLOR_DAY, seen)
 					end
 				end
 			end
@@ -139,7 +141,8 @@ function ScoutMarkers.Start()
 		end
 		warning.Visible = nearest ~= nil
 		if nearest then
-			warning.Text = `Monster di {directionTo(nearest)}, {math.floor(nearest.Magnitude)} stud`
+			warning.Text =
+				Locale.format("scout.warning", directionTo(nearest), math.floor(nearest.Magnitude))
 		end
 	end
 

@@ -10,6 +10,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Types = require(ReplicatedStorage.Shared.Types)
 local LobbyBuilder = require(ServerScriptService.Systems.LobbyBuilder)
+local MoveGuard = require(ServerScriptService.Systems.MoveGuard)
 
 local pending: { [Player]: Vector3 } = {}
 local inWorld: { [Player]: boolean } = {} -- placed in the world this session
@@ -38,6 +39,7 @@ local function groundPosition(position: Vector3): Vector3
 end
 
 local function pivotCharacter(character: Model, position: Vector3)
+	MoveGuard.Allow(Players:GetPlayerFromCharacter(character))
 	character:PivotTo(CFrame.new(groundPosition(position) + Vector3.new(0, 4, 0)))
 end
 

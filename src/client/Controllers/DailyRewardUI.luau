@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DailyRewardConfig = require(ReplicatedStorage.Shared.DailyRewardConfig)
 local DailyRewardMath = require(ReplicatedStorage.Shared.DailyRewardMath)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local DailyRewardController = require(script.Parent.DailyRewardController)
 local ItemIcon = require(script.Parent.ItemIcon)
@@ -27,18 +28,6 @@ local COLOR_CLAIMED = Color3.fromRGB(34, 63, 52)
 local COLOR_CLAIMED_EDGE = Color3.fromRGB(98, 170, 128)
 local COLOR_GRAND = Color3.fromRGB(48, 42, 30)
 local COLOR_LOCKED = Color3.fromRGB(20, 31, 38)
-
-local RESULT_TEXT: { [string]: string } = {
-	AlreadyClaimed = "Hadiah hari ini sudah diklaim.",
-	Disabled = "Hadiah harian sedang dinonaktifkan.",
-	Unavailable = "Data hadiah belum tersedia. Coba lagi sebentar.",
-	SaveFailed = "Hadiah sudah dikirim, tapi penyimpanan tertunda. Tekan klaim lagi.",
-	Invalid = "Hadiah hari ini tidak valid. Hubungi admin.",
-	CapReached = "Batas hadiah sesi ini sudah tercapai.",
-	NoSession = "Sesi belum siap. Coba lagi sebentar.",
-	UnknownSource = "Sumber hadiah tidak dikenal. Hubungi admin.",
-	Timeout = "Tidak ada jawaban dari server. Coba lagi.",
-}
 
 local DailyRewardUI = {}
 
@@ -95,12 +84,15 @@ function DailyRewardUI.Start()
 	}, gui)
 	UIKit.panelChrome(panel, 14)
 
-	local closeButton = UIKit.closeButton(panel, function() end)
+	local close: () -> ()
+	local closeButton = UIKit.closeButton(panel, function()
+		close()
+	end)
 	closeButton.AnchorPoint = Vector2.new(1, 0)
 	closeButton.Position = UDim2.new(1, 0, 0, 0)
 	closeButton.ZIndex = 5
 
-	UIKit.flourishTitle(panel, "Hadiah harian", { Position = UDim2.fromOffset(2, 0) })
+	UIKit.flourishTitle(panel, Locale.get("daily.title"), { Position = UDim2.fromOffset(2, 0) })
 	local subtitle = UIKit.makeLabel("", panel, {
 		Position = UDim2.fromOffset(8, 32),
 		Size = UDim2.new(1, -16, 0, 22),
@@ -147,7 +139,7 @@ function DailyRewardUI.Start()
 		UIKit.corner(cardFrame, UIKit.RADIUS_MD)
 		local cardStroke = UIKit.stroke(cardFrame, UIKit.COLOR_EDGE, 1, 0.35)
 
-		local dayLabel = UIKit.makeLabel(`Hari {def.Day}`, cardFrame, {
+		local dayLabel = UIKit.makeLabel(Locale.format("daily.day", def.Day), cardFrame, {
 			Position = UDim2.new(0, 0, 0, 7),
 			Size = UDim2.new(1, 0, 0, 16),
 			Font = UIKit.FONT_STRONG,
@@ -228,15 +220,19 @@ function DailyRewardUI.Start()
 	end
 
 	-- Streak bar.
-	local streakLabel = UIKit.makeLabel("Streak: 0 / 7 hari", panel, {
-		Position = UDim2.fromOffset(18, 244),
-		Size = UDim2.new(0.5, -18, 0, 18),
-		Font = UIKit.FONT_STRONG,
-		TextColor3 = UIKit.COLOR_GOLD,
-		TextSize = 14,
-		TextScaled = false,
-		ZIndex = 3,
-	})
+	local streakLabel = UIKit.makeLabel(
+		Locale.format("daily.streak", 0, GameConfig.DailyReward.CycleLength),
+		panel,
+		{
+			Position = UDim2.fromOffset(18, 244),
+			Size = UDim2.new(0.5, -18, 0, 18),
+			Font = UIKit.FONT_STRONG,
+			TextColor3 = UIKit.COLOR_GOLD,
+			TextSize = 14,
+			TextScaled = false,
+			ZIndex = 3,
+		}
+	)
 	local countdownLabel = UIKit.makeLabel("", panel, {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -18, 0, 244),
@@ -260,7 +256,7 @@ function DailyRewardUI.Start()
 	UIKit.goldGradient(bar.fill, 0)
 
 	-- Claim button (gold gradient) and the disabled / claimed footer box.
-	local claimButton = UIKit.primaryButton(panel, "Klaim sekarang", nil, {
+	local claimButton = UIKit.primaryButton(panel, Locale.get("daily.claimNow"), nil, {
 		Position = UDim2.fromOffset(18, 290),
 		Size = UDim2.new(1, -36, 0, 46),
 		TextSize = 20,
@@ -313,12 +309,12 @@ function DailyRewardUI.Start()
 	local function render()
 		local state = payload
 		if not state then
-			subtitle.Text = "Login tiap hari untuk hadiah"
-			streakLabel.Text = "Streak: 0 / 7 hari"
+			subtitle.Text = Locale.get("daily.intro")
+			streakLabel.Text = Locale.format("daily.streak", 0, GameConfig.DailyReward.CycleLength)
 			bar.fill.Size = UDim2.fromScale(0, 1)
 			claimButton.Visible = false
 			claimedBox.Visible = true
-			claimedText.Text = "Memuat..."
+			claimedText.Text = Locale.get("common.loading")
 			toggleDot.Visible = false
 			for _, card in cards do
 				card.frame.BackgroundColor3 = if DailyRewardConfig.ByDay[card.day].GrandPrize
@@ -341,15 +337,13 @@ function DailyRewardUI.Start()
 		local claimedToday = state.claimedToday
 		local canClaim = state.claimable
 		subtitle.Text = if not state.available
-			then "Data hadiah belum tersedia"
-			elseif
-				claimedToday
-			then `Hari {state.todayDay} dari {cycle} berturut-turut, sudah diklaim hari ini`
-			else `Hari {state.todayDay} dari {cycle} berturut-turut, login tiap hari untuk hadiah`
+			then Locale.get("daily.noData")
+			elseif claimedToday then Locale.format("daily.subClaimed", state.todayDay, cycle)
+			else Locale.format("daily.subOpen", state.todayDay, cycle)
 
 		local fraction = math.clamp(state.streak / cycle, 0, 1)
 		bar.fill.Size = UDim2.fromScale(fraction, 1)
-		streakLabel.Text = `Streak: {state.streak} / {cycle} hari`
+		streakLabel.Text = Locale.format("daily.streak", state.streak, cycle)
 		toggleDot.Visible = state.available and state.enabled and canClaim
 
 		for _, card in cards do
@@ -385,13 +379,13 @@ function DailyRewardUI.Start()
 			end
 
 			if isToday and state.available and state.enabled and not isClaimed then
-				card.dayLabel.Text = "Hari ini"
+				card.dayLabel.Text = Locale.get("daily.today")
 				card.dayLabel.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
 			elseif isGrand then
-				card.dayLabel.Text = `Hari {card.day}`
+				card.dayLabel.Text = Locale.format("daily.day", card.day)
 				card.dayLabel.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
 			else
-				card.dayLabel.Text = `Hari {card.day}`
+				card.dayLabel.Text = Locale.format("daily.day", card.day)
 				card.dayLabel.TextColor3 = if isClaimed
 					then COLOR_CLAIMED_EDGE
 					else UIKit.COLOR_GOLD
@@ -399,13 +393,13 @@ function DailyRewardUI.Start()
 
 			card.badge.Visible = isClaimed
 			if isClaimed then
-				card.stateLabel.Text = "Diklaim"
+				card.stateLabel.Text = Locale.get("daily.claimed")
 				card.stateLabel.TextColor3 = COLOR_CLAIMED_EDGE
 			elseif showToday and state.available and canClaim then
-				card.stateLabel.Text = "Siap"
+				card.stateLabel.Text = Locale.get("daily.ready")
 				card.stateLabel.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
 			else
-				card.stateLabel.Text = "Terkunci"
+				card.stateLabel.Text = Locale.get("daily.locked")
 				card.stateLabel.TextColor3 = UIKit.COLOR_MUTED
 			end
 
@@ -424,19 +418,21 @@ function DailyRewardUI.Start()
 		if not state.available then
 			claimButton.Visible = false
 			claimedBox.Visible = true
-			claimedText.Text = "Data belum tersedia"
+			claimedText.Text = Locale.get("daily.noData")
 		elseif not state.enabled then
 			claimButton.Visible = false
 			claimedBox.Visible = true
-			claimedText.Text = "Hadiah harian dinonaktifkan"
+			claimedText.Text = Locale.get("daily.off")
 		elseif canClaim then
 			claimButton.Visible = true
 			claimedBox.Visible = false
-			claimButton.Text = if pending then "Memproses..." else "Klaim sekarang"
+			claimButton.Text = if pending
+				then Locale.get("daily.processing")
+				else Locale.get("daily.claimNow")
 		else
 			claimButton.Visible = false
 			claimedBox.Visible = true
-			claimedText.Text = "Sudah diklaim hari ini"
+			claimedText.Text = Locale.get("daily.claimedToday")
 		end
 
 		-- Footer: temporary toast lasts 5 s, then the default hint.
@@ -457,8 +453,8 @@ function DailyRewardUI.Start()
 		local remaining = DailyRewardController.SecondsToReset()
 		if state.available and state.enabled then
 			local text = if canClaim
-				then "Reset dalam " .. formatCountdown(remaining)
-				else "Hadiah berikutnya dalam " .. formatCountdown(remaining)
+				then Locale.format("daily.resetIn", formatCountdown(remaining))
+				else Locale.format("daily.nextIn", formatCountdown(remaining))
 			countdownLabel.Text = text
 		else
 			countdownLabel.Text = ""
@@ -505,7 +501,7 @@ function DailyRewardUI.Start()
 		updateTicking()
 	end
 
-	local function close()
+	function close()
 		panel.Visible = false
 		toggle.BackgroundColor3 = UIKit.COLOR_CARD
 		if UIState.get("panel") == PANEL then
@@ -513,7 +509,6 @@ function DailyRewardUI.Start()
 		end
 	end
 
-	closeButton.Activated:Connect(close)
 	toggle.MouseButton1Click:Connect(function()
 		if not PhaseController.IsLobby() then
 			return
@@ -537,6 +532,7 @@ function DailyRewardUI.Start()
 		render()
 	end)
 
+	UIState.track(PANEL, panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= PANEL and panel.Visible then
 			close()
@@ -585,16 +581,16 @@ function DailyRewardUI.Start()
 			if result.xp and result.xp > 0 then
 				table.insert(parts, `+{result.xp} XP`)
 			end
-			local rewardText = table.concat(parts, " dan ")
+			local rewardText = table.concat(parts, Locale.get("daily.and"))
 			setMessage(
 				if rewardText ~= ""
-					then "Klaim berhasil: " .. rewardText .. "!"
-					else "Klaim berhasil!",
+					then Locale.format("daily.got", rewardText)
+					else Locale.get("daily.gotPlain"),
 				true
 			)
 		else
 			local code = tostring(result.code)
-			setMessage(RESULT_TEXT[code] or `Klaim gagal ({code}).`, false)
+			setMessage(Locale.reason("daily.msg.", code), false)
 			if code == "AlreadyClaimed" then
 				DailyRewardController.Request()
 			end

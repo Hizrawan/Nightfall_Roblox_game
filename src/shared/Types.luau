@@ -224,7 +224,7 @@ export type BaseUpdatedPayload = {
 -- `reason` maps to base.err.<Code>: NotInSession, NoGroup, AlreadyHasBase, NotLeader, NoCharacter, NoFlag,
 -- NoBuildZone, NoGround, TooSteep, TooCloseToBase, NoBase, NotOwner, InvalidTarget.
 export type BaseResultPayload = {
-	action: "Claim" | "SetPermission",
+	action: "SetPermission",
 	ok: boolean,
 	reason: string?,
 }
@@ -336,33 +336,6 @@ export type FlagUpdatePayload = {
 	event: FlagEvent?,
 }
 
--- M15 Recruitment / Surrender (GDD 8, 13.3).
-export type RecruitmentChoice = "Join" | "Reject"
-
-export type RecruitmentRecord = {
-	victimId: number,
-	killerId: number,
-	fromGroupId: string, -- the victim's group when they were defeated
-	toGroupId: string, -- the killer's group (the offered one)
-	choice: RecruitmentChoice,
-	timedOut: boolean, -- an unanswered offer counts as Reject
-	at: number, -- server time
-}
-
--- Payload of the RecruitmentOffer remote (S->C).
-export type RecruitmentPayload = {
-	kind: "Offer" | "Closed" | "Error",
-	killerName: string?,
-	groupName: string?, -- Offer / Closed(Join): the killer's group
-	groupSize: number?,
-	capacity: number?,
-	canJoin: boolean?,
-	leavesGroup: boolean?, -- Reject costs the old base claim (config)
-	expiresAt: number?, -- server time
-	result: string?, -- Closed: Join | Reject | Timeout | GroupGone
-	reason: string?, -- Error / Closed: stable code
-}
-
 export type NightRecord = {
 	nightNumber: number,
 	deaths: { pvp: number, monster: number, environment: number },
@@ -460,7 +433,8 @@ export type DownPayload = {
 	me: { cause: string, killerName: string? }?, -- set while this player is down
 	members: { DownMember }, -- everybody of the team who is down
 	losesAt: number?, -- server time; set while nobody of the team stands
-	reviveNow: "Token" | "Buy" | "Soon",
+	solo: boolean?, -- no teammates
+	reviveNow: "Free" | "Token" | "Buy" | "Soon", -- Free: GameConfig.Down.SoloFreeRevives
 }
 
 export type AlliancePayload = {
@@ -470,11 +444,12 @@ export type AlliancePayload = {
 }
 
 export type BoatPayload = {
-	state: string, -- Locked | Missing | Building | Built | Sailing | Escaped | Reset
+	state: string, -- Locked | TooEarly | Missing | Building | Built | Sailing | Escaped | Reset
 	position: Vector3?,
 	cost: { [string]: number },
 	endsAt: number?,
 	teams: number?, -- with Locked: teams still alive
+	nights: number?, -- with TooEarly (Solo Mode): nights still to survive
 }
 
 return {}

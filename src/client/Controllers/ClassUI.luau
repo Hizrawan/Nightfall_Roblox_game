@@ -17,16 +17,6 @@ local UIState = require(script.Parent.UIState)
 local COLOR_ROBUX = Color3.fromRGB(176, 42, 58)
 local COLOR_ROBUX_HOVER = Color3.fromRGB(198, 62, 78)
 
-local REASONS: { [string]: string } = {
-	NotInLobby = "Class hanya bisa diubah di lobby.",
-	NotEnoughCoins = "Coins belum cukup.",
-	RankTooLow = "Level rank belum cukup.",
-	Unavailable = "Data belum tersedia, coba lagi.",
-	Locked = "Class belum dibuka.",
-	NotForSale = "Belum dijual dengan Robux.",
-	Busy = "Sedang diproses.",
-}
-
 local ClassUI = {}
 
 function ClassUI.Start()
@@ -115,7 +105,7 @@ function ClassUI.Start()
 			return
 		end
 		local state = ClassController.Get()
-		header.Text = `Rank {state.rank}  |  {state.coins} Coins`
+		header.Text = Locale.format("class.ui.header", state.rank, state.coins)
 		for _, child in list:GetChildren() do
 			if child:IsA("GuiObject") then
 				child:Destroy()
@@ -141,7 +131,7 @@ function ClassUI.Start()
 				if active then 1.5 else 1,
 				if active then 0.1 else 0.4
 			)
-			UIKit.makeLabel(`{def.Name}  ·  {def.Role}`, card, {
+			UIKit.makeLabel(`{def.Name}  ·  {Locale.get(`class.{classId}.role`)}`, card, {
 				Position = UDim2.fromOffset(12, 6),
 				Size = UDim2.new(1, -150, 0, 24),
 				Font = UIKit.FONT_TITLE,
@@ -158,10 +148,11 @@ function ClassUI.Start()
 				TextXAlignment = Enum.TextXAlignment.Right,
 			})
 			if active then
-				local badge = UIKit.makeLabel("Aktif", card, {
+				local badge = UIKit.makeLabel(Locale.get("class.ui.active"), card, {
 					AnchorPoint = Vector2.new(1, 0),
 					Position = UDim2.new(1, -10, 0, 7),
 					Size = UDim2.fromOffset(68, 22),
+					BackgroundTransparency = 0,
 					BackgroundColor3 = Color3.new(1, 1, 1),
 					BorderSizePixel = 0,
 					Font = UIKit.FONT_STRONG,
@@ -172,9 +163,11 @@ function ClassUI.Start()
 				UIKit.corner(badge, UIKit.RADIUS_PILL)
 				UIKit.goldGradient(badge, 90)
 			end
-			for index, step in def.Levels do
+			for index in def.Levels do
 				UIKit.makeLabel(
-					`{if index <= owned then "[x]" else "[ ]"} {index}. {step.Text}`,
+					`{if index <= owned then "[x]" else "[ ]"} {index}. {Locale.get(
+						`class.{classId}.{index}`
+					)}`,
 					card,
 					{
 						Position = UDim2.fromOffset(12, 30 + (index - 1) * 18),
@@ -213,7 +206,7 @@ function ClassUI.Start()
 				made.Activated:Connect(run)
 			end
 			if owned > 0 and not active then
-				action("Pakai", 96, function()
+				action(Locale.get("class.ui.use"), 96, function()
 					ClassController.Select(classId)
 				end)
 			end
@@ -223,12 +216,20 @@ function ClassUI.Start()
 				local key = `{classId}:{target}`
 				local free = target == 1 and none
 				if state.rank < step.RequiredRank then
-					action(`Perlu rank {step.RequiredRank}`, 160, function() end, "off")
+					action(
+						Locale.format("class.ui.needRank", step.RequiredRank),
+						160,
+						function() end,
+						"off"
+					)
 				else
 					local label = if confirming == key
-						then "Yakin?"
-						elseif free then "Ambil gratis"
-						else `{if target == 1 then "Buka" else "Upgrade"}: {step.CoinCost} Coins`
+						then Locale.get("class.ui.sure")
+						elseif free then Locale.get("class.ui.free")
+						else Locale.format(
+							if target == 1 then "class.ui.unlock" else "class.ui.upgrade",
+							step.CoinCost
+						)
 					action(label, 190, function()
 						if confirming == key then
 							confirming = ""
@@ -255,8 +256,8 @@ function ClassUI.Start()
 		panel.Visible = open
 		confirming = ""
 		footer.Text = if next(ClassController.Get().classes) == nil
-			then "Class pertama gratis."
-			else "Class terkunci saat sesi dimulai."
+			then Locale.get("class.ui.firstFree")
+			else Locale.get("class.ui.lockNote")
 		if open then
 			UIState.set("panel", "Class")
 			ClassController.Refresh()
@@ -280,6 +281,7 @@ function ClassUI.Start()
 			setOpen(true)
 		end
 	end)
+	UIState.track("Class", panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= "Class" and panel.Visible then
 			setOpen(false)
@@ -297,9 +299,9 @@ function ClassUI.Start()
 	ClassController.Result:Connect(function(result: any)
 		footer.Text = if result.ok
 			then (if result.reason == "Prompted"
-				then "Selesaikan pembelian di Roblox."
-				else "Berhasil.")
-			else REASONS[result.reason] or "Tidak bisa."
+				then Locale.get("class.ui.prompted")
+				else Locale.get("class.ui.ok"))
+			else Locale.reason("class.msg.", result.reason)
 	end)
 end
 

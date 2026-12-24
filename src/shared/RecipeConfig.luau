@@ -57,11 +57,17 @@ local LIST: { Recipe } = {
 	recipe("WoodArmor", "Armor", "Workbench", 6, { Wood = 16, Fiber = 8 }),
 	recipe("StoneArmor", "Armor", "Workbench", 8, { Stone = 24, Fiber = 8, Hide = 3 }),
 	recipe("IronArmor", "Armor", "Workbench", 12, { Scrap = 18, Fiber = 8, Hide = 6 }),
+	recipe(
+		"AlphaArmor",
+		"Armor",
+		"Workbench",
+		14,
+		{ AlphaFang = 1, Scrap = 12, Fiber = 8, Hide = 8 }
+	),
 	recipe("Campfire", "Base", "Workbench", 5, { Wood = 8, Stone = 4 }),
 	recipe("Workbench", "Base", "Workbench", 8, { Wood = 20, Stone = 10, Fiber = 6 }),
 	recipe("Bandage", "Supplies", "Workbench", 3, { Fiber = 3, Water = 1 }),
 	recipe("MedicalSupply", "Supplies", "Workbench", 8, { Bandage = 2, Hide = 1 }),
-	recipe("SignalFlare", "Supplies", "Workbench", 5, { Fuel = 1, Fiber = 2 }),
 	recipe("NavigationDevice", "Supplies", "Workbench", 12, { Scrap = 10, RadioPart = 1 }),
 }
 

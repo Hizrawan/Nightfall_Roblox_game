@@ -14,6 +14,9 @@ local CONTROLLER_ORDER: { string } = {
 	"PhaseController",
 	"GroupController",
 	"LobbyUI",
+	"SoloModeUI", -- the Solo Mode circle: what is different, start button
+	"ServerMoveUI", -- moving between lobby and match servers, return to a running match
+	"WorldText", -- signs, boards and prompts in the player's language
 	"LobbyAmbience", -- light, moving props, signs and music of the lobby
 	"PhaseHUD",
 	"InventoryController",
@@ -32,10 +35,12 @@ local CONTROLLER_ORDER: { string } = {
 	"WorldHealthUI", -- overhead health bars: resource nodes, monsters, players
 	"CombatAnim",
 	"RaidUI",
+	"RewardUI", -- "You got this!" after a boss
 	"ExtractionUI",
 	"CaptureFlagUI",
 	"NightReportUI",
 	"DownUI", -- being down, reviving, carrying
+	"UnstuckUI", -- "Stuck?" in the match menu
 	"MatchUI", -- teams left, defeat
 	"MatchFx", -- effects: down, revive, boss arrival
 	"DistrictUI", -- the map where team leaders pick a district
@@ -63,7 +68,7 @@ local CONTROLLER_ORDER: { string } = {
 	"ReportUI",
 	"AdminUI",
 	"MenuHUD", -- places the menu buttons of all the panels above
-	-- "InputController",
+	"GamepadController", -- which controller buttons work now, selection inside panels
 	-- "UIController",
 }
 

@@ -34,8 +34,17 @@ local GameConfig = {
 		CountdownDuration = 30, -- wait-mode countdown after the required players gather
 	},
 
+	-- Solo Mode: the second circle in the lobby. One player alone on the island (Systems/MatchMode). All PROPOSED.
+	SoloMode = {
+		BoatAfterNights = 3, -- the boat can be built once this many nights are over
+		MonsterPowerPerNight = 0.15, -- night monsters: +15% HP and damage for every night after the first
+		MaxMonsterPower = 2.5,
+		RewardMultiplier = 0.6, -- Coins and XP of the capped sources (Rewards.Sources), and of the session cap
+	},
+
 	LateJoin = {
-		LastDay = 1, -- PROPOSED: Solo late join allowed until Night 1 ends (during day 1)
+		LastDay = 1, -- match servers only: a player of the roster who arrives late still gets a district until this day
+		-- Nobody else can enter a running match: new players stay in a lobby server (Systems/MatchServer).
 	},
 
 	-- M19: shown in the server log at boot and in Telemetry; bump on every publish (see docs/RELEASE_CHECKLIST.md).
@@ -44,12 +53,36 @@ local GameConfig = {
 		Channel = "private-beta", -- "private-beta" | "public-alpha" | "live"
 	},
 
+	-- Lobby servers and match servers (Systems/MatchServer). Public servers are lobbies; every match runs in its own
+	-- reserved server of the same place. Studio and private servers have no match server: the match runs in place.
+	MatchServer = {
+		Enabled = true,
+		ArriveSeconds = 30, -- the match server waits this long for everybody on the roster
+		RosterSeconds = 3 * 60 * MINUTE, -- how long the roster is kept (MemoryStore)
+		RejoinSeconds = 180, -- a player who dropped out can return this long after the last refresh
+		RejoinRefreshSeconds = 60,
+		DefeatReturnSeconds = 12, -- a team that lost goes back to a lobby after this
+		TeleportAttempts = 5,
+	},
+
+	-- Speed / teleport check (Systems/MoveGuard). Movement is simulated by the client, so the server measures it.
+	MoveGuard = {
+		Enabled = true,
+		SpeedTolerance = 1.2, -- allowed speed = WalkSpeed * this + SpeedSlack
+		SpeedSlack = 3,
+		BurstSeconds = 2.5, -- movement saved up for a lagging connection
+		MinBurst = 40, -- studs
+		UpPerSecond = 30,
+		UpBurst = 45,
+		GraceSeconds = 3, -- after the server itself moved the player
+	},
+
 	-- Studio-only conveniences; the server ignores these outside Studio.
 	Dev = {
+		TestMatchServers = false, -- Studio only: true = playtests teleport to a match server too (it loads the last SAVED version of the place)
 		CosmeticsMemoryOnly = false, -- Studio only: fresh never-saved cosmetics when the store is unreachable (like ProgressionMemoryOnly)
 		MinPlayers = 1,
 		LobbyCountdown = 30, -- seconds between Start and teleport; lower it for quick tests
-		FreeReviveNow = true, -- Studio only: Revive Now costs nothing
 		GrantStarterTools = false, -- superseded by GameConfig.StarterKit (granted to every player); keep false to avoid duplicates
 		GrantStarterMaterials = true, -- test materials so the whole recipe list can be crafted
 		StarterMaterials = { Wood = 60, Stone = 30, Fiber = 20, Scrap = 24, Hide = 8 }, -- enough for a few Lv3 things
@@ -74,6 +107,13 @@ local GameConfig = {
 	},
 
 	-- Visual only. Gameplay decisions use server timers, never ClockTime (GDD Bab 10.1).
+	-- How far (studs) presentation-only events travel. Sounds stop at 90 (boss: 350), see Controllers/WorldSound.
+	EventRange = {
+		Action = 250, -- swings, animations, node hits, turret shots
+		Shot = 350, -- arrows: from the bow, they fly up to 160 studs
+		Boss = 450,
+	},
+
 	Visual = {
 		LobbyClockTime = 9.25, -- Lighting reset when the session is not running (sun on the front of the dragon gate)
 		-- Lobby music, played in this order (Creator Store, APM; free). Volume 0 turns it off.
@@ -83,6 +123,20 @@ local GameConfig = {
 			"rbxassetid://1839431807",
 		},
 		LobbyMusicVolume = 0.35,
+		-- Shadows of trees, rocks and other nodes (thousands of parts, redrawn for every shadow layer).
+		Shadows = {
+			MinPartSize = 8, -- smaller extra parts of a node cast none; its main part always does
+			TouchDistance = 100, -- phones and tablets: nodes further from the camera cast none
+		},
+		-- Moonlight on the island: by night these replace the Lighting values of the place, so that players and monsters
+		-- can be seen under the trees. Dusk and Dawn are clock hours during which the light changes.
+		Night = {
+			Ambient = { 96, 108, 150 }, -- RGB as plain numbers: the Lune tests read this file
+			OutdoorAmbient = { 110, 126, 176 },
+			ExposureCompensation = 0.35,
+			Dusk = { From = 17.5, To = 18.75 },
+			Dawn = { From = 5, To = 6.5 },
+		},
 		ClockTime = {
 			Day = { From = 6, To = 18 },
 			NightPreparation = { From = 18, To = 20 },
@@ -181,18 +235,8 @@ local GameConfig = {
 
 	-- Base claiming (GDD Bab 9.1). All values PROPOSED (GDD P-07).
 	Bases = {
-		ClaimEnabled = false, -- district mode: every team gets its base; no claiming with a flag item
-		FlagItemId = "ClaimFlag",
 		ClaimRadius = 60, -- studs from the flag; building (M7) is only allowed inside
-		MinFlagDistance = 120, -- minimum studs between two active flags
-		MaxSlopeDegrees = 25, -- steepest ground a flag may stand on
-		PlaceDistance = 5, -- studs in front of the player
-		MaxPlaceHeightDelta = 10, -- ground must be this close in height to the player's feet
-		SampleSpacing = 4, -- studs: extra ground samples around the flag spot (4 directions)
-		MaxHeightSpread = 3, -- studs: tallest minus lowest sample may differ by at most this
-		LeaderOnlyClaim = true, -- teams: only the group leader may spend the Claim Flag (PROPOSED)
 		DefaultMemberLevel = "Builder", -- level teammates get when the base is claimed
-		RateLimit = { Max = 4, Window = 3 },
 	},
 
 	-- Building (GDD Bab 9.2-9.3, 12.3). Piece costs and HP live in BuildingConfig. All PROPOSED.
@@ -338,7 +382,7 @@ local GameConfig = {
 	-- M11 raid (GDD Bab 12.3).
 	Raid = {
 		WarningLeadSeconds = 30, -- banner this long before Raid Active
-		BreachDamage = { FeralLynx = 8, Goblin = 6, RaptorLizard = 16, AlphaBeast = 24 }, -- PROPOSED: per swing on a wall/door; archetypes not listed never breach
+		BreachDamage = { FeralLynx = 8, Goblin = 6, AlphaBeast = 24 }, -- PROPOSED: per swing on a wall/door; archetypes not listed never breach
 		BreachCooldown = 1.5,
 		SiegeRadius = 90, -- a monster with nobody to hunt goes for a building this close
 	},
@@ -350,11 +394,28 @@ local GameConfig = {
 		CarrySeconds = 1,
 		ReviveHealth = 0.5, -- share of max HP after a revive
 		WipeSeconds = 90, -- nobody of the team standing for this long: the team loses
+		-- A SOLO player who loses the connection while not down and not in a fight has this long to come back and stands up
+		-- again (PROPOSED).
+		SoloAwaySeconds = 180,
+		AwayMonsterSeconds = 10, -- "in a fight" = this soon after a monster hit, or Combat.CombatTagDuration after a player
 		PromptDistance = 9,
 		CarrySpeed = 0.75, -- walk speed of the carrier
 		CarryOffset = { X = 0.95, Y = 2.2, Z = 0.1, Yaw = 180 }, -- hips on the right shoulder (fits the clips)
 		VoidY = -30, -- fell off the map: lies in the own district instead
-		ReviveProductId = 0, -- Developer Product "Revive Now"; 0 = not on sale yet
+		SoloFreeRevives = 1, -- free Revive Now per solo player per session; a team gets none (token or product below)
+		ReviveProductId = 0, -- Developer Product "Revive Now", also the Medkit in the shop; 0 = not on sale yet
+		RevivePrice = 10, -- R$ shown in the shop; keep it equal to the price of the product
+		RevivePriceBefore = 45, -- shown crossed out next to it; 0 = no crossed-out price
+	},
+
+	-- "Stuck?" in the match menu (UnstuckService). All PROPOSED.
+	Unstuck = {
+		WaitSeconds = 5, -- the player stays still this long first
+		CooldownSeconds = 120,
+		MoveTolerance = 6, -- studs; a stuck character may shake or slide a little
+		MonsterSeconds = 10, -- not this soon after a monster hit (after a fight with players: Combat.CombatTagDuration)
+		SpotAttempts = 12, -- random places in the base tried until one is free
+		RateLimit = { Max = 4, Window = 5 },
 	},
 
 	-- The escape boat (ExtractionService): only the last team can build it. All PROPOSED.
@@ -388,27 +449,6 @@ local GameConfig = {
 		KillY = -40, -- below this height the flag returns home
 		ReturnWhenCarrierInSafeZone = true, -- stops carriers hiding in the Gathering Point
 		TriggerCooldown = 0.5, -- per player, between prompt activations
-	},
-
-	-- M15 Recruitment (GDD 8.2-8.4): after a valid PvP defeat the victim chooses Join / Reject.
-	-- All numbers PROPOSED (P-05 timeout, cooldown); the two choices themselves are DECIDED.
-	Recruitment = {
-		Enabled = false, -- switched off in district mode: a beaten player is down, not recruited
-		OfferSeconds = 20, -- no answer = Reject
-		CooldownSeconds = 10 * MINUTE, -- before the same player can be offered a choice again
-		OncePerPair = true, -- the same killer-victim pair is offered only once per session
-		-- GDD 8.2: Reject "loses the old base claim": a Solo victim's base is Released, a Team
-		-- member leaves the team and plays Solo (the team and its base stay). false = Reject
-		-- changes nothing.
-		RejectLeavesGroup = true,
-		RateLimit = { Max = 4, Window = 2 }, -- RecruitmentChoose per player
-	},
-
-	-- M15 Surrender Victory (GDD 13.3).
-	Surrender = {
-		Enabled = false, -- switched off in district mode
-		DisconnectGraceSeconds = 3 * MINUTE, -- a member offline longer than this stops blocking
-		CheckSeconds = 5, -- how often the grace is re-evaluated
 	},
 
 	-- M16 permanent statistics (GDD 15.3). One DataStore key per player; the schema version
@@ -634,7 +674,7 @@ local GameConfig = {
 		-- readable; the other categories are still tracked server-side, so showing one is just
 		-- adding its id here. To swap: e.g. add "FastestSoloFlee" / "SuccessfulEscapes" /
 		-- "CtfVictories".
-		MonumentBoards = { "RankXp", "LongestSurvival", "WeeklyXp", "FastestGroupFlee" },
+		MonumentBoards = { "MostNights", "RankXp", "WeeklyXp", "FastestGroupFlee" },
 		MonumentRows = 12, -- rows shown on each board
 		-- Accounts removed from every board (admin tool L10 will manage this list at runtime through Exclude()).
 		ExcludedUserIds = {},
@@ -702,18 +742,40 @@ local GameConfig = {
 			Radius = 14,
 			CacheSeconds = 2,
 		},
-		-- One boss per boss night, outside the population and budget above. It appears during Raid
-		-- Active and walks away at Night Ending if nobody killed it. All PROPOSED.
+		-- One boss per boss night, outside the population and budget above (docs/BOSS_MONSTERS.md). It appears in the
+		-- Arena, the middle of the island (equally far from all twelve districts), and then attacks the bases in turns: the
+		-- team with the fewest visits is next (MonsterMath.NextBossBase). At Night Ending it walks away and the SAME boss is back on the next boss night with the
+		-- HP it had left. A kill brings the next one of the roster, stronger than the last. HP does not depend on how many
+		-- players there are. All PROPOSED.
 		Boss = {
 			Enabled = true,
-			NightInterval = 4, -- a boss on nights 4, 8, 12, ...
-			Roster = { "AlphaBeast" }, -- MonsterConfig ids, taken in order (night 4 = 1st, night 8 = 2nd, ...)
-			TestNights = { [2] = "AlphaBeast" } :: { [number]: string }, -- TEST ONLY: extra boss nights; set to {} for release
-			SpawnDelay = 7, -- seconds into Raid Active, after the raid banner
-			MinDistance = 90, -- ring around a random player
-			MaxDistance = 180,
-			SeenAfterSeconds = 5, -- no hidden spot found for this long: a visible one is accepted
-			HealthPerExtraPlayer = 0.75, -- +75% max HP per player beyond the first
+			FirstNight = 5,
+			NightInterval = 5, -- nights 5, 10, 15, ...
+			Roster = { "AlphaBeast" }, -- MonsterConfig ids, taken in order, a kill moves on to the next
+			HealthGrowth = 0.5, -- every kill: +50% of MaxHealth for the next one (1500, 2250, 3000, ...)
+			SpawnDelay = 7, -- seconds into the phase, after the raid banner
+			ArenaRadius = 70, -- it appears somewhere this close to the middle
+			ClearRadius = 9, -- wanted free space around that spot
+			MinPlayerDistance = 30, -- wanted distance to the players already waiting there
+			ArenaSeconds = 15, -- then it sets off for the first base, fought or not
+			BaseSeconds = 35, -- it stays this long at a base, then goes on to the next one
+			MarchLimit = 45, -- a march that takes longer than this is given up for another base
+			MarchSpeed = 1.6, -- times its normal speed while it marches (575 studs to a base)
+			MarchProgress = 14, -- studs it must get closer per second; less = something is in the way, it leaps over it
+			MarchLeap = 24, -- studs per leap
+		},
+		-- Raid Active: monsters hunt players. They notice them from far away, walls and campfires do not stop them, and a
+		-- player with too few monsters around gets new ones close by. All PROPOSED.
+		NightHunt = {
+			Detection = 150, -- studs (instead of the archetype's Detection when that is smaller)
+			Leash = 400, -- studs from home before giving up
+			NearRadius = 120, -- monsters this close to a player count as "near"
+			MinNear = 2, -- fewer than this near a player: spawn one more (night 1)
+			MinNearPerNight = 0.5, -- added per later night
+			MaxNear = 5,
+			MinDistance = 45, -- ring around the player where the extra monster appears
+			MaxDistance = 110,
+			BaseMargin = 5, -- studs kept free around claimed bases
 		},
 		ThreatWeight = 0.5, -- studs of target score per point of damage a player dealt to the monster
 		-- Group behaviour when several players and monsters are close together. All PROPOSED.

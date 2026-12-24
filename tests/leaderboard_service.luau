@@ -27,7 +27,7 @@ end
 local MONDAY = 1797181200 + 3600 -- Monday 2026-12-14 01:00 WIB
 local WEEK = MissionMath.WeekKey(MONDAY, 7)
 
-local function makeServer(jobId: string, backend, overrides)
+local function makeServer(jobId: string, backend, overrides, systemModules)
 	local session = {
 		StateChanged = signalMock(),
 		Ended = signalMock(),
@@ -72,6 +72,7 @@ local function makeServer(jobId: string, backend, overrides)
 		BuildingService = { PiecePlaced = signalMock() },
 		CombatService = { DamageDealt = signalMock() },
 		VictoryService = { Recorded = signalMock() },
+		PhaseService = { PhaseChanged = signalMock() },
 	}
 	local leaderboard = {
 		ScanTickSeconds = 0.03,
@@ -94,6 +95,7 @@ local function makeServer(jobId: string, backend, overrides)
 	local server = Harness.newServer(jobId, backend, {
 		config = { Leaderboard = leaderboard },
 		services = { "LeaderboardService" },
+		systemModules = systemModules,
 		mocks = mocks,
 	})
 	server.clock.now = MONDAY
@@ -651,6 +653,71 @@ do
 	check(
 		"budget: and the numbers are right",
 		bucket(backend, "Leaderboard_WeeklyXP_v1", "w" .. WEEK)["9001"] == 100
+	)
+end
+
+-- Most Nights: one per dawn for everybody still in the match who did something.
+do
+	local backend = Harness.newBackend()
+	local server = makeServer("N", backend)
+	local p = {}
+	for index = 1, 4 do
+		p[index] = addPlayer(server, 9200 + index)
+	end
+	startSession(server)
+	local function dawn(night: number)
+		advance(server, 500)
+		server.mocks.PhaseService.PhaseChanged:Fire({ name = "Day", night = night })
+		advance(server, 1)
+	end
+	server.mocks.PhaseService.PhaseChanged:Fire({ name = "Day", night = 0 })
+	advance(server, 1)
+	for _, player in p do
+		server.mocks.ResourceService.Gathered:Fire(player)
+	end
+	dawn(1)
+	advance(server, 5)
+	server.mocks.ResourceService.Gathered:Fire(p[1])
+	server.mocks.ResourceService.Gathered:Fire(p[2])
+	server.session.Eliminated:Fire(p[2]) -- its team lost during night 2
+	dawn(2)
+	task.wait(0.3)
+	local best = bucket(backend, "Leaderboard_MostNights_v1", "c1")
+	check("nights: two dawns = 2", best["9201"] == 2)
+	check("nights: a beaten player keeps the nights before", best["9202"] == 1)
+	check("nights: an idle night does not count", best["9203"] == 1)
+	endSession(server)
+end
+
+-- Solo Mode: one player is enough, but only for its own board.
+do
+	local backend = Harness.newBackend()
+	local server = makeServer("Solo", backend, { MinSessionPlayers = 4 }, {
+		MatchMode = {
+			IsSolo = function()
+				return true
+			end,
+		},
+	})
+	local a = addPlayer(server, 9101)
+	startSession(server)
+	server.mocks.ResourceService.Gathered:Fire(a)
+	advance(server, 300)
+	server.mocks.VictoryService.Recorded:Fire({
+		type = "Flee",
+		playerIds = { 9101 },
+		playerNames = { "P9101" },
+		sessionTime = server.serverTime,
+		night = 3,
+		winnerName = "P9101",
+	})
+	endSession(server)
+	local best = bucket(backend, "Leaderboard_SoloSurvival_v1", "c1")["9101"]
+	check("solo mode: the stay is on the solo board", best ~= nil and best >= 299)
+	check(
+		"solo mode: nothing on the main boards",
+		next(bucket(backend, "Leaderboard_LongestSurvival_v1", "c1")) == nil
+			and next(bucket(backend, "Leaderboard_FastestSoloFlee_v1", "c1")) == nil
 	)
 end
 

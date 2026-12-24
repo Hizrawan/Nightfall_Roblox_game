@@ -1,8 +1,9 @@
 --!strict
 -- DownService (docs/DISTRICTS.md): 0 HP means DOWN, not dead. The character lies on the ground until a teammate (or
 -- ally) revives it with a medkit, or the player uses Revive Now (Robux). Anybody may pick a downed player up and carry
--- them away. A player who leaves the game is down too: a copy of the character stays behind and can be carried; the
--- player comes back lying there. When nobody of a team stands, a countdown runs and then the team loses.
+-- them away for as long as they like, but only while the victim is in the server. A player who leaves is down too: a copy
+-- of the character stays behind, nobody can pick it up, and one that was being carried stays on the shoulder until it
+-- is put down, then it is gone. The player comes back lying at that spot, except a solo player who left in peace: they stand up again (`away`). When nobody of a team stands, a countdown runs and then the team loses.
 --
 -- How a character can be at 0 HP without dying: the humanoid state Dead is switched off (server here, client in DownUI),
 -- so every existing "Health > 0" check in the other services already treats the player as out of action. If the
@@ -11,16 +12,17 @@
 -- It follows SessionService by its signals: the session cannot require it, because Shop (Revive Now) needs the session.
 
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local MarketplaceService = game:GetService("MarketplaceService")
 local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local DistrictMath = require(ReplicatedStorage.Shared.DistrictMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
-local Locale = require(ReplicatedStorage.Shared.Locale)
 local MatchAnimConfig = require(ReplicatedStorage.Shared.MatchAnimConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -28,6 +30,7 @@ local Systems = ServerScriptService.Systems
 local GroundProbe = require(Systems.GroundProbe)
 local MoveSpeed = require(Systems.MoveSpeed)
 local RateLimiter = require(Systems.RateLimiter)
+local WorldText = require(Systems.WorldText)
 local Services = ServerScriptService.Services
 local CombatService = require(Services.CombatService)
 local DistrictService = require(Services.DistrictService)
@@ -51,6 +54,7 @@ type Entry = {
 	position: Vector3,
 	model: Model?, -- the character, or the body that stayed behind
 	offline: boolean,
+	away: number?, -- solo player who left in peace: the health to come back with
 	carrier: Player?,
 	weld: Weld?,
 	track: AnimationTrack?,
@@ -65,10 +69,11 @@ local open = false
 local entries: { [number]: Entry } = {}
 local carrying: { [Player]: { entry: Entry, track: AnimationTrack? } } = {}
 local wipedSince: { [string]: number } = {} -- groupId -> when its last member fell
+local freeUsed: { [number]: number } = {} -- userId -> free revives used this session (kept when rejoining)
 local limiter = RateLimiter.new(6, 4)
 
 -- The character is already gone when PlayerRemoving fires, so a copy and the last position are kept ready.
-local spares: { [Player]: { body: Model, frame: CFrame } } = {}
+local spares: { [Player]: { body: Model, frame: CFrame, health: number } } = {}
 
 local DownService = {}
 
@@ -120,6 +125,24 @@ local function setTrack(entry: Entry, id: string?)
 	entry.track = if id then play(entry.model, id) else nil
 end
 
+-- Only a solo player has free revives (GameConfig.Down.SoloFreeRevives); a team has teammates with medkits.
+local function hasFreeRevive(userId: number, group: Types.GroupData?): boolean
+	return group ~= nil
+		and group.kind == "Solo"
+		and (freeUsed[userId] or 0) < CONFIG.SoloFreeRevives
+end
+
+-- How long this group may go on with nobody standing.
+local function wipeSeconds(group: Types.GroupData): number
+	for _, userId in group.members do
+		local entry = entries[userId]
+		if entry and entry.away then
+			return CONFIG.SoloAwaySeconds
+		end
+	end
+	return CONFIG.WipeSeconds
+end
+
 -- What each team member sees: who is down, and the countdown when nobody stands.
 local function sendTeam(groupId: string)
 	local group = GroupService.GetGroupById(groupId)
@@ -145,11 +168,12 @@ local function sendTeam(groupId: string)
 		local payload: Types.DownPayload = {
 			me = if entry then { cause = entry.cause, killerName = entry.killerName } else nil,
 			members = down,
-			losesAt = if since then since + CONFIG.WipeSeconds else nil,
-			reviveNow = if progression and progression.reviveTokens > 0
-				then "Token"
+			losesAt = if since then since + wipeSeconds(group) else nil,
+			solo = group.kind == "Solo",
+			reviveNow = if hasFreeRevive(player.UserId, group)
+				then "Free"
+				elseif progression and progression.reviveTokens > 0 then "Token"
 				elseif CONFIG.ReviveProductId ~= 0 then "Buy"
-				elseif RunService:IsStudio() and GameConfig.Dev.FreeReviveNow then "Token"
 				else "Soon",
 		}
 		Remotes.get("DownUpdated"):FireClient(player, payload)
@@ -218,14 +242,55 @@ local function release(entry: Entry)
 	if model and model.Parent then
 		model:PivotTo(CFrame.new(at))
 	end
+	if entry.offline then
+		-- The player left while being carried: put down = gone. The entry stays, with the place to come back to.
+		setTrack(entry, nil)
+		for _, prompt in entry.prompts do
+			prompt:Destroy()
+		end
+		table.clear(entry.prompts)
+		if model then
+			model:Destroy()
+		end
+		entry.model = nil
+		return
+	end
 	setPhysics(entry, false)
 	setTrack(entry, "Down")
+end
+
+-- The medkit stands open beside the patient while a helper works.
+local function showMedkit(entry: Entry): Model?
+	local models = ServerStorage:FindFirstChild("ItemModels")
+	local source = if models then models:FindFirstChild("MedKit") else nil
+	local root = rootOf(entry.model)
+	if not root or not source or not source:IsA("Model") then
+		return nil
+	end
+	local spot = root.Position + root.CFrame.RightVector * Vector3.new(1, 0, 1) * 2.4
+	local ground = GroundProbe.CastOnStructures(spot.X, spot.Z, root.Position.Y + 2)
+		or GroundProbe.Cast(spot.X, spot.Z)
+	local y = if ground then ground.Position.Y else root.Position.Y - 1
+	local kit = source:Clone()
+	for _, part in kit:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+		end
+	end
+	local frame, size = kit:GetBoundingBox()
+	local lift = kit:GetPivot().Position.Y - (frame.Position.Y - size.Y / 2)
+	kit:PivotTo(CFrame.new(spot.X, y + lift, spot.Z))
+	kit.Parent = workspace:FindFirstChild("Runtime")
+	return kit
 end
 
 local function makePrompt(entry: Entry, kind: "Revive" | "Carry", root: BasePart)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = kind
-	prompt.ActionText = Locale.get("down.prompt." .. kind)
+	WorldText.Prompt(prompt, "down.prompt." .. kind)
 	prompt.ObjectText = entry.name
 	prompt.HoldDuration = if kind == "Revive" then CONFIG.ReviveSeconds else CONFIG.CarrySeconds
 	prompt.KeyboardKeyCode = if kind == "Revive" then Enum.KeyCode.E else Enum.KeyCode.T
@@ -252,10 +317,18 @@ local function makePrompt(entry: Entry, kind: "Revive" | "Carry", root: BasePart
 	if kind == "Revive" then
 		-- The helper kneels for as long as the button is held.
 		local tracks: { [Player]: AnimationTrack } = {}
+		local kits: { [Player]: Model } = {}
 		prompt.PromptButtonHoldBegan:Connect(function(player: Player)
 			local track = if standing(player) then play(player.Character, "Revive") else nil
 			if track then
 				tracks[player] = track
+			end
+			local ready = standing(player)
+				and InventoryService.CountItem(player, CONFIG.MedkitItemId) > 0
+			local kit = if ready and not kits[player] then showMedkit(entry) else nil
+			if kit then
+				kits[player] = kit
+				Debris:AddItem(kit, CONFIG.ReviveSeconds + 2) -- in case the prompt goes away first
 			end
 		end)
 		prompt.PromptButtonHoldEnded:Connect(function(player: Player)
@@ -263,6 +336,11 @@ local function makePrompt(entry: Entry, kind: "Revive" | "Carry", root: BasePart
 			tracks[player] = nil
 			if track then
 				track:Stop(0.2)
+			end
+			local kit = kits[player]
+			kits[player] = nil
+			if kit then
+				kit:Destroy()
 			end
 		end)
 	end
@@ -278,7 +356,9 @@ local function attach(entry: Entry, model: Model)
 	local root = rootOf(model)
 	if root then
 		makePrompt(entry, "Revive", root)
-		makePrompt(entry, "Carry", root)
+		if not entry.offline then
+			makePrompt(entry, "Carry", root)
+		end
 	end
 	model:SetAttribute("Downed", true)
 	setTrack(entry, "Down")
@@ -413,12 +493,14 @@ function DownService.TryRevive(player: Player, targetId: number): boolean
 	return true
 end
 
-function DownService.Carry(player: Player, targetId: number): boolean
+-- `keep`: the victim just left while on this player's shoulder; nobody else may pick up a player who is gone.
+function DownService.Carry(player: Player, targetId: number, keep: boolean?): boolean
 	local entry = entries[targetId]
 	if
 		not open
 		or not entry
 		or entry.carrier
+		or entry.offline and not keep
 		or carrying[player]
 		or player:GetAttribute("CarryingFlag") == true
 		or not near(player, entry)
@@ -452,10 +534,15 @@ function DownService.Carry(player: Player, targetId: number): boolean
 	return true
 end
 
--- Revive Now: spends a token (bought before, or free in Studio) or opens the purchase.
+-- Revive Now: the free one of a solo player first, else spends a token or opens the purchase.
 local function reviveNow(player: Player)
 	local entry = entries[player.UserId]
 	if not open or not entry or not limiter:check(player) then
+		return
+	end
+	if hasFreeRevive(player.UserId, GroupService.GetGroupById(entry.groupId)) then
+		freeUsed[player.UserId] = (freeUsed[player.UserId] or 0) + 1
+		revive(entry)
 		return
 	end
 	local spent = ProgressionService.Mutate(player, function(data)
@@ -465,7 +552,7 @@ local function reviveNow(player: Player)
 		data.reviveTokens -= 1
 		return true
 	end)
-	if spent or (RunService:IsStudio() and GameConfig.Dev.FreeReviveNow) then
+	if spent then
 		revive(entry)
 	elseif CONFIG.ReviveProductId ~= 0 then
 		MarketplaceService:PromptProductPurchase(player, CONFIG.ReviveProductId)
@@ -508,7 +595,12 @@ local function keepSpare(player: Player, character: Model)
 		end
 	end
 	local old = spares[player]
-	spares[player] = { body = body, frame = character:GetPivot() }
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	spares[player] = {
+		body = body,
+		frame = character:GetPivot(),
+		health = if humanoid then humanoid.Health else 0,
+	}
 	if old then
 		old.body:Destroy()
 	end
@@ -519,6 +611,8 @@ local function trackSpares()
 		local root = rootOf(player.Character)
 		if root then
 			spare.frame = root.CFrame
+			local humanoid = (player.Character :: Model):FindFirstChildOfClass("Humanoid")
+			spare.health = if humanoid then humanoid.Health else spare.health
 		end
 	end
 end
@@ -541,9 +635,17 @@ local function onLeaving(player: Player)
 	end
 	local spare = spares[player]
 	spares[player] = nil
+	local group = GroupService.GetGroupOf(player)
+	local peaceful = group ~= nil
+		and group.kind == "Solo"
+		and not entries[player.UserId]
+		and not CombatService.InCombat(player, CONFIG.AwayMonsterSeconds)
 	local entry = entries[player.UserId] or add(player, "Left", nil)
 	if not entry then
 		return
+	end
+	if peaceful and spare and spare.health > 0 then
+		entry.away = spare.health
 	end
 	local carrier = entry.carrier
 	release(entry)
@@ -566,7 +668,7 @@ local function onLeaving(player: Player)
 		attach(entry, body)
 		setPhysics(entry, false)
 		if carrier then
-			task.defer(DownService.Carry, carrier, entry.userId) -- leaving is no way out of a kidnapping
+			task.defer(DownService.Carry, carrier, entry.userId, true) -- stays on the shoulder until put down
 		end
 	end
 	sendTeam(entry.groupId)
@@ -593,7 +695,18 @@ local function onCharacter(player: Player, character: Model)
 			entry.offline = false
 		end
 		task.wait(0.5) -- SpawnService puts the character on the spot first
-		if entries[player.UserId] == entry and player.Character == character then
+		if entries[player.UserId] ~= entry or player.Character ~= character then
+			return
+		end
+		local health = entry.away
+		if health then
+			-- Back in time: up again, no revive used, with the health they left with.
+			forget(entry)
+			wipedSince[entry.groupId] = nil
+			humanoid.Health = math.min(health, humanoid.MaxHealth)
+			CombatService.ClearDown(player)
+			sendTeam(entry.groupId)
+		else
 			layDown(player, entry)
 			sendTeam(entry.groupId)
 		end
@@ -608,12 +721,12 @@ local function tick()
 	local groups = table.clone(GroupService.GetGroups())
 	for groupId, group in groups do
 		local before = wipedSince[groupId]
-		local deadline =
-			DistrictMath.WipeDeadline(countStanding(group), before, now, CONFIG.WipeSeconds)
+		local seconds = wipeSeconds(group)
+		local deadline = DistrictMath.WipeDeadline(countStanding(group), before, now, seconds)
 		if not deadline then
 			wipedSince[groupId] = nil
 		else
-			wipedSince[groupId] = deadline - CONFIG.WipeSeconds
+			wipedSince[groupId] = deadline - seconds
 			if now >= deadline then
 				MatchService.Defeat(group, "Wiped")
 				continue
@@ -672,6 +785,7 @@ function DownService.Reset()
 	table.clear(entries)
 	table.clear(carrying)
 	table.clear(wipedSince)
+	table.clear(freeUsed)
 end
 
 function DownService.Start()

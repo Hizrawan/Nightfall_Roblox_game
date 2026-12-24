@@ -7,6 +7,7 @@
 -- "YAKIN?"; Robux opens the Roblox prompt). Display and requests only: price, currency, ownership
 -- and the lobby rule are all re-checked by the server.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,10 +15,12 @@ local TweenService = game:GetService("TweenService")
 
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
+local ShopConfig = require(ReplicatedStorage.Shared.ShopConfig)
 local CosmeticArt = require(script.Parent.CosmeticArt)
 local CosmeticController = require(script.Parent.CosmeticController)
 local PhaseController = require(script.Parent.PhaseController)
 local ProgressionController = require(script.Parent.ProgressionController)
+local ItemIcon = require(script.Parent.ItemIcon)
 local ShopController = require(script.Parent.ShopController)
 local ShopPreview = require(script.Parent.ShopPreview)
 local UIKit = require(script.Parent.UIKit)
@@ -28,33 +31,13 @@ local FEATURED_TAB = "Featured"
 local CONFIRM_SECONDS = 3
 local COLOR_OFF = UIKit.COLOR_OFF
 local COLOR_OWNED = Color3.fromRGB(32, 58, 50)
+local COLOR_SHINE = Color3.fromRGB(96, 226, 190)
 local COLOR_ROBUX = Color3.fromRGB(176, 42, 58)
 local COLOR_ROBUX_HOVER = Color3.fromRGB(198, 62, 78)
 local RARITY_ORDER: { [string]: number } = { Common = 1, Rare = 2, Epic = 3 }
-local TAB_NAMES: { [string]: string } = {
-	[FEATURED_TAB] = "Pilihan",
-	Skin = "Skin",
-	Nametag = "Gelar",
-	Effect = "Efek",
-	Emote = "Emote",
-}
-local CATEGORY_NAMES: { [string]: string } = {
-	Skin = "Skin",
-	Nametag = "Gelar",
-	Effect = "Efek",
-	Emote = "Emote",
-}
-local TABS: { string } = { FEATURED_TAB, "Skin", "Nametag", "Effect", "Emote" }
-local REASONS: { [string]: string } = {
-	NotEnoughCoins = "Coins kamu belum cukup.",
-	Owned = "Item ini sudah kamu miliki.",
-	NotInLobby = "Shop hanya bisa dipakai di lobby.",
-	NotForSale = "Item ini belum dijual (segera hadir).",
-	Unavailable = "Data belum tersedia, coba lagi sebentar.",
-	Busy = "Tunggu pembelian sebelumnya selesai.",
-	Disabled = "Shop sedang ditutup.",
-	BadItem = "Item tidak ditemukan.",
-}
+local TABS: { string } = { FEATURED_TAB, "Skin", "Nametag", "Effect", "Emote", "Revive" }
+-- Not a cosmetic: a Revive Now token (ShopConfig.ReviveId). Drawn like the other cards.
+local MEDKIT: any = { Id = ShopConfig.ReviveId, Category = "Revive", Rarity = "Rare" }
 
 local GAP = 10
 local CARD_H = 248
@@ -71,6 +54,95 @@ local function formatCountdown(seconds: number): string
 end
 
 local smallLabel = CosmeticArt.smallLabel
+
+-- "45 " crossed out in front of a lower price ("" when there is none). Rich text.
+local function crossed(before: number, price: number): string
+	return if before > price
+		then `<font size="13" transparency="0.25"><s>R$ {before}</s></font>  `
+		else ""
+end
+
+-- Light behind the Medkit: turning rays, a breathing glow and rising sparks. Only plain frames moved by looping tweens:
+-- nothing to download and no script per frame, so a cheap phone or a slow connection does not notice it. The tweens
+-- end with the card. Still for players who switched on "reduce motion".
+local function shine(card: Instance, width: number, height: number, centerY: number)
+	local still = GuiService.ReducedMotionEnabled
+	local function loop(
+		target: Instance,
+		seconds: number,
+		goal: { [string]: any },
+		back: boolean,
+		wait: number?
+	)
+		if not still then
+			local style = if back then Enum.EasingStyle.Sine else Enum.EasingStyle.Linear
+			local info =
+				TweenInfo.new(seconds, style, Enum.EasingDirection.InOut, -1, back, wait or 0)
+			TweenService:Create(target, info, goal):Play()
+		end
+	end
+	local center = UDim2.fromOffset(width / 2, centerY)
+	local middle = Vector2.new(0.5, 0.5)
+	local rays = UIKit.make("Frame", {
+		Name = "Rays",
+		AnchorPoint = middle,
+		Position = center,
+		Size = UDim2.fromOffset(height * 1.7, height * 1.7),
+		BackgroundTransparency = 1,
+	}, card)
+	for index = 0, 3 do
+		local ray = UIKit.make("Frame", {
+			AnchorPoint = middle,
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, 0, 0, 16),
+			Rotation = index * 45,
+			BackgroundColor3 = COLOR_SHINE,
+			BorderSizePixel = 0,
+		}, rays)
+		UIKit.make("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.5, 0.55),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}, ray)
+	end
+	loop(rays, 16, { Rotation = 360 }, false)
+	for ring = 1, 2 do
+		local size = height * (0.55 + ring * 0.3)
+		local glow = UIKit.make("Frame", {
+			Name = "Glow",
+			AnchorPoint = middle,
+			Position = center,
+			Size = UDim2.fromOffset(size, size),
+			BackgroundColor3 = COLOR_SHINE,
+			BackgroundTransparency = 0.8,
+			BorderSizePixel = 0,
+		}, card)
+		UIKit.corner(glow, UIKit.RADIUS_PILL)
+		loop(glow, 1.6, {
+			Size = UDim2.fromOffset(size * 1.12, size * 1.12),
+			BackgroundTransparency = 0.9,
+		}, true)
+	end
+	for index = 1, 5 do
+		local spark = UIKit.make("Frame", {
+			Name = "Spark",
+			AnchorPoint = middle,
+			Position = UDim2.fromOffset(width * (index * 0.16 + 0.02), centerY + height * 0.55),
+			Size = UDim2.fromOffset(5, 5),
+			Rotation = 45,
+			BackgroundColor3 = UIKit.COLOR_GOLD_BRIGHT,
+			BackgroundTransparency = 0.1,
+			BorderSizePixel = 0,
+			Visible = not still,
+		}, card)
+		loop(spark, 2 + index % 3 * 0.5, {
+			Position = spark.Position - UDim2.fromOffset(0, height * 1.05),
+			BackgroundTransparency = 1,
+		}, false, index % 4 * 0.5)
+	end
+end
 
 function ShopUI.Start()
 	local localPlayer = Players.LocalPlayer
@@ -122,7 +194,7 @@ function ShopUI.Start()
 
 	local tabsBar = UIKit.make("Frame", {
 		Position = UDim2.fromOffset(4, 40),
-		Size = UDim2.new(1, -8, 0, 34),
+		Size = UDim2.new(1, -60, 0, 34), -- the close button reaches down into this row
 		BackgroundTransparency = 1,
 	}, panel)
 
@@ -239,20 +311,22 @@ function ShopUI.Start()
 			else 0
 	end
 
+	local function reviveTokens(): number
+		local progression = ProgressionController.Get()
+		local data = if progression then progression.progression else nil
+		return if data then data.reviveTokens else 0
+	end
+
 	local function stageText(item: CosmeticConfig.Item?)
 		if not item then
 			stageName.Text = localPlayer.DisplayName
 			stageName.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
-			stageInfo.Text = "Klik Coba pada kartu untuk mencoba item pada karaktermu."
+			stageInfo.Text = Locale.get("cos.tryHint")
 			return
 		end
-		stageName.Text = item.Name
+		stageName.Text = CosmeticArt.name(item)
 		stageName.TextColor3 = UIKit.rarityColor(item.Rarity)
-		stageInfo.Text = if item.Category == "Emote"
-			then "Emote dimainkan pada pratinjau."
-			elseif item.Category == "Effect" then "Jejak langkah muncul saat kamu berjalan."
-			elseif item.Category == "Nametag" then "Gelar tampil di bawah namamu."
-			else "Hanya tampilan, tidak mengubah kekuatan."
+		stageInfo.Text = Locale.get("cos.info." .. item.Category)
 	end
 
 	local function showPreview(item: CosmeticConfig.Item)
@@ -278,24 +352,29 @@ function ShopUI.Start()
 		balance.Text = `Coins: {coins()}`
 		local snapshot = ShopController.Get()
 		if not snapshot then
-			footer.Text = "Memuat..."
+			footer.Text = Locale.get("common.loading")
 			list.CanvasSize = UDim2.new()
 			return
 		end
 		if not snapshot.enabled then
-			footer.Text = "Shop sedang ditutup."
+			footer.Text = Locale.get("shop.msg.Disabled")
 			countdown.Text = ""
 			list.CanvasSize = UDim2.new()
 			return
 		end
-		countdown.Text = "Pilihan berganti: " .. formatCountdown(ShopController.SecondsToRotation())
+		countdown.Text =
+			Locale.format("shop.ui.rotation", formatCountdown(ShopController.SecondsToRotation()))
 
 		local rows: { Row } = {}
 		for _, offer in snapshot.offers do
-			local item = CosmeticConfig.ById[offer.itemId]
+			local kit = offer.itemId == MEDKIT.Id
+			local item = if kit then MEDKIT else CosmeticConfig.ById[offer.itemId]
 			if
 				item
-				and (selectedTab == FEATURED_TAB and offer.featured or item.Category == selectedTab)
+				and (
+					selectedTab == FEATURED_TAB and (offer.featured or kit)
+					or item.Category == selectedTab
+				)
 			then
 				table.insert(rows, { offer = offer, item = item })
 			end
@@ -307,7 +386,7 @@ function ShopUI.Start()
 			if a.item.Rarity ~= b.item.Rarity then
 				return RARITY_ORDER[a.item.Rarity] < RARITY_ORDER[b.item.Rarity]
 			end
-			return a.item.Name < b.item.Name
+			return CosmeticArt.name(a.item) < CosmeticArt.name(b.item)
 		end)
 
 		-- list.AbsoluteSize is in rendered pixels while card sizes/positions are offsets that
@@ -337,7 +416,7 @@ function ShopUI.Start()
 		)
 			order += 1
 			local offer, item = row.offer, row.item
-			local owned = CosmeticController.Owns(item.Id)
+			local owned = item ~= MEDKIT and CosmeticController.Owns(item.Id)
 			local rarity = UIKit.rarityColor(item.Rarity)
 			local group = UIKit.make("CanvasGroup", {
 				Position = UDim2.fromOffset(x, cardY),
@@ -381,7 +460,7 @@ function ShopUI.Start()
 				}, group)
 				UIKit.corner(ribbon, UIKit.RADIUS_SM)
 				UIKit.goldGradient(ribbon, 90)
-				smallLabel("Featured", ribbon, {
+				smallLabel(Locale.get("cos.cat.Featured"), ribbon, {
 					Size = UDim2.fromScale(1, 1),
 					Font = UIKit.FONT_STRONG,
 					TextSize = 13,
@@ -393,7 +472,16 @@ function ShopUI.Start()
 
 			local artTop = if offer.featured then 36 else 12
 			local artH = math.floor(h * 0.46)
-			local art = CosmeticArt.draw(group, item, w - 16, artH)
+			local kit = item == MEDKIT
+			if kit then
+				shine(group, w, artH, artTop + artH / 2)
+			end
+			local art = if kit
+				then ItemIcon.new(group, { Size = UDim2.fromOffset(w - 16, artH) })
+				else CosmeticArt.draw(group, item, w - 16, artH)
+			if kit then
+				ItemIcon.set(art, "MedicalSupply")
+			end
 			art.Position = UDim2.fromOffset(8, artTop)
 			art.ZIndex = 1
 			local artButton = UIKit.make("TextButton", {
@@ -405,7 +493,9 @@ function ShopUI.Start()
 				ZIndex = 2,
 			}, group)
 			artButton.Activated:Connect(function()
-				showPreview(item)
+				if not kit then
+					showPreview(item)
+				end
 			end)
 
 			local try = UIKit.make("TextButton", {
@@ -417,8 +507,9 @@ function ShopUI.Start()
 				TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 				TextSize = 13,
 				Font = UIKit.FONT_STRONG,
-				Text = "Coba",
+				Text = Locale.get("cos.try"),
 				AutoButtonColor = false,
+				Visible = not kit, -- nothing to wear
 				ZIndex = 4,
 			}, group)
 			UIKit.corner(try, UIKit.RADIUS_MD)
@@ -427,22 +518,30 @@ function ShopUI.Start()
 				showPreview(item)
 			end)
 
-			UIKit.makeLabel(item.Name, group, {
+			UIKit.makeLabel(CosmeticArt.name(item), group, {
 				Position = UDim2.fromOffset(8, artTop + artH + 4),
 				Size = UDim2.new(1, -16, 0, 26),
 				Font = UIKit.FONT_TITLE,
 				TextColor3 = UIKit.COLOR_TEXT,
 				TextXAlignment = Enum.TextXAlignment.Center,
 			})
-			smallLabel(`{CATEGORY_NAMES[item.Category] or item.Category} · {item.Rarity}`, group, {
-				Position = UDim2.fromOffset(8, artTop + artH + 30),
-				Size = UDim2.new(1, -16, 0, 16),
-				TextColor3 = rarity,
-				TextXAlignment = Enum.TextXAlignment.Center,
-			})
+			smallLabel(
+				if kit
+					then Locale.format("shop.ui.kits", reviveTokens())
+					else `{Locale.get("cos.cat." .. item.Category)} · {Locale.get(
+						"cos.rarity." .. item.Rarity
+					)}`,
+				group,
+				{
+					Position = UDim2.fromOffset(8, artTop + artH + 30),
+					Size = UDim2.new(1, -16, 0, 16),
+					TextColor3 = rarity,
+					TextXAlignment = Enum.TextXAlignment.Center,
+				}
+			)
 			local discounted = offer.featured and offer.price < offer.basePrice
 			if discounted then
-				smallLabel(`dari {offer.basePrice} Coins`, group, {
+				smallLabel(Locale.format("shop.ui.from", offer.basePrice), group, {
 					Position = UDim2.fromOffset(8, artTop + artH + 44),
 					Size = UDim2.new(1, -16, 0, 11),
 					TextSize = 13,
@@ -465,7 +564,7 @@ function ShopUI.Start()
 					UIKit.with(pillProps, {
 						BackgroundColor3 = COLOR_OWNED,
 						TextColor3 = UIKit.COLOR_SUCCESS,
-						Text = "Dimiliki",
+						Text = Locale.get("shop.ui.owned"),
 						Active = false,
 					}),
 					group
@@ -478,7 +577,7 @@ function ShopUI.Start()
 					UIKit.with(pillProps, {
 						BackgroundColor3 = COLOR_OFF,
 						TextColor3 = UIKit.COLOR_MUTED,
-						Text = "Segera hadir",
+						Text = Locale.get("shop.ui.soon"),
 						Active = false,
 					}),
 					group
@@ -496,9 +595,10 @@ function ShopUI.Start()
 							elseif armed then UIKit.COLOR_ERROR
 							else UIKit.COLOR_TEXT_DARK,
 						AutoButtonColor = false,
+						RichText = isRobux,
 						Text = if isRobux
-							then `R$ {offer.price}`
-							elseif armed then `Yakin? {offer.price}`
+							then crossed(offer.basePrice, offer.price) .. `R$ {offer.price}`
+							elseif armed then Locale.format("shop.ui.sure", offer.price)
 							else `{offer.price} coins`,
 					}),
 					group
@@ -526,7 +626,7 @@ function ShopUI.Start()
 						return
 					end
 					if coins() < offer.price then
-						message = REASONS.NotEnoughCoins
+						message = Locale.get("shop.msg.NotEnoughCoins")
 						render()
 						return
 					end
@@ -607,9 +707,9 @@ function ShopUI.Start()
 		if message ~= "" then
 			footer.Text = message
 		elseif PhaseController.GetSessionState() ~= "Lobby" then
-			footer.Text = "Sesi berjalan: pembelian hanya bisa di lobby."
+			footer.Text = Locale.get("shop.ui.inSession")
 		elseif #rows == 0 then
-			footer.Text = "Belum ada item di sini."
+			footer.Text = Locale.get("shop.ui.empty")
 		else
 			footer.Text = ""
 		end
@@ -623,7 +723,7 @@ function ShopUI.Start()
 			TextColor3 = UIKit.COLOR_MUTED,
 			TextSize = 15,
 			Font = UIKit.FONT_STRONG,
-			Text = TAB_NAMES[id],
+			Text = Locale.get("cos.cat." .. id),
 			AutoButtonColor = false,
 		}, tabsBar)
 		local underline = UIKit.make("Frame", {
@@ -708,8 +808,10 @@ function ShopUI.Start()
 		-- Keep the rotation countdown ticking while the panel is open.
 		task.spawn(function()
 			while isOpen do
-				countdown.Text = "Pilihan berganti: "
-					.. formatCountdown(ShopController.SecondsToRotation())
+				countdown.Text = Locale.format(
+					"shop.ui.rotation",
+					formatCountdown(ShopController.SecondsToRotation())
+				)
 				task.wait(1)
 			end
 		end)
@@ -768,6 +870,7 @@ function ShopUI.Start()
 			open()
 		end
 	end)
+	UIState.track(PANEL, panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= PANEL and isOpen then
 			close()
@@ -793,20 +896,20 @@ function ShopUI.Start()
 	end)
 	ProgressionController.Changed:Connect(function()
 		if isOpen then
-			balance.Text = `Coins: {coins()}`
+			render()
 		end
 	end)
 	ShopController.Result:Connect(function(result: any)
 		if result.ok == true then
 			if result.kind == "Prompted" then
-				message = "Selesaikan pembelian di jendela Roblox."
+				message = Locale.get("shop.msg.prompted")
 			elseif result.saved == false then
-				message = "Dibeli. Penyimpanan tertunda, jangan keluar dulu."
+				message = Locale.get("shop.msg.saveLater")
 			else
-				message = "Pembelian berhasil!"
+				message = Locale.get("shop.msg.ok")
 			end
 		else
-			message = REASONS[tostring(result.reason)] or "Pembelian gagal."
+			message = Locale.reason("shop.msg.", result.reason)
 		end
 		armedItem = nil
 		if isOpen then

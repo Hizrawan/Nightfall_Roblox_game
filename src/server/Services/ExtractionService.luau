@@ -11,15 +11,17 @@ local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
-local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
+local WorldText = require(ServerScriptService.Systems.WorldText)
+local MatchMode = require(ServerScriptService.Systems.MatchMode)
 local Services = ServerScriptService.Services
 local GroupService = require(Services.GroupService)
 local InventoryService = require(Services.InventoryService)
 local MatchService = require(Services.MatchService)
+local PhaseService = require(Services.PhaseService)
 local SpawnService = require(Services.SpawnService)
 local VictoryService = require(Services.VictoryService)
 
@@ -114,7 +116,7 @@ end
 
 local function setPrompt(key: string)
 	if prompt then
-		prompt.ActionText = Locale.get("boat.prompt." .. key)
+		WorldText.Prompt(prompt, "boat.prompt." .. key, "boat.name")
 		prompt.Enabled = step ~= "Building" and step ~= "Sailing"
 	end
 end
@@ -224,12 +226,23 @@ local function sail(player: Player)
 	send("Escaped")
 end
 
+-- Solo Mode: nights that still have to pass before the boat can be built.
+local function nightsLeft(): number
+	if not MatchMode.IsSolo() then
+		return 0
+	end
+	local phase = PhaseService.GetPhase()
+	return math.max(0, GameConfig.SoloMode.BoatAfterNights + 1 - (if phase then phase.day else 1))
+end
+
 local function use(player: Player)
 	if not open or not atDock(player) then
 		return
 	end
 	if not MatchService.IsLast(player) then
 		send("Locked", { teams = MatchService.CountTeams() }, player)
+	elseif nightsLeft() > 0 then
+		send("TooEarly", { nights = nightsLeft() }, player)
 	elseif step == "Idle" then
 		build(player)
 	elseif step == "Built" then
@@ -255,7 +268,6 @@ local function buildPost()
 	part.Size = Vector3.new(3, 5, 3)
 	part.Position = POST
 	local newPrompt = Instance.new("ProximityPrompt")
-	newPrompt.ObjectText = Locale.get("boat.name")
 	newPrompt.HoldDuration = 1.5
 	newPrompt.MaxActivationDistance = 14
 	newPrompt.RequiresLineOfSight = false
