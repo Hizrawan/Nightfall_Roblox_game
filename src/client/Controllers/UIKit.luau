@@ -2,12 +2,9 @@
 -- Shared UI kit: the RAX theme (tokens) plus the builders every panel uses.
 -- Not a controller: required by UI modules, never listed in CONTROLLER_ORDER.
 --
--- Art direction: dark slate / navy-green panels, bronze-gold rims and corner ornaments, serif
--- gold headings, warm parchment body text, gold primary buttons and rarity pills. The goal is
--- one consistent look across every screen: same palette, same radii, same fonts, same button
--- behaviour. New panels should build from these helpers instead of re-declaring colours.
--- Existing panels keep working: every older API (make, makeLabel, applyScale, touchHeight,
--- formatClock and the COLOR_* tokens) still exists with the same names.
+-- Art direction: quiet fantasy. Flat midnight-blue panels, one thin antique-gold rim, one gold thread along the top
+-- edge, a single clean sans family for all text (hierarchy by size and weight, never by a second font or capitals)
+-- and pictures made in Blender instead of letters. New panels build from these helpers.
 
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -74,11 +71,11 @@ UIKit.RARITY_COLORS = {
 	Legendary = UIKit.COLOR_RARITY_LEGENDARY,
 }
 UIKit.RARITY_NAMES = {
-	Common = "COMMON",
-	Uncommon = "UNCOMMON",
-	Rare = "RARE",
-	Epic = "EPIC",
-	Legendary = "LEGENDARY",
+	Common = "Common",
+	Uncommon = "Uncommon",
+	Rare = "Rare",
+	Epic = "Epic",
+	Legendary = "Legendary",
 }
 
 function UIKit.rarityColor(rarity: string?): Color3
@@ -91,13 +88,12 @@ UIKit.RADIUS_MD = 10
 UIKit.RADIUS_LG = 14
 UIKit.RADIUS_PILL = 999
 
--- Gothic-fantasy display font for headings, gold buttons and menu plaques; clean sans for
--- dense body text so small values stay readable on phones.
-UIKit.FONT_DISPLAY = Enum.Font.GrenzeGotisch
-UIKit.FONT_TITLE = Enum.Font.GrenzeGotisch
-UIKit.FONT_BODY = Enum.Font.GothamMedium
-UIKit.FONT_MEDIUM = Enum.Font.GothamMedium
-UIKit.FONT_STRONG = Enum.Font.GothamBold
+-- One family for everything: readable at every size on a phone.
+UIKit.FONT_DISPLAY = Enum.Font.BuilderSansExtraBold
+UIKit.FONT_TITLE = Enum.Font.BuilderSansBold
+UIKit.FONT_BODY = Enum.Font.BuilderSansMedium
+UIKit.FONT_MEDIUM = Enum.Font.BuilderSansMedium
+UIKit.FONT_STRONG = Enum.Font.BuilderSansBold
 
 UIKit.STROKE = 1 -- standard 1px border
 UIKit.STROKE_SELECTED = 2 -- border width for the selected hotbar slot / focused card
@@ -166,7 +162,7 @@ end
 -- A bronze-gold trim border for panels, selected cards and gold buttons. The stroke carries a
 -- vertical bright-gold -> bronze -> bright-gold gradient so the rim reads as polished metal.
 function UIKit.goldStroke(instance: Instance, thickness: number?, transparency: number?): any
-	local stroke = UIKit.stroke(instance, UIKit.COLOR_TRIM, thickness or 1.5, transparency or 0.05)
+	local stroke = UIKit.stroke(instance, UIKit.COLOR_TRIM, thickness or 1.2, transparency or 0.3)
 	UIKit.make("UIGradient", {
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 230, 168)),
@@ -197,9 +193,9 @@ function UIKit.glassBody(frame: any): any
 		Name = "ThemeGlass",
 		Rotation = 90,
 		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 42, 78)),
-			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(16, 25, 48)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 14, 29)),
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 34, 62)),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(18, 26, 48)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(13, 19, 37)),
 		}),
 	}, frame)
 	return frame
@@ -224,9 +220,9 @@ end
 function UIKit.goldGradient(instance: Instance, rotation: number?): any
 	local existing = instance:FindFirstChildWhichIsA("UIGradient", false)
 	local sequence = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(250, 226, 168)),
-		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(224, 182, 108)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(166, 120, 58)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(246, 218, 154)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(234, 196, 122)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(210, 164, 90)),
 	})
 	if existing then
 		existing.Color = sequence
@@ -281,96 +277,39 @@ end
 
 -- ---------------------------------------------------------------- ornament
 
--- Inner hairline + four rotated gold corner diamonds, layered over a panel body. Skips containers
--- that already have a list/grid layout directly on them (the decoration would take a layout slot).
-function UIKit.ornate(frame: any): any
+-- The one ornament of a panel: a gold thread along the top edge that fades out to both sides. `inset` = the inner
+-- padding of the frame. Skips containers with a list or grid of their own (it would take a slot).
+function UIKit.ornate(frame: any, inset: number?): any
 	if
 		frame:FindFirstChildWhichIsA("UIListLayout", false)
 		or frame:FindFirstChildWhichIsA("UIGridLayout", false)
+		or frame:FindFirstChild("ChromeThread")
 	then
 		return frame
 	end
-	local baseZ = if type(frame.ZIndex) == "number" then frame.ZIndex else 1
-
-	local hasLayout = frame:FindFirstChildWhichIsA("UIListLayout", false)
-		or frame:FindFirstChildWhichIsA("UIGridLayout", false)
-
-	-- Soft top sheen: a slim white-to-transparent vertical fade over the upper 22% of the panel.
-	if not hasLayout and not frame:FindFirstChild("ChromeSheen") then
-		local sheen = UIKit.make("Frame", {
-			Name = "ChromeSheen",
-			Position = UDim2.fromOffset(2, 2),
-			Size = UDim2.new(1, -4, 0, 22),
-			BackgroundColor3 = Color3.new(1, 1, 1),
-			BackgroundTransparency = 0.94,
-			BorderSizePixel = 0,
-			Active = false,
-			ZIndex = baseZ,
-		}, frame)
-		UIKit.corner(sheen, math.max(4, UIKit.RADIUS_LG - 4))
-	end
-
-	local inner = frame:FindFirstChild("ChromeInner")
-	if not inner then
-		inner = UIKit.make("Frame", {
-			Name = "ChromeInner",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.new(1, -10, 1, -10),
-			BackgroundTransparency = 1,
-			Active = false,
-			ZIndex = baseZ + 1,
-		}, frame)
-		UIKit.make(
-			"UICorner",
-			{ CornerRadius = UDim.new(0, math.max(4, UIKit.RADIUS_LG - 5)) },
-			inner
-		)
-		UIKit.make("UIStroke", {
-			Color = UIKit.COLOR_GOLD,
-			Thickness = 1,
-			Transparency = 0.78,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		}, inner)
-	end
-
-	local corners = {
-		{ name = "ChromeCornerTL", anchor = Vector2.new(0, 0), pos = UDim2.fromOffset(5, 5) },
-		{ name = "ChromeCornerTR", anchor = Vector2.new(1, 0), pos = UDim2.new(1, -5, 0, 5) },
-		{ name = "ChromeCornerBL", anchor = Vector2.new(0, 1), pos = UDim2.new(0, 5, 1, -5) },
-		{ name = "ChromeCornerBR", anchor = Vector2.new(1, 1), pos = UDim2.new(1, -5, 1, -5) },
-	}
-	for _, spec in corners do
-		if not frame:FindFirstChild(spec.name) then
-			local diamond = UIKit.make("Frame", {
-				Name = spec.name,
-				AnchorPoint = spec.anchor,
-				Position = spec.pos,
-				Size = UDim2.fromOffset(7, 7),
-				BackgroundColor3 = UIKit.COLOR_TRIM,
-				BorderSizePixel = 0,
-				Rotation = 45,
-				Active = false,
-				ZIndex = baseZ + 2,
-			}, frame)
-			UIKit.make("Frame", {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(3, 3),
-				BackgroundColor3 = UIKit.COLOR_PANEL,
-				BorderSizePixel = 0,
-				Active = false,
-				ZIndex = baseZ + 2,
-			}, diamond)
-		end
-	end
+	local thread = UIKit.make("Frame", {
+		Name = "ChromeThread",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, -(inset or 0)),
+		Size = UDim2.new(0.6, 0, 0, 2),
+		BackgroundColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		BorderSizePixel = 0,
+		Active = false,
+		ZIndex = frame.ZIndex + 1,
+	}, frame)
+	UIKit.make("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, thread)
 	return frame
 end
 
 -- ---------------------------------------------------------------- panels
 
--- Panel chrome without inner padding: theme corner, bronze-gold rim, inner hairline and the
--- corner diamonds. For floating cards whose children are positioned by hand (Victory summary,
+-- Panel chrome without inner padding: theme corner, gold rim and thread. For floating cards whose children are positioned by hand (Victory summary,
 -- Night report, Recruitment...). Frames with a direct list/grid layout keep their layout only.
 function UIKit.gilded(frame: any, radius: number?): any
 	UIKit.glassBody(frame)
@@ -380,10 +319,10 @@ function UIKit.gilded(frame: any, radius: number?): any
 	return frame
 end
 
--- A left-aligned gold serif section heading (uppercase) for list headers and card titles.
+-- A left-aligned gold section heading for list headers and card titles.
 function UIKit.heading(parent: Instance, text: string, props: { [string]: any }?): any
 	return UIKit.makeLabel(
-		string.upper(text),
+		text,
 		parent,
 		with({
 			Font = UIKit.FONT_DISPLAY,
@@ -393,12 +332,12 @@ function UIKit.heading(parent: Instance, text: string, props: { [string]: any }?
 	)
 end
 
--- A gold serif heading (uppercase by default). Use inside panel headers.
+-- A centred gold heading. Use inside panel headers.
 function UIKit.title(parent: Instance, text: string, props: { [string]: any }?): any
 	local label = UIKit.make(
 		"TextLabel",
 		with({
-			Text = string.upper(text),
+			Text = text,
 			Font = UIKit.FONT_DISPLAY,
 			TextColor3 = UIKit.COLOR_GOLD,
 			TextXAlignment = Enum.TextXAlignment.Center,
@@ -427,7 +366,7 @@ function UIKit.pill(parent: Instance, text: string, color: Color3?, props: { [st
 	)
 	UIKit.corner(pill, UIKit.RADIUS_PILL)
 	UIKit.stroke(pill, tint, 1, 0.45)
-	local label = UIKit.makeLabel(string.upper(text), pill, {
+	local label = UIKit.makeLabel(text, pill, {
 		Position = UDim2.new(0, 5, 0, 1),
 		Size = UDim2.new(1, -10, 1, -2),
 		Font = UIKit.FONT_STRONG,
@@ -468,7 +407,7 @@ function UIKit.panel(
 			Size = UDim2.new(1, 0, 0, 34),
 			LayoutOrder = 0,
 		}, frame)
-		UIKit.makeLabel(string.upper(title), header, {
+		UIKit.makeLabel(title, header, {
 			Position = UDim2.fromOffset(2, 0),
 			Size = UDim2.new(1, onClose and -44 or 0, 1, 0),
 			Font = UIKit.FONT_DISPLAY,
@@ -492,26 +431,24 @@ function UIKit.panel(
 	return frame
 end
 
--- A small square close button for a panel header. ASCII "X" on purpose (the gothic display font
--- has no heavy multiplication glyph).
+-- A small square close button for a panel header.
 function UIKit.closeButton(parent: Instance, onClose: () -> (), order: number?): any
 	local gui: Instance? = if parent:IsA("ScreenGui")
 		then parent
 		else parent:FindFirstAncestorOfClass("ScreenGui")
-	local size = UIKit.touchHeight(30, gui)
+	local size = if UIKit.isTouch() then UIKit.touchHeight(30, gui) else 34
 	local button = UIKit.make("TextButton", {
 		Text = "X",
 		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 		BackgroundColor3 = UIKit.COLOR_CARD,
 		BorderSizePixel = 0,
-		Font = Enum.Font.GothamBold,
-		TextSize = 22,
+		Font = UIKit.FONT_STRONG,
+		TextSize = 20,
 		AutoButtonColor = false,
 		LayoutOrder = order or 99,
 		Size = UDim2.fromOffset(size, size),
 	}, parent)
 	UIKit.corner(button, UIKit.RADIUS_SM)
-	UIKit.stroke(button, UIKit.COLOR_TRIM, 1, 0.35)
 	button.Activated:Connect(onClose)
 	UIKit.hover(button, UIKit.COLOR_CARD, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
 	return button
@@ -622,9 +559,9 @@ function UIKit.primaryButton(
 	local button = UIKit.make(
 		"TextButton",
 		with({
-			Text = string.upper(text),
+			Text = text,
 			Font = UIKit.FONT_TITLE,
-			TextSize = 17,
+			TextSize = 18,
 			TextColor3 = UIKit.COLOR_TEXT_DARK,
 			BackgroundColor3 = Color3.new(1, 1, 1),
 			BorderSizePixel = 0,
@@ -635,7 +572,6 @@ function UIKit.primaryButton(
 	)
 	UIKit.corner(button, UIKit.RADIUS_MD)
 	UIKit.goldGradient(button, 90)
-	UIKit.stroke(button, UIKit.COLOR_GOLD_BRIGHT, 1.5, 0.15)
 
 	-- Hover / press sheen (a white overlay the mouse never hits).
 	local sheen = UIKit.make("Frame", {
@@ -740,9 +676,6 @@ function UIKit.tabBar(
 		UIKit.corner(button, UIKit.RADIUS_PILL)
 		if active then
 			UIKit.goldGradient(button, 90)
-			UIKit.stroke(button, UIKit.COLOR_GOLD_BRIGHT, 1.2, 0.15)
-		else
-			UIKit.stroke(button, UIKit.COLOR_EDGE, 1, 0.55)
 		end
 		UIKit.make(
 			"UIPadding",
@@ -801,75 +734,42 @@ function UIKit.divider(parent: Instance, order: number?): any
 	}, parent)
 end
 
--- A centred gold serif title with a thin fading rule on each side (panel / section header).
+-- The title of a panel: large, left-aligned, nothing around it. The close button stands on the same line.
 function UIKit.flourishTitle(parent: Instance, text: string, props: { [string]: any }?): any
 	local row = UIKit.make(
 		"Frame",
 		with({
 			BackgroundTransparency = 1,
-			Size = UDim2.new(1, 0, 0, 26),
+			Size = UDim2.new(1, 0, 0, 30),
 		}, props),
 		parent
 	)
-	local label = UIKit.makeLabel(string.upper(text), row, {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(0.6, 0, 1, 0),
+	UIKit.make("TextLabel", {
+		Name = "Title",
+		Text = text,
+		Position = UDim2.fromOffset(6, 0),
+		Size = UDim2.new(1, -56, 1, 0),
+		BackgroundTransparency = 1,
 		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_GOLD,
-		TextSize = 16,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 18, MinTextSize = 10 }, label)
-	for _, side in { 0, 1 } do
-		local line = UIKit.make("Frame", {
-			AnchorPoint = Vector2.new(if side == 0 then 0 else 1, 0.5),
-			Position = UDim2.new(if side == 0 then 0 else 1, 0, 0.5, 0),
-			Size = UDim2.new(0.18, 0, 0, 1),
-			BackgroundColor3 = UIKit.COLOR_TRIM,
-			BackgroundTransparency = 0.4,
-			BorderSizePixel = 0,
-		}, row)
-		UIKit.make("UIGradient", {
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, if side == 0 then 1 else 0.25),
-				NumberSequenceKeypoint.new(1, if side == 0 then 0.25 else 1),
-			}),
-		}, line)
-	end
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		TextSize = 24,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, row)
 	return row
 end
 
--- ---------------------------------------------------------------- menu layout
+-- ---------------------------------------------------------------- menu buttons
 
--- Every top-level menu toggle lives in one of two grids so nothing overlaps the phase box
--- (top centre), the compass or the panels below. `col`/`row` are 0-based; on the right side
--- col 0 is the rightmost column (anchored to the screen edge).
-UIKit.MENU_W = 122
+UIKit.MENU_W = 148
 UIKit.MENU_H = 44 -- keeps the >= 44px touch target after applyScale (GDD 16)
-UIKit.MENU_COL_GAP = 6
-UIKit.MENU_ROW_GAP = 6
-UIKit.MENU_TOP = 64 -- below Objectives (right) / the status line (left)
+UIKit.MENU_GAP = 6
 UIKit.MENU_EDGE = 10
+UIKit.MENU_TILE = 70 -- lobby dock: picture with its name below
 
-function UIKit.menuPos(side: string, col: number, row: number, gui: Instance?): UDim2
-	local height = UIKit.touchHeight(UIKit.MENU_H, gui)
-	local y = UIKit.MENU_TOP + row * (height + UIKit.MENU_ROW_GAP)
-	local x = UIKit.MENU_EDGE + col * (UIKit.MENU_W + UIKit.MENU_COL_GAP)
-	if side == "right" then
-		return UDim2.new(1, -x, 0, y)
-	end
-	return UDim2.fromOffset(x, y)
-end
-
--- Menu plaques live in one shared ScreenGui at DisplayOrder 8: above the world and HUDs, below
--- every centered station panel (9) and the lobby modal (10), so a panel never gets covered by
--- another menu button (or by its own toggle) and no toggle is left above a panel's close button.
-local function sharedMenuGui(owner: Instance): ScreenGui
-	local container: Instance? = if owner:IsA("ScreenGui") then owner.Parent else owner
-	if not container then
-		container = owner
-	end
+-- Menu buttons live in one shared ScreenGui at DisplayOrder 8: above the world and HUDs, below
+-- every centered station panel (9) and the lobby modal (10).
+function UIKit.menuGui(container: Instance): ScreenGui
 	local existing = container:FindFirstChild("RAXMenu")
 	if existing and existing:IsA("ScreenGui") then
 		return existing
@@ -884,121 +784,52 @@ local function sharedMenuGui(owner: Instance): ScreenGui
 	return menuGui
 end
 
--- The standard menu toggle: a dark glass plaque with a gold rune medallion (first letter of the
--- label, or the optional `rune`), a gothic gold label, gold rim and a hover/press response that
--- brightens the rim, lifts a soft sheen and gently scales the plaque.
+-- The standard menu toggle: a picture and a name. It starts hidden: MenuHUD adds the picture and decides by `key`
+-- where the button is (dock tile in the lobby, row in the menu list). Text updates go to the child "Label".
 function UIKit.menuButton(
 	parent: Instance,
 	text: string,
-	side: string,
-	col: number,
-	row: number,
-	onClick: (() -> ())?,
-	rune: string?
+	key: string,
+	onClick: (() -> ())?
 ): TextButton
-	local host = sharedMenuGui(parent)
-	local height = UIKit.touchHeight(UIKit.MENU_H, host)
+	local host = UIKit.menuGui(if parent:IsA("ScreenGui") then parent.Parent or parent else parent)
 	local button = UIKit.make("TextButton", {
+		Name = key,
 		Text = "",
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.04,
+		BackgroundTransparency = 0.12,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
-		AnchorPoint = if side == "right" then Vector2.new(1, 0) else nil,
-		Position = UIKit.menuPos(side, col, row, host),
-		Size = UDim2.fromOffset(UIKit.MENU_W, height),
+		Visible = false,
 	}, host)
-	UIKit.glassBody(button)
 	UIKit.corner(button, 12)
-	local stroke = UIKit.stroke(button, UIKit.COLOR_TRIM, 1.2, 0.38)
-
-	-- Soft lavender glow overlay (never intercepts clicks); brightened on hover.
-	local tint = UIKit.make("Frame", {
-		Name = "Tint",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(1, -2, 1, -2),
-		BackgroundColor3 = Color3.fromRGB(96, 132, 224),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Active = false,
-		ZIndex = 0,
-	}, button)
-	UIKit.corner(tint, 10)
-
-	-- Rune medallion: round gold seal carrying the button initial.
-	local medallion = math.clamp(math.floor(height * 0.64), 24, 34)
-	local seal = UIKit.make("Frame", {
-		Name = "Seal",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 6, 0.5, 0),
-		Size = UDim2.fromOffset(medallion, medallion),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BorderSizePixel = 0,
-		ZIndex = 2,
-	}, button)
-	UIKit.corner(seal, UIKit.RADIUS_PILL)
-	UIKit.goldGradient(seal, 90)
-	UIKit.stroke(seal, UIKit.COLOR_GOLD_BRIGHT, 1, 0.15)
-
-	local runeText = if rune and rune ~= "" then string.sub(rune, 1, 1) else string.sub(text, 1, 1)
 	UIKit.make("TextLabel", {
-		Text = string.upper(runeText),
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_TEXT_DARK,
-		TextScaled = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		ZIndex = 3,
-	}, seal)
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 20 }, seal)
-
-	local label = UIKit.make("TextLabel", {
 		Name = "Label",
 		Text = text,
-		Position = UDim2.fromOffset(medallion + 10, 0),
-		Size = UDim2.new(1, -(medallion + 15), 1, 0),
 		BackgroundTransparency = 1,
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextScaled = true,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextWrapped = true,
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_TEXT,
 		ZIndex = 2,
 	}, button)
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 10 }, label)
-
+	local stroke = UIKit.stroke(button, UIKit.COLOR_TRIM, 1.2, 0.6)
 	local scale = UIKit.make("UIScale", {}, button)
 	local info = TweenInfo.new(UIKit.TRANSITION, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	local function tweenTo(
-		border: Color3,
-		borderTransparency: number,
-		borderWidth: number,
-		glow: number,
-		zoom: number
-	)
-		TweenService:Create(stroke, info, {
-			Color = border,
-			Transparency = borderTransparency,
-			Thickness = borderWidth,
-		}):Play()
-		TweenService:Create(tint, info, { BackgroundTransparency = glow }):Play()
+	local function tweenTo(color: Color3, border: number, zoom: number)
+		TweenService:Create(button, info, { BackgroundColor3 = color }):Play()
+		TweenService:Create(stroke, info, { Transparency = border }):Play()
 		TweenService:Create(scale, info, { Scale = zoom }):Play()
 	end
 	button.MouseEnter:Connect(function()
-		tweenTo(UIKit.COLOR_GOLD_BRIGHT, 0.05, 1.9, 0.84, 1.04)
+		tweenTo(UIKit.COLOR_CARD_HOVER, 0.1, 1.05)
 	end)
 	button.MouseLeave:Connect(function()
-		tweenTo(UIKit.COLOR_TRIM, 0.38, 1.2, 1, 1)
+		tweenTo(UIKit.COLOR_PANEL, 0.6, 1)
 	end)
 	button.MouseButton1Down:Connect(function()
-		tweenTo(UIKit.COLOR_GOLD_BRIGHT, 0, 2.2, 0.72, 0.97)
+		tweenTo(UIKit.COLOR_CARD, 0, 0.95)
 	end)
 	button.MouseButton1Up:Connect(function()
-		tweenTo(UIKit.COLOR_GOLD_BRIGHT, 0.05, 1.9, 0.84, 1.04)
+		tweenTo(UIKit.COLOR_PANEL, 0.6, 1)
 	end)
 	if onClick then
 		button.MouseButton1Click:Connect(onClick)
@@ -1006,47 +837,32 @@ function UIKit.menuButton(
 	return button
 end
 
--- Turns an existing TextButton into an action plaque: midnight glass, gold hairline rim, a soft
--- top gloss and the gothic gold label. Active states may recolour `BackgroundColor3` afterwards.
-function UIKit.plaque(button: any, height: number?): any
+-- Turns an existing TextButton into an action plaque: midnight body, gold hairline rim, gold label. Active states may recolour `BackgroundColor3` afterwards.
+function UIKit.plaque(button: any): any
 	button.BackgroundColor3 = UIKit.COLOR_PANEL
 	button.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
 	button.Font = UIKit.FONT_TITLE
 	button.AutoButtonColor = false
 	UIKit.corner(button, 12)
 	UIKit.goldStroke(button, 1.2, 0.4)
-	local h = height or (if button.Size.Y.Offset > 0 then button.Size.Y.Offset else 44)
-	if not button:FindFirstChild("Gloss") then
-		local gloss = UIKit.make("Frame", {
-			Name = "Gloss",
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.new(1, -2, 0, math.floor(h * 0.45)),
-			BackgroundColor3 = Color3.fromRGB(160, 190, 255),
-			BackgroundTransparency = 0.94,
-			BorderSizePixel = 0,
-			Active = false,
-		}, button)
-		UIKit.corner(gloss, 10)
-	end
 	return button
 end
 
--- Chrome for an existing panel container (Frame or ScrollingFrame): rounded body, bronze-gold
--- border, inner hairline + corner ornaments (when the frame has no list layout of its own) and
--- inner padding, so every panel matches the same theme.
+-- Chrome for an existing panel container (Frame or ScrollingFrame): rounded body, gold rim, the thread (when the
+-- frame has no list layout of its own) and inner padding.
 function UIKit.panelChrome(frame: any, padding: number?)
 	UIKit.glassBody(frame)
 	UIKit.corner(frame, UIKit.RADIUS_LG)
 	local existing = frame:FindFirstChildWhichIsA("UIStroke", false)
 	if existing then
 		existing.Color = UIKit.COLOR_TRIM
-		existing.Thickness = 1.5
-		existing.Transparency = 0.05
+		existing.Thickness = 1.2
+		existing.Transparency = 0.3
 		existing.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	else
 		UIKit.goldStroke(frame)
 	end
-	UIKit.ornate(frame)
+	UIKit.ornate(frame, padding or 8)
 	UIKit.pad(frame, padding or 8)
 	return frame
 end
@@ -1081,30 +897,30 @@ function UIKit.touchHeight(height: number, gui: Instance?): number
 	return math.max(height, math.ceil(UIKit.TOUCH_MIN / scale))
 end
 
+-- Decided once: layouts and visibility must agree, and KeyboardEnabled can change during play.
+local touchDevice = UserInputService.TouchEnabled
+	and UserInputService.PreferredInput == Enum.PreferredInput.Touch
+
 -- True on phones/tablets where the Roblox thumbstick sits in the bottom-left corner.
 function UIKit.isTouch(): boolean
-	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	return touchDevice
 end
 
--- Bottom-left action button position (0 = Base, 1 = Craft, 2 = Build). Desktop stacks the
--- column above the EmoteBar; touch moves it right of the thumbstick so both stay usable.
-function UIKit.actionButtonPos(gui: Instance?, index: number): UDim2
-	local buttonHeight = UIKit.touchHeight(40, gui)
-	if UIKit.isTouch() then
-		return UDim2.new(0, 210, 1, -(12 + index * (buttonHeight + 6)))
-	end
-	local emoteBarHeight = UIKit.touchHeight(44, gui)
-	return UDim2.new(0, 12, 1, -(emoteBarHeight + 18 + index * (buttonHeight + 6)))
-end
-
--- X offset of the panel that opens beside the action column (Crafting / Build).
-function UIKit.actionPanelX(_gui: Instance?): number
-	if UIKit.isTouch() then
-		return 330
-	end
-	-- Clear of the survival vitals panel (left edge 10 + 216 wide) so opening Craft/Build never
-	-- covers the health/hunger bars and the Eat/Drink buttons.
-	return 236
+-- Touch: puts a round button of `px` screen pixels around the Roblox jump button, `left` and `up` steps
+-- away from it. The jump numbers are those of the default TouchJump script (small / large screen).
+function UIKit.placeByJump(button: any, gui: any, left: number, up: number, px: number)
+	local camera = workspace.CurrentCamera
+	local view = if camera then camera.ViewportSize else Vector2.new(800, 400)
+	local small = math.min(view.X, view.Y) <= 500
+	local jump = if small then 70 else 120
+	local right = if small then 60 else 110
+	local bottom = if small then 55 else 150
+	local found = gui:FindFirstChildOfClass("UIScale")
+	local scale = if found then found.Scale else 1
+	local step = jump / 2 + px / 2 + 8
+	button.AnchorPoint = Vector2.new(0.5, 0.5)
+	button.Position = UDim2.new(1, -(right + left * step) / scale, 1, -(bottom + up * step) / scale)
+	button.Size = UDim2.fromOffset(px / scale, px / scale)
 end
 
 -- "07:05" style clock from a number of seconds (rounded up so 0:00 only shows at zero).

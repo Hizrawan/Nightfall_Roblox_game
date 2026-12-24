@@ -647,9 +647,7 @@ do
 	)
 	check(
 		"revision guard refused the older write",
-		result == false
-			and backend.data[KEY].coins == 777
-			and backend.data[KEY].revision == 99
+		result == false and backend.data[KEY].coins == 777 and backend.data[KEY].revision == 99
 	)
 	check("service stops writing after losing the lock", not a.service.IsAvailable(p))
 	backend.beforeUpdate = nil
@@ -676,7 +674,10 @@ do
 		end)
 	)
 	task.wait(0.2) -- let the release retries finish failing
-	check("failed release kept the lock", backend.data[KEY].lock ~= nil and backend.data[KEY].coins ~= 55)
+	check(
+		"failed release kept the lock",
+		backend.data[KEY].lock ~= nil and backend.data[KEY].coins ~= 55
+	)
 	backend.failNext = 0
 	local q = a.join(1)
 	check(
@@ -702,12 +703,16 @@ end
 -- 18. A failed release is retried by the autosave loop even without a rejoin.
 do
 	local backend = newBackend()
-	local a = newServer("A", backend, overrides({
-		AutosaveSeconds = 0.2,
-		Retries = 1,
-		BackoffSeconds = 0.01,
-		LockWaitSeconds = 0.1,
-	}))
+	local a = newServer(
+		"A",
+		backend,
+		overrides({
+			AutosaveSeconds = 0.2,
+			Retries = 1,
+			BackoffSeconds = 0.01,
+			LockWaitSeconds = 0.1,
+		})
+	)
 	local p = a.join(1)
 	waitFor(function()
 		return a.service.IsAvailable(p)

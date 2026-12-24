@@ -79,7 +79,7 @@ local boards: { Board } = {
 	{
 		Id = "LongestSurvival",
 		Title = "Bertahan Terlama",
-		Hint = "Waktu hidup terlama dalam satu sesi (hanya saat aktif)",
+		Hint = "Waktu bertahan terlama di pulau dalam satu pertandingan",
 		Kind = "Session",
 		Order = "Desc",
 		Unit = "seconds",
@@ -88,7 +88,7 @@ local boards: { Board } = {
 	{
 		Id = "FastestGroupFlee",
 		Title = "Kabur Tercepat (Tim)",
-		Hint = "Waktu sesi sampai Flee Victory tim",
+		Hint = "Waktu tercepat tim berlayar keluar pulau",
 		Kind = "Session",
 		Order = "Asc",
 		Unit = "seconds",
@@ -98,7 +98,7 @@ local boards: { Board } = {
 	{
 		Id = "FastestSoloFlee",
 		Title = "Kabur Tercepat (Solo)",
-		Hint = "Waktu sesi sampai Solo Extraction",
+		Hint = "Waktu tercepat berlayar sendirian",
 		Kind = "Session",
 		Order = "Asc",
 		Unit = "seconds",

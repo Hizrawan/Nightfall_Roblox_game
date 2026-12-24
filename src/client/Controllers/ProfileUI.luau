@@ -47,7 +47,7 @@ function ProfileUI.Start()
 	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, Locale.get("menu.profile"), "left", 0, 2)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.profile"), "Profile")
 
 	local compact = false
 	local panel = UIKit.make("Frame", {
@@ -66,8 +66,8 @@ function ProfileUI.Start()
 	)
 	UIKit.panelChrome(panel, 12)
 
-	UIKit.flourishTitle(panel, "PROFIL", {
-		Position = UDim2.fromOffset(16, 5),
+	UIKit.flourishTitle(panel, Locale.get("menu.profile"), {
+		Position = UDim2.fromOffset(2, 2),
 		Size = UDim2.new(1, -70, 0, 32),
 	})
 
@@ -131,7 +131,7 @@ function ProfileUI.Start()
 		local button = UIKit.make("TextButton", {
 			Text = text,
 			Font = UIKit.FONT_TITLE,
-			TextSize = 14,
+			TextSize = 16,
 			TextColor3 = UIKit.COLOR_TEXT_DARK,
 			BackgroundColor3 = UIKit.COLOR_GOLD,
 			BorderSizePixel = 0,
@@ -211,7 +211,7 @@ function ProfileUI.Start()
 		else
 			addLine(title, "Belum ada gelar. Pasang gelar dari Locker.", 1, UIKit.COLOR_MUTED, 15)
 		end
-		addAction(title, "GANTI GELAR DI LOCKER", 2, function()
+		addAction(title, "Ganti gelar di locker", 2, function()
 			openLocker("Nametag")
 		end)
 
@@ -261,7 +261,7 @@ function ProfileUI.Start()
 			)
 			if daily.claimable then
 				addLine(streakSection, "Hadiah hari ini siap diklaim!", 2, UIKit.COLOR_TEXT, 15)
-				addAction(streakSection, "KLAIM HADIAH HARI INI", 3, function()
+				addAction(streakSection, "Klaim hadiah hari ini", 3, function()
 					DailyRewardController.Claim()
 				end)
 			else
@@ -329,7 +329,7 @@ function ProfileUI.Start()
 		else
 			addLine(assets, "Aset belum bisa dimuat kali ini.", 1, UIKit.COLOR_MUTED, 15)
 		end
-		addAction(assets, "LIHAT DI LOCKER", 9, function()
+		addAction(assets, "Lihat di locker", 9, function()
 			openLocker(nil)
 		end)
 	end
@@ -389,7 +389,6 @@ function ProfileUI.Start()
 	end)
 	local function updateLobby()
 		local inLobby = PhaseController.IsLobby()
-		toggle.Visible = inLobby
 		if not inLobby then
 			close()
 		end

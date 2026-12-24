@@ -1,6 +1,6 @@
 --!strict
--- AllianceUI (M12): H or the button opens the panel (invite, accept/decline, leave).
--- Allies get a blue name marker. Display and requests only.
+-- AllianceUI (docs/DISTRICTS.md): the boss alliance. The button (H) only exists at night. When a boss appears the offer
+-- opens by itself; joining means a truce between all teams that joined and a share of the boss. Requests only.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,140 +8,126 @@ local UserInputService = game:GetService("UserInputService")
 
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
+local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 local AllianceUI = {}
 
 function AllianceUI.Start()
+	local remote = Remotes.get("AllianceUpdated")
 	local me = Players.LocalPlayer
-	local playerGui = me:WaitForChild("PlayerGui")
+	local state: Types.AlliancePayload = { teams = {} }
+
 	local gui = UIKit.make("ScreenGui", {
 		Name = "AllianceUI",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 9, -- above the HUD/menu buttons, below the lobby modal (10)
-	}, playerGui)
+		DisplayOrder = 9,
+	}, me:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 	local markers = UIKit.make("Folder", { Name = "Markers" }, gui)
-	local state: any = { allies = {}, invites = {} }
+	local toggle = UIKit.menuButton(gui, Locale.get("ally.title"), "Alliance")
 
-	local toggle = UIKit.menuButton(gui, Locale.get("ally.title"), "left", 2, 1)
-	local panel = UIKit.make("Frame", {
+	local panel = UIKit.stationPanel(gui, {
 		Name = "Panel",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.42, 0.52),
-		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BorderSizePixel = 0,
-		Visible = false,
-	}, gui)
-	UIKit.make(
-		"UISizeConstraint",
-		{ MaxSize = Vector2.new(480, 480), MinSize = Vector2.new(280, 240) },
-		panel
-	)
-	UIKit.panelChrome(panel, 10)
+		Width = 0.7,
+		Height = 0.7,
+		MaxW = 460,
+		MaxH = 330,
+		MinH = 300,
+		OnClose = function()
+			UIState.set("panel", nil)
+		end,
+	})
 	UIKit.flourishTitle(panel, Locale.get("ally.title"), {
-		Position = UDim2.fromOffset(36, 2),
+		Position = UDim2.fromOffset(2, 2),
 		Size = UDim2.new(1, -72, 0, 32),
 	})
-	local closeButton = UIKit.closeButton(panel, function() end)
-	closeButton.AnchorPoint = Vector2.new(1, 0)
-	closeButton.Position = UDim2.new(1, -2, 0, 2)
-	closeButton.Size = UDim2.fromOffset(UIKit.touchHeight(30, gui), UIKit.touchHeight(30, gui))
-	closeButton.ZIndex = 5
-	local list = UIKit.make("ScrollingFrame", {
-		Position = UDim2.fromOffset(4, 40),
-		Size = UDim2.new(1, -8, 1, -46),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 6,
-	}, panel)
-	UIKit.make(
-		"UIListLayout",
-		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
-		list
-	)
-	UIKit.make("UIPadding", { PaddingTop = UDim.new(0, 4) }, list)
-
-	local function row(text: string, onClick: (() -> ())?)
-		local button = UIKit.make("TextButton", {
-			Size = UDim2.new(1, -4, 0, 46),
-			BackgroundColor3 = if onClick then UIKit.COLOR_CARD else UIKit.COLOR_CARD,
-			BorderSizePixel = 0,
-			Font = UIKit.FONT_MEDIUM,
-			TextColor3 = UIKit.COLOR_TEXT,
-			TextSize = 15,
-			TextWrapped = true,
-			Text = text,
-			AutoButtonColor = false,
-		}, list)
-		UIKit.corner(button, UIKit.RADIUS_SM)
-		UIKit.stroke(button, UIKit.COLOR_EDGE, 1, 0.45)
-		if onClick then
-			UIKit.hover(button)
-			button.Activated:Connect(onClick)
-		end
-	end
+	local headline = UIKit.makeLabel("", panel, {
+		Position = UDim2.fromOffset(16, 46),
+		Size = UDim2.new(1, -32, 0, 28),
+		Font = UIKit.FONT_TITLE,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	local body = UIKit.makeLabel("", panel, {
+		Position = UDim2.fromOffset(16, 80),
+		Size = UDim2.new(1, -32, 0, 84),
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
+	local teams = UIKit.makeLabel("", panel, {
+		Position = UDim2.fromOffset(16, 168),
+		Size = UDim2.new(1, -32, 0, 44),
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextColor3 = UIKit.COLOR_RARITY_RARE,
+	})
+	local height = UIKit.touchHeight(46, gui)
+	local accept = UIKit.primaryButton(panel, Locale.get("ally.accept"), function()
+		Remotes.get("AllianceRespond"):FireServer(true)
+	end, {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0.5, 6, 1, -10),
+		Size = UDim2.new(0.5, -22, 0, height),
+	})
+	local decline = UIKit.dangerButton(panel, Locale.get("ally.decline"), function()
+		Remotes.get("AllianceRespond"):FireServer(false)
+		UIState.set("panel", nil)
+	end, {
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(0.5, -6, 1, -10),
+		Size = UDim2.new(0.5, -22, 0, height),
+	})
+	local leave = UIKit.dangerButton(panel, Locale.get("ally.leave"), function()
+		Remotes.get("AllianceLeave"):FireServer()
+	end, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -10),
+		Size = UDim2.new(0.6, 0, 0, height),
+	})
 
 	local function render()
+		local boss, answer = state.boss, state.answer
 		local label = toggle:FindFirstChild("Label")
 		if label and label:IsA("TextLabel") then
-			label.Text = Locale.get("ally.title") .. (if #state.invites > 0 then " (!)" else "")
+			label.Text = Locale.get("ally.title") .. (if boss and not answer then " (!)" else "")
 		end
-		for _, child in list:GetChildren() do
-			if child:IsA("TextButton") then
-				child:Destroy()
-			end
-		end
-		if state.notice then
-			row(Locale.get("ally." .. state.notice))
-		end
-		for _, pending in state.invites do
-			for _, accept in { true, false } do
-				local key = if accept then "ally.accept" else "ally.decline"
-				row(Locale.format(key, pending.name), function()
-					Remotes.get("AllianceRespond"):FireServer(pending.userId, accept)
-				end)
-			end
-		end
-		local allied: { [number]: boolean } = {}
-		for _, ally in state.allies do
-			allied[ally.userId] = true
-			row(Locale.format("ally.member", ally.name))
-		end
-		if #state.allies > 0 then
-			row(Locale.get("ally.leave"), function()
-				Remotes.get("AllianceLeave"):FireServer()
-			end)
-		end
-		-- The server rejects teammates and players who are already allied.
-		for _, player in Players:GetPlayers() do
-			if player ~= me and not allied[player.UserId] then
-				row(Locale.format("ally.invite", player.DisplayName), function()
-					Remotes.get("AllianceInvite"):FireServer(player.UserId)
-				end)
-			end
-		end
+		headline.Text = if boss
+			then Locale.format("ally.boss", Locale.get("monster." .. boss))
+			else Locale.get("ally.noBoss")
+		body.Text =
+			Locale.get(if not boss then "ally.body.none" else "ally.body." .. (answer or "Ask"))
+		teams.Text = if boss and #state.teams > 0
+			then Locale.format("ally.teams", table.concat(state.teams, ", "))
+			else ""
+		accept.Visible = boss ~= nil and (answer == nil or answer == "Declined")
+		decline.Visible = boss ~= nil and answer == nil
+		accept.Position = if decline.Visible
+			then UDim2.new(0.5, 6, 1, -10)
+			else UDim2.new(0.25, 11, 1, -10)
+		leave.Visible = boss ~= nil and answer == "Joined"
 	end
 
 	local function mark()
 		markers:ClearAllChildren()
-		for _, ally in state.allies do
-			local player = Players:GetPlayerByUserId(ally.userId)
-			local character = if player then player.Character else nil
+		if me:GetAttribute("Allied") ~= true then
+			return
+		end
+		for _, player in Players:GetPlayers() do
+			local character = player.Character
 			local head = if character then character:FindFirstChild("Head") else nil
-			if head then
+			if player ~= me and player:GetAttribute("Allied") == true and head then
 				local board = UIKit.make("BillboardGui", {
 					Adornee = head,
 					AlwaysOnTop = true,
 					Size = UDim2.fromOffset(160, 24),
 					StudsOffset = Vector3.new(0, 3, 0),
 				}, markers)
-				UIKit.makeLabel(ally.name, board, {
+				UIKit.makeLabel(player.DisplayName, board, {
 					Size = UDim2.fromScale(1, 1),
 					TextColor3 = UIKit.COLOR_RARITY_RARE,
 					TextXAlignment = Enum.TextXAlignment.Center,
@@ -150,27 +136,53 @@ function AllianceUI.Start()
 		end
 	end
 
-	local function flip()
-		panel.Visible = not panel.Visible
-		render()
+	-- Night only: nothing to join by day.
+	local function isNight(): boolean
+		local phase = PhaseController.GetPhase()
+		return PhaseController.GetSessionState() == "InSession"
+			and phase ~= nil
+			and phase.name ~= "Day"
 	end
-	closeButton.Activated:Connect(function()
-		panel.Visible = false
-	end)
+	local function refreshVisibility()
+		local night = isNight()
+		toggle:SetAttribute("Shown", night)
+		if not night and panel.Visible then
+			UIState.set("panel", nil)
+		end
+	end
+	local function flip()
+		if isNight() then
+			UIState.set("panel", if panel.Visible then nil else "Alliance")
+		end
+	end
 	toggle.Activated:Connect(flip)
-	UserInputService.InputBegan:Connect(function(input, processed)
+	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if not processed and input.KeyCode == Enum.KeyCode.H then
 			flip()
 		end
 	end)
-	Remotes.get("AllianceUpdated").OnClientEvent:Connect(function(payload)
+	UIState.Changed:Connect(function(key: string, value: any)
+		if key == "panel" then
+			panel.Visible = value == "Alliance"
+			render()
+		end
+	end)
+	PhaseController.Changed:Connect(refreshVisibility)
+	PhaseController.SessionChanged:Connect(refreshVisibility)
+	remote.OnClientEvent:Connect(function(payload: Types.AlliancePayload)
+		local isNew = payload.boss ~= nil and state.boss == nil and payload.answer == nil
 		state = payload
+		refreshVisibility()
 		render()
 		mark()
+		if isNew then
+			UIState.set("panel", "Alliance")
+		end
 	end)
 	render()
 	while true do
-		task.wait(2) -- allies respawn and get new heads
+		task.wait(2) -- characters change
+		refreshVisibility()
 		mark()
 	end
 end

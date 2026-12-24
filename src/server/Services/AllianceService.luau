@@ -1,197 +1,131 @@
 --!strict
--- AllianceService (M12, GDD 4.2/4.4/19.3.4): temporary alliances between players of different
--- groups. One alliance per player. Base, storage and inventory are never shared.
+-- AllianceService (docs/DISTRICTS.md): a boss opens ONE alliance for the whole match. Every team is asked; any member
+-- may answer for the team. Teams that joined cannot hurt each other or any base (player attribute `Allied`), and only
+-- they can hurt the boss and get its loot. A team that leaves cannot come back for this boss. The boss dying or leaving
+-- ends the alliance. With a single team left there is nobody to ask, so it is in automatically.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
 local GroupService = require(ServerScriptService.Services.GroupService)
+local MonsterService = require(ServerScriptService.Services.MonsterService)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
-
-local CONFIG = GameConfig.Alliance
-
-type Alliance = { [number]: string } -- UserId -> name
 
 local AllianceService = {}
 
 local open = false
-local allianceOf: { [number]: Alliance } = {}
-local invites: { [number]: { [number]: number } } = {} -- target -> sender -> expiresAt
-local cooldown: { [string]: number } = {}
-local limiter = RateLimiter.new(8, 5)
+local bossId: string? = nil
+local answers: { [string]: "Joined" | "Declined" | "Left" } = {} -- groupId -> answer
+local limiter = RateLimiter.new(6, 4)
 
-local function count(alliance: Alliance): number
-	local n = 0
-	for _ in alliance do
-		n += 1
-	end
-	return n
+local function joined(player: Player): boolean
+	local group = GroupService.GetGroupOf(player)
+	return bossId ~= nil and group ~= nil and answers[group.id] == "Joined"
 end
 
-local function send(userId: number, notice: string?)
-	local player = Players:GetPlayerByUserId(userId)
-	if not player then
-		return
-	end
-	local allies, pending = {}, {}
-	for id, name in allianceOf[userId] or {} do
-		if id ~= userId then
-			table.insert(allies, { userId = id, name = name })
+local function refresh()
+	local teams: { string } = {}
+	for groupId, answer in answers do
+		local group = GroupService.GetGroupById(groupId)
+		if group and answer == "Joined" then
+			table.insert(teams, group.name)
 		end
 	end
-	for senderId, expiresAt in invites[userId] or {} do
-		local sender = Players:GetPlayerByUserId(senderId)
-		if sender and expiresAt > os.clock() then
-			table.insert(pending, { userId = senderId, name = sender.DisplayName })
-		end
-	end
-	Remotes.get("AllianceUpdated")
-		:FireClient(player, { allies = allies, invites = pending, notice = notice })
-end
-
-local function broadcast(alliance: Alliance, notice: string?)
-	for id in alliance do
-		send(id, notice)
+	table.sort(teams)
+	for _, player in Players:GetPlayers() do
+		local group = GroupService.GetGroupOf(player)
+		player:SetAttribute("Allied", if joined(player) then true else nil)
+		local payload: Types.AlliancePayload = {
+			boss = if group then bossId else nil,
+			answer = if group then answers[group.id] else nil,
+			teams = teams,
+		}
+		Remotes.get("AllianceUpdated"):FireClient(player, payload)
 	end
 end
 
-local function remove(userId: number)
-	local alliance = allianceOf[userId]
-	if not alliance then
+local function countGroups(): number
+	local count = 0
+	for _ in GroupService.GetGroups() do
+		count += 1
+	end
+	return count
+end
+
+local function onBoss(event: string, defId: string)
+	if not open then
 		return
 	end
-	alliance[userId] = nil
-	allianceOf[userId] = nil
-	send(userId, "Left")
-	if count(alliance) < 2 then
-		for id in alliance do
-			allianceOf[id] = nil
-			send(id, "Disbanded")
+	table.clear(answers)
+	if event == "Spawned" then
+		bossId = defId
+		if countGroups() == 1 then
+			for groupId in GroupService.GetGroups() do
+				answers[groupId] = "Joined"
+			end
 		end
 	else
-		broadcast(alliance, "MemberLeft")
+		bossId = nil
 	end
+	refresh()
 end
 
--- Rules checked both at invite and at accept time.
-local function blocked(sender: Player, target: Player): string?
-	if not open then
-		return "Closed"
+local function respond(player: Player, accept: unknown)
+	if type(accept) ~= "boolean" or not limiter:check(player) then
+		return
 	end
-	local relation = GroupService.GetRelation(sender, target)
-	if relation ~= "Hostile" then
-		return "AlreadyFriendly"
+	local group = GroupService.GetGroupOf(player)
+	if not bossId or not group or answers[group.id] == "Joined" or answers[group.id] == "Left" then
+		return
 	end
-	if allianceOf[target.UserId] then
-		return "TargetAllied"
-	end
-	local mine = allianceOf[sender.UserId]
-	if mine and count(mine) >= CONFIG.MaxMembers then
-		return "Full"
-	end
-	return nil
+	answers[group.id] = if accept then "Joined" else "Declined"
+	refresh()
 end
 
-local function invite(sender: Player, targetId: unknown)
-	if type(targetId) ~= "number" or not limiter:check(sender) then
-		return
+local function leave(player: Player)
+	local group = GroupService.GetGroupOf(player)
+	if limiter:check(player) and group and joined(player) then
+		answers[group.id] = "Left"
+		refresh()
 	end
-	local target = Players:GetPlayerByUserId(targetId)
-	if not target then
-		return
-	end
-	local reason = blocked(sender, target)
-	local key = `{sender.UserId}:{targetId}`
-	if not reason and (cooldown[key] or 0) > os.clock() then
-		reason = "Cooldown"
-	end
-	if reason then
-		send(sender.UserId, reason)
-		return
-	end
-	cooldown[key] = os.clock() + CONFIG.InviteCooldown
-	local list = invites[targetId] or {}
-	invites[targetId] = list
-	list[sender.UserId] = os.clock() + CONFIG.InviteSeconds
-	send(targetId)
-	send(sender.UserId, "Sent")
-	task.delay(CONFIG.InviteSeconds, send, targetId)
-end
-
-local function respondTo(target: Player, senderId: unknown, accept: unknown)
-	if type(senderId) ~= "number" or type(accept) ~= "boolean" or not limiter:check(target) then
-		return
-	end
-	local list = invites[target.UserId]
-	local expiresAt = if list then list[senderId] else nil
-	if not list or not expiresAt then
-		return
-	end
-	list[senderId] = nil
-	local sender = Players:GetPlayerByUserId(senderId)
-	if not accept or not sender or expiresAt <= os.clock() then
-		send(target.UserId)
-		return
-	end
-	local reason = blocked(sender, target)
-	if reason then
-		send(target.UserId, reason)
-		return
-	end
-	local alliance = allianceOf[senderId] or { [senderId] = sender.DisplayName }
-	alliance[target.UserId] = target.DisplayName
-	allianceOf[senderId] = alliance
-	allianceOf[target.UserId] = alliance
-	broadcast(alliance, "Joined")
 end
 
 function AllianceService.IsAllied(a: Player, b: Player): boolean
-	local alliance = allianceOf[a.UserId]
-	return alliance ~= nil and alliance == allianceOf[b.UserId]
+	return joined(a) and joined(b)
 end
 
--- A player who changes team through Recruitment leaves their alliance (M15).
-function AllianceService.LeaveAlliance(player: Player)
-	remove(player.UserId)
+-- Kept for RecruitmentService (switched off): changing team already changes the answer that counts.
+function AllianceService.LeaveAlliance(_player: Player)
+	refresh()
 end
 
 function AllianceService.SetOpen(isOpen: boolean)
 	open = isOpen
+	if not isOpen then
+		AllianceService.Reset()
+	end
 end
 
 function AllianceService.Reset()
-	local old = allianceOf
-	allianceOf, invites, cooldown = {}, {}, {}
-	for userId in old do
-		send(userId)
-	end
+	bossId = nil
+	table.clear(answers)
+	refresh()
 end
 
 function AllianceService.Start()
 	GroupService.SetAllianceResolver(AllianceService.IsAllied)
-	Remotes.get("AllianceInvite").OnServerEvent:Connect(invite)
-	Remotes.get("AllianceRespond").OnServerEvent:Connect(respondTo)
-	Remotes.get("AllianceLeave").OnServerEvent:Connect(function(player: Player)
-		if limiter:check(player) then
-			remove(player.UserId)
-		end
+	MonsterService.SetBossGate(joined)
+	MonsterService.BossEvent:Connect(onBoss)
+	Remotes.get("AllianceRespond").OnServerEvent:Connect(respond)
+	Remotes.get("AllianceLeave").OnServerEvent:Connect(leave)
+	Players.PlayerAdded:Connect(function()
+		task.delay(5, refresh) -- the answer of the team after a reconnect
 	end)
-	Players.PlayerAdded:Connect(function(player)
-		task.delay(5, send, player.UserId) -- restore the roster after a reconnect
-	end)
-	Players.PlayerRemoving:Connect(function(player)
+	Players.PlayerRemoving:Connect(function(player: Player)
 		limiter:clear(player)
-		invites[player.UserId] = nil
-		local userId = player.UserId
-		local alliance = allianceOf[userId]
-		task.delay(CONFIG.DisconnectGrace, function()
-			if allianceOf[userId] == alliance and not Players:GetPlayerByUserId(userId) then
-				remove(userId)
-			end
-		end)
 	end)
 end
 

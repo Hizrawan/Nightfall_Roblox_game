@@ -50,9 +50,9 @@ function MissionUI.Start()
 	}, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, Locale.get("menu.mission"), "left", 1, 0)
-	toggle.ZIndex = 10
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.mission"), "Mission")
 	local dot = UIKit.make("Frame", {
+		Name = "Dot",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -4, 0, 4),
 		Size = UDim2.fromOffset(12, 12),
@@ -60,7 +60,7 @@ function MissionUI.Start()
 		Visible = false,
 		ZIndex = 2,
 	}, toggle)
-	UIKit.corner(dot, UDim.new(1, 0))
+	UIKit.corner(dot, UIKit.RADIUS_PILL)
 	UIKit.stroke(dot, UIKit.COLOR_GOLD_BRIGHT, 1, 0.2)
 
 	local closePanel: () -> () = function() end
@@ -81,7 +81,7 @@ function MissionUI.Start()
 	end
 
 	UIKit.flourishTitle(panel, Locale.get("menu.mission"), {
-		Position = UDim2.fromOffset(36, 2),
+		Position = UDim2.fromOffset(2, 2),
 		Size = UDim2.new(1, -72, 0, 32),
 	})
 
@@ -141,7 +141,7 @@ function MissionUI.Start()
 	end
 
 	local function header(text: string): any
-		return UIKit.makeLabel(string.upper(text), list, {
+		return UIKit.makeLabel(text, list, {
 			Size = UDim2.new(1, 0, 0, 30),
 			Font = UIKit.FONT_DISPLAY,
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
@@ -215,18 +215,18 @@ function MissionUI.Start()
 			Size = UDim2.fromOffset(120, height),
 			BorderSizePixel = 0,
 			TextColor3 = UIKit.COLOR_TEXT,
-			TextSize = 14,
+			TextSize = 16,
 			Font = UIKit.FONT_STRONG,
 			AutoButtonColor = false,
 			Text = "",
 		}, card)
-		UIKit.corner(button, UIKit.RADIUS_PILL)
+		UIKit.corner(button, UIKit.RADIUS_MD)
 		if mission.claimed then
-			button.Text = "DIKLAIM"
+			button.Text = "Diklaim"
 			button.BackgroundColor3 = COLOR_OFF
 			button.TextColor3 = UIKit.COLOR_MUTED
 		elseif done then
-			button.Text = "KLAIM"
+			button.Text = "Klaim"
 			button.BackgroundColor3 = Color3.new(1, 1, 1)
 			button.TextColor3 = UIKit.COLOR_TEXT_DARK
 			UIKit.goldGradient(button, 90)
@@ -237,7 +237,7 @@ function MissionUI.Start()
 				claimRemote:FireServer(scope, mission.missionId)
 			end)
 		elseif scope == "Daily" and not carried and state.rerollUsedDay ~= state.dayKey then
-			button.Text = "GANTI (1x)"
+			button.Text = "Ganti (1x)"
 			button.BackgroundColor3 = COLOR_ARCANE_DEEP
 			button.TextColor3 = Color3.fromRGB(232, 244, 255)
 			UIKit.stroke(button, UIKit.COLOR_ARCANE, 1, 0.45)
@@ -252,7 +252,7 @@ function MissionUI.Start()
 				rerollRemote:FireServer(mission.missionId)
 			end)
 		else
-			button.Text = "BERJALAN"
+			button.Text = "Berjalan"
 			button.BackgroundColor3 = COLOR_OFF
 			button.TextColor3 = UIKit.COLOR_MUTED
 		end

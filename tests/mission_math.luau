@@ -398,7 +398,7 @@ do
 		"match: monster filter",
 		MissionMath.Matches(
 			BY_ID.HuntStalkers,
-			{ kind = "Monster", amount = 1, defId = "NightStalker" }
+			{ kind = "Monster", amount = 1, defId = "FeralLynx" }
 		)
 	)
 	check(

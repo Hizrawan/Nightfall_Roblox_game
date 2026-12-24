@@ -8,12 +8,12 @@ export type Rarity = "Common" | "Uncommon" | "Rare"
 
 export type ItemDef = {
 	Id: string,
-	Kind: "Resource" | "Tool" | "Weapon" | "Placeable",
+	Kind: "Resource" | "Tool" | "Weapon" | "Armor" | "Placeable",
 	StackSize: number, -- 1 for non-stackable items
 	Rarity: Rarity,
 	ToolClass: string?, -- "Axe" | "Pickaxe" (tools only)
 	Tier: number?, -- tool tier (tools only)
-	MaxDurability: number?, -- tools and weapons
+	MaxDurability: number?, -- tools, weapons and armor
 	StationType: string?, -- "Campfire" | "Workbench": placeable as a crafting station (M5 stand-in)
 }
 
@@ -21,6 +21,8 @@ local ITEMS: { [string]: ItemDef } = {
 	Wood = { Id = "Wood", Kind = "Resource", StackSize = 50, Rarity = "Common" },
 	Stone = { Id = "Stone", Kind = "Resource", StackSize = 50, Rarity = "Common" },
 	Fiber = { Id = "Fiber", Kind = "Resource", StackSize = 50, Rarity = "Common" },
+	-- From animals and lynxes: the reason to hunt. Straps for armor and grips.
+	Hide = { Id = "Hide", Kind = "Resource", StackSize = 30, Rarity = "Common" },
 	Food = { Id = "Food", Kind = "Resource", StackSize = 10, Rarity = "Common" },
 	Water = { Id = "Water", Kind = "Resource", StackSize = 5, Rarity = "Common" },
 	Scrap = { Id = "Scrap", Kind = "Resource", StackSize = 30, Rarity = "Common" },
@@ -108,6 +110,35 @@ local ITEMS: { [string]: ItemDef } = {
 		StackSize = 1,
 		Rarity = "Common",
 		MaxDurability = 60,
+	},
+	IronSpear = {
+		Id = "IronSpear",
+		Kind = "Weapon",
+		StackSize = 1,
+		Rarity = "Uncommon",
+		MaxDurability = 120,
+	},
+	-- Armor (ArmorConfig holds what it blocks). Durability = hits it survives.
+	WoodArmor = {
+		Id = "WoodArmor",
+		Kind = "Armor",
+		StackSize = 1,
+		Rarity = "Common",
+		MaxDurability = 40,
+	},
+	StoneArmor = {
+		Id = "StoneArmor",
+		Kind = "Armor",
+		StackSize = 1,
+		Rarity = "Uncommon",
+		MaxDurability = 70,
+	},
+	IronArmor = {
+		Id = "IronArmor",
+		Kind = "Armor",
+		StackSize = 1,
+		Rarity = "Rare",
+		MaxDurability = 120,
 	},
 	-- Trial ranged weapon + its ammo (GDD "Bow + Arrow"; ammo is a plain resource, never gathered
 	-- from nodes, only crafted). PROPOSED stats.

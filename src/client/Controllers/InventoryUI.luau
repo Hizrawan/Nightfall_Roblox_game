@@ -1,278 +1,236 @@
 --!strict
--- InventoryUI: hotbar (always visible in a session), bag panel (button or B key) and the
--- gather toast ("+3 Wood", "Bag is full."). Display only: it renders InventoryController state.
---
--- The hotbar is a fantasy action bar: dark glass slots with rarity strips, a key number chip,
--- item name, stack count badge and a bright gold rim on the held slot. Clicking a slot (or
--- pressing 1-5) equips it, the server confirms through InventoryChanged and the equipped slot
--- turns gold and stays held in hand (CombatAnim.SetHeld). Clicking the equipped slot puts it away.
+-- InventoryUI: the hotbar (always there in a session) and the bag (button or B). Items are pictures; one click
+-- does the obvious thing: hold a tool, wear armor, eat, drink, bandage, put a station down. Display only: it
+-- renders InventoryController state and sends requests, the server decides.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local ArmorConfig = require(ReplicatedStorage.Shared.ArmorConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CombatAnim = require(script.Parent.CombatAnim)
+local CraftingController = require(script.Parent.CraftingController)
+local BuildController = require(script.Parent.BuildController)
+local HudKit = require(script.Parent.HudKit)
 local InventoryController = require(script.Parent.InventoryController)
+local ItemIcon = require(script.Parent.ItemIcon)
 local PhaseController = require(script.Parent.PhaseController)
 local ResourceController = require(script.Parent.ResourceController)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 local make = UIKit.make
 
-local TOAST_DURATION = 2
-local SLOT_SIZE = 58 -- >= 44 px touch target (GDD Bab 16)
-local BAG_COLUMNS = 5
+local PANEL = "Bag"
 local HOTBAR_SLOTS = 5
-local HOTBAR_GAP = 6
-local SHELF_H = 70
-local SHELF_W = HOTBAR_SLOTS * SLOT_SIZE + (HOTBAR_SLOTS - 1) * HOTBAR_GAP + 20
+local COLUMNS = 5
+local GAP = HudKit.GAP
+local SLOT = HudKit.SLOT
+local HEAD = if UIKit.isTouch() then 76 else 50 -- the close button is bigger on touch
+local ARMOR_W = 104 -- left column of the bag
+local CONSUMABLES: { [string]: boolean } = { Food = true, Water = true, Bandage = true }
 
 local root: any
-local hotbarFrame: any
-local bagPanel: any
+local bag: any
 local bagGrid: any
-local toastLabel: any
-local toastUntil = 0
-local hotbarSlots: { [number]: any } = {}
-local selectRemote: RemoteEvent
+local armorSlot: any
+local armorLabel: any
+local hintLabel: any
+local hotbar: { any } = {}
+local bagSlots: { any } = {}
+local lastSelected = 0
 
 local InventoryUI = {}
 
--- Only tools and weapons are worth holding in hand; everything else (resources, placeables)
--- equips for the HUD but shows no prop.
-local function heldItemId(itemId: string?): string?
-	if not itemId then
-		return nil
-	end
-	local def = ItemConfig.Get(itemId)
-	if not def then
-		return nil
-	end
-	return if def.Kind == "Tool" or def.Kind == "Weapon" then itemId else nil
-end
-
-local function makeSlot(parent: Instance, order: number, isHotbar: boolean): any
+local function makeSlot(parent: Instance, order: number, key: string?): any
 	local slot = make("TextButton", {
 		LayoutOrder = order,
-		Size = UDim2.fromOffset(SLOT_SIZE, SLOT_SIZE),
+		Size = UDim2.fromOffset(SLOT, SLOT),
 		BackgroundColor3 = UIKit.COLOR_CARD,
+		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
 		Text = "",
 	}, parent)
-	UIKit.corner(slot, 11)
-	UIKit.stroke(slot, UIKit.COLOR_EDGE, 1, 0.35)
-
-	-- Soft top highlight so the slot reads as a polished gem socket.
-	local gloss = make("Frame", {
-		Name = "Gloss",
-		Position = UDim2.fromOffset(1, 1),
-		Size = UDim2.new(1, -2, 0, 22),
-		BackgroundColor3 = Color3.fromRGB(160, 190, 255),
-		BackgroundTransparency = 0.94,
-		BorderSizePixel = 0,
-		Active = false,
-	}, slot)
-	UIKit.corner(gloss, 9)
-
-	-- Key number chip in the top-left corner.
-	local keyChip = make("TextLabel", {
-		Name = "KeyChip",
-		Text = tostring(order),
-		Position = UDim2.fromOffset(3, 3),
-		Size = UDim2.fromOffset(16, 15),
-		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
-		BackgroundTransparency = 0.05,
-		BorderSizePixel = 0,
-		Font = UIKit.FONT_STRONG,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextSize = 10,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-	}, slot)
-	UIKit.corner(keyChip, 5)
-	UIKit.stroke(keyChip, UIKit.COLOR_TRIM, 1, 0.55)
-
-	-- Stack count badge in the top-right corner.
-	local qtyChip = make("Frame", {
-		Name = "QtyChip",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -3, 0, 3),
-		Size = UDim2.fromOffset(26, 14),
-		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
-		BackgroundTransparency = 0.02,
-		BorderSizePixel = 0,
-		Visible = false,
-	}, slot)
-	UIKit.corner(qtyChip, 6)
-	UIKit.stroke(qtyChip, UIKit.COLOR_GOLD_DEEP, 1, 0.4)
-	make("TextLabel", {
-		Name = "QtyLabel",
-		Text = "",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Font = UIKit.FONT_STRONG,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextSize = 9,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-	}, qtyChip)
-
-	-- Item name centred under the chips.
-	local nameLabel = make("TextLabel", {
-		Name = "NameLabel",
-		Text = "",
-		Position = UDim2.fromOffset(3, 17),
-		Size = UDim2.new(1, -6, 1, -23),
-		BackgroundTransparency = 1,
-		Font = UIKit.FONT_MEDIUM,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextScaled = true,
+	UIKit.corner(slot, 10)
+	UIKit.stroke(slot, UIKit.COLOR_EDGE, 1, 0.4)
+	ItemIcon.new(slot, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.86, 0.86),
+		ZIndex = 2,
+	})
+	-- Only for an item without a model.
+	local fallback = UIKit.makeLabel("", slot, {
+		Name = "Fallback",
+		Position = UDim2.fromOffset(4, 14),
+		Size = UDim2.new(1, -8, 1, -28),
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-	}, slot)
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 11, MinTextSize = 7 }, nameLabel)
-
-	-- Thin rarity strip along the bottom edge.
-	local rarity = make("Frame", {
-		Name = "RarityStrip",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 1, -2),
-		Size = UDim2.new(0.55, 0, 0, 2),
-		BackgroundColor3 = UIKit.COLOR_MUTED,
+	})
+	make("UITextSizeConstraint", { MaxTextSize = 11 }, fallback)
+	HudKit.countLabel(slot)
+	-- Durability: a thin line that shortens and turns red.
+	local wear = make("Frame", {
+		Name = "Wear",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 7, 1, -4),
+		Size = UDim2.new(1, -14, 0, 3),
+		BackgroundColor3 = UIKit.COLOR_SUCCESS,
 		BorderSizePixel = 0,
 		Visible = false,
+		ZIndex = 3,
 	}, slot)
-	UIKit.corner(rarity, 2)
-
-	slot:SetAttribute("Order", order)
-	slot:SetAttribute("Hotbar", isHotbar)
+	UIKit.corner(wear, 2)
+	if key then
+		HudKit.keyChip(slot, key)
+	end
 	UIKit.hover(slot, UIKit.COLOR_CARD, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
 	return slot
 end
 
--- Gold = held in hand; anything else = not in use.
-local function applySelection(slot: any, selected: boolean)
-	slot.BackgroundColor3 = if selected then Color3.fromRGB(58, 48, 32) else UIKit.COLOR_CARD
+local function fillSlot(slot: any, stack: Types.ItemStack | false)
+	local id = if stack then stack.id else nil
+	local drawn = ItemIcon.set(slot.Icon, id)
+	slot.Fallback.Text = if id and not drawn then Locale.get("item." .. id) else ""
+	slot.Count.Text = if stack and stack.qty > 1 then tostring(stack.qty) else ""
+	local def = if id then ItemConfig.Get(id) else nil
+	local share = 1
+	if stack and stack.durability and def and def.MaxDurability then
+		share = math.clamp(stack.durability / def.MaxDurability, 0, 1)
+	end
+	slot.Wear.Visible = share < 1
+	slot.Wear.Size = UDim2.new(share, -14 * share, 0, 3)
+	slot.Wear.BackgroundColor3 = UIKit.COLOR_DANGER:Lerp(UIKit.COLOR_SUCCESS, share)
+end
+
+local function highlight(slot: any, on: boolean)
 	local stroke = slot:FindFirstChildOfClass("UIStroke")
-	if stroke then
-		stroke.Color = if selected then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_EDGE
-		stroke.Thickness = if selected then UIKit.STROKE_SELECTED else UIKit.STROKE
-		stroke.Transparency = if selected then 0 else 0.35
-	end
-	local keyChip = slot:FindFirstChild("KeyChip")
-	if keyChip and keyChip:IsA("TextLabel") then
-		keyChip.TextColor3 = if selected
-			then Color3.fromRGB(255, 250, 235)
-			else UIKit.COLOR_GOLD_BRIGHT
-		keyChip.BackgroundColor3 = if selected
-			then UIKit.COLOR_ACCENT_DEEP
-			else UIKit.COLOR_PANEL_DEEP
-	end
+	stroke.Color = if on then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_EDGE
+	stroke.Thickness = if on then 2.5 else 1
+	stroke.Transparency = if on then 0 else 0.4
 end
 
-local function renderSlotContent(slot: any, stack: Types.ItemStack | false)
-	local nameLabel = slot:FindFirstChild("NameLabel")
-	local qtyChip = slot:FindFirstChild("QtyChip")
-	local rarity = slot:FindFirstChild("RarityStrip")
-	if not (nameLabel and qtyChip and rarity) then
-		return
+local function describe(id: string): string
+	local name = Locale.get("item." .. id)
+	local armor = ArmorConfig.Get(id)
+	if armor then
+		return `{name}  -{math.round(armor.Reduction * 100)}% damage`
 	end
-	if not stack then
-		nameLabel.Text = ""
-		qtyChip.Visible = false
-		rarity.Visible = false
-		return
-	end
-	nameLabel.Text = Locale.get("item." .. stack.id)
-	if stack.qty > 1 then
-		qtyChip.Visible = true
-		local qtyLabel = qtyChip:FindFirstChild("QtyLabel")
-		if qtyLabel and qtyLabel:IsA("TextLabel") then
-			qtyLabel.Text = "x" .. tostring(stack.qty)
-		end
+	return name
+end
+
+local function useItem(def: ItemConfig.ItemDef)
+	if CONSUMABLES[def.Id] then
+		Remotes.get("ConsumeItem"):FireServer(def.Id)
+	elseif def.StationType then
+		CraftingController.PlaceStation(def.Id)
+	elseif def.Id == "ClaimFlag" then
+		UIState.set("panel", "Base")
 	else
-		qtyChip.Visible = false
+		HudKit.message(describe(def.Id))
 	end
-	local def = ItemConfig.Get(stack.id)
-	rarity.Visible = true
-	rarity.BackgroundColor3 = UIKit.rarityColor(if def then def.Rarity else "Common")
 end
 
-local function equip(index: number)
-	selectRemote:FireServer(index)
+local function useBagSlot(index: number)
+	local stack = InventoryController.GetState().slots[index]
+	local def = if stack then ItemConfig.Get(stack.id) else nil
+	if not def then
+		return
+	end
+	if def.Kind == "Armor" or def.Kind == "Tool" or def.Kind == "Weapon" then
+		Remotes.get("EquipFromBag"):FireServer(index)
+	else
+		useItem(def)
+	end
 end
 
-local function renderInventory()
+local function toggleHotbar(index: number)
 	local state = InventoryController.GetState()
-	-- L12: the bag can be larger than 20 slots (Forager). Add or remove slot labels to match.
-	local capacity = if state.capacity > 0 then state.capacity else 20
-	local existing = 0
-	for _, child in bagGrid:GetChildren() do
-		if child:IsA("GuiObject") then
-			if child.LayoutOrder > capacity then
-				child:Destroy()
-			else
-				existing += 1
-			end
-		end
+	local stack = state.hotbar[index]
+	local def = if stack then ItemConfig.Get(stack.id) else nil
+	if def and def.Kind == "Placeable" then
+		useItem(def)
+	elseif def then
+		Remotes.get("HotbarSelect"):FireServer(if state.selected == index then 0 else index)
 	end
-	for index = existing + 1, capacity do
-		makeSlot(bagGrid, index, false)
-	end
-	local rows = math.ceil(capacity / BAG_COLUMNS)
-	local gridWidth = BAG_COLUMNS * SLOT_SIZE + (BAG_COLUMNS - 1) * 6
-	bagPanel.Size = UDim2.fromOffset(gridWidth + 20, rows * (SLOT_SIZE + 6) + 46)
+end
 
-	local selected = state.selected or 0
-	for index = 1, HOTBAR_SLOTS do
-		local slot = hotbarSlots[index]
-		if slot then
-			local stack = state.hotbar[index] or false
-			renderSlotContent(slot, stack)
-			applySelection(slot, selected == index and stack ~= false)
-		end
+local function addBagSlot(index: number)
+	local slot = makeSlot(bagGrid, index)
+	bagSlots[index] = slot
+	slot.Activated:Connect(function()
+		useBagSlot(index)
+	end)
+	slot.MouseEnter:Connect(function()
+		local stack = InventoryController.GetState().slots[index]
+		hintLabel.Text = if stack then describe(stack.id) else Locale.get("inv.hint")
+	end)
+end
+
+local function render()
+	local state = InventoryController.GetState()
+	-- L12: the bag can grow (Forager).
+	local capacity = if state.capacity > 0 then state.capacity else 20
+	for index = #bagSlots, capacity + 1, -1 do
+		bagSlots[index]:Destroy()
+		bagSlots[index] = nil
 	end
-	for _, child in bagGrid:GetChildren() do
-		if child:IsA("GuiObject") then
-			local stack = state.slots[child.LayoutOrder] or false
-			renderSlotContent(child, stack)
-			applySelection(child, false)
-		end
+	for index = #bagSlots + 1, capacity do
+		addBagSlot(index)
 	end
+	local rows = math.ceil(capacity / COLUMNS)
+	bag.Size =
+		UDim2.fromOffset(ARMOR_W + COLUMNS * (SLOT + GAP) + 26, rows * (SLOT + GAP) + HEAD + 34)
+
+	for index, slot in hotbar do
+		fillSlot(slot, state.hotbar[index] or false)
+		highlight(slot, state.selected == index)
+	end
+	for index, slot in bagSlots do
+		fillSlot(slot, state.slots[index] or false)
+	end
+	local armor = state.armor
+	fillSlot(armorSlot, armor)
+	highlight(armorSlot, armor ~= false)
+	local spec = if armor then ArmorConfig.Get(armor.id) else nil
+	armorLabel.Text = if spec
+		then Locale.format("inv.armorOn", math.round(spec.Reduction * 100))
+		else Locale.get("inv.armorNone")
 
 	-- The held tool follows the server's selection (local player only).
-	local heldStack = if selected > 0 then state.hotbar[selected] else false
-	CombatAnim.SetHeld(heldItemId(if heldStack then heldStack.id else nil))
+	local held = if state.selected > 0 then state.hotbar[state.selected] else false
+	local def = if held then ItemConfig.Get(held.id) else nil
+	CombatAnim.SetHeld(
+		if held and def and (def.Kind == "Tool" or def.Kind == "Weapon") then held.id else nil
+	)
+	if held and state.selected ~= lastSelected then
+		HudKit.message(describe(held.id), false, 1.2)
+	end
+	lastSelected = state.selected
+end
+
+local function setBag(open: boolean)
+	bag.Visible = open and root.Visible
+	if bag.Visible then
+		hintLabel.Text = Locale.get("inv.hint")
+		UIState.set("panel", PANEL)
+	end
 end
 
 local function renderVisibility()
-	local show = PhaseController.GetSessionState() == "InSession"
-	root.Visible = show
-	if not show then
-		bagPanel.Visible = false
+	root.Visible = PhaseController.GetSessionState() == "InSession"
+	if not root.Visible then
+		bag.Visible = false
 	end
 end
 
-local function showToast(text: string, isError: boolean)
-	toastLabel.Text = text
-	toastLabel.TextColor3 = if isError then UIKit.COLOR_ERROR else UIKit.COLOR_GOLD_BRIGHT
-	toastLabel.Visible = true
-	toastUntil = os.clock() + TOAST_DURATION
-end
-
-local function toggleBag()
-	bagPanel.Visible = not bagPanel.Visible
-end
-
 local function build()
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local gui = make("ScreenGui", {
 		Name = "RAXInventory",
 		ResetOnSpawn = false,
@@ -280,190 +238,131 @@ local function build()
 		DisplayOrder = 4,
 	}, nil)
 	UIKit.applyScale(gui)
-	root = make(
-		"Frame",
-		{ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false },
-		gui
-	)
+	root = make("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, gui)
 
-	-- Glass shelf behind the hotbar slots so they read as one ornate action bar.
 	local shelf = make("Frame", {
-		Name = "HotbarShelf",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -10),
-		Size = UDim2.fromOffset(SHELF_W, SHELF_H),
-		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.2,
-		BorderSizePixel = 0,
-	}, root)
-	UIKit.glassBody(shelf)
-	UIKit.corner(shelf, 16)
-	UIKit.goldStroke(shelf, 1.2, 0.4)
-	local shelfSheen = make("Frame", {
-		Position = UDim2.fromOffset(2, 2),
-		Size = UDim2.new(1, -4, 0, 16),
-		BackgroundColor3 = Color3.fromRGB(160, 190, 255),
-		BackgroundTransparency = 0.94,
-		BorderSizePixel = 0,
-		Active = false,
-	}, shelf)
-	UIKit.corner(shelfSheen, 12)
-
-	-- Hotbar slots: bottom centre, lifted 6 px inside the shelf.
-	hotbarFrame = make("Frame", {
 		Name = "Hotbar",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -16),
-		Size = UDim2.fromOffset(HOTBAR_SLOTS * (SLOT_SIZE + HOTBAR_GAP) - HOTBAR_GAP, SLOT_SIZE),
-		BackgroundTransparency = 1,
+		Position = UDim2.new(0.5, 0, 1, -HudKit.BOTTOM),
+		Size = UDim2.fromOffset(HudKit.BAR_W, HudKit.BAR_H),
+		BackgroundColor3 = UIKit.COLOR_PANEL,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
 	}, root)
-	make("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		Padding = UDim.new(0, HOTBAR_GAP),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		VerticalAlignment = Enum.VerticalAlignment.Center,
-	}, hotbarFrame)
+	HudKit.Shelf = shelf
+	UIKit.corner(shelf, 14)
+	UIKit.goldStroke(shelf, 1.2, 0.35)
+	UIKit.hList(shelf, GAP, { HorizontalAlignment = Enum.HorizontalAlignment.Center })
 	for index = 1, HOTBAR_SLOTS do
-		local slot = makeSlot(hotbarFrame, index, true)
-		hotbarSlots[index] = slot
+		local slot = makeSlot(shelf, index, tostring(index))
+		hotbar[index] = slot
+		HudKit.Buttons["Slot" .. index] = slot
 		slot.Activated:Connect(function()
-			local state = InventoryController.GetState()
-			local stack = state.hotbar[index] or false
-			if not stack then
-				return
-			end
-			equip(if (state.selected or 0) == index then 0 else index)
+			toggleHotbar(index)
 		end)
 	end
 
-	-- Bag button: right of the shelf.
-	local bagButton = make("TextButton", {
-		Name = "BagButton",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0.5, SHELF_W / 2 + 8, 1, -24),
-		Size = UDim2.fromOffset(58, 42),
-		BackgroundColor3 = UIKit.COLOR_CARD,
-		BorderSizePixel = 0,
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextScaled = true,
-		AutoButtonColor = false,
-		Text = string.upper(Locale.get("inv.toggle")) .. " [B]",
-	}, root)
-	UIKit.plaque(bagButton)
-	UIKit.hover(bagButton, UIKit.COLOR_PANEL, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
-	make("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 8 }, bagButton)
-	bagButton.Activated:Connect(toggleBag)
+	local button = HudKit.button(root, "BagButton", "LootBag", "B", function()
+		setBag(not bag.Visible)
+	end)
+	HudKit.place(button, "right", 0)
 
-	-- Bag panel: ornate glass panel above the hotbar.
-	local gridWidth = BAG_COLUMNS * SLOT_SIZE + (BAG_COLUMNS - 1) * 6
-	bagPanel = make("Frame", {
-		Name = "BagPanel",
+	bag = make("Frame", {
+		Name = "Bag",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -SHELF_H - 18),
-		Size = UDim2.fromOffset(gridWidth + 20, 4 * (SLOT_SIZE + 6) + 46),
+		Position = UDim2.new(0.5, 0, 1, -HudKit.MESSAGE_Y - 34),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.04,
 		BorderSizePixel = 0,
 		Visible = false,
-	}, root)
-	UIKit.gilded(bagPanel)
-	UIKit.makeLabel(string.upper(Locale.get("inv.title")), bagPanel, {
-		Position = UDim2.fromOffset(14, 8),
-		Size = UDim2.new(1, -28, 0, 22),
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextSize = 17,
+	}, HudKit.panelGui("RAXBag"))
+	UIKit.gilded(bag)
+	UIKit.heading(bag, Locale.get("inv.title"), {
+		Position = UDim2.fromOffset(16, 10),
+		Size = UDim2.new(1, -80, 0, 26),
 	})
-	local divider = make("Frame", {
-		BackgroundColor3 = UIKit.COLOR_TRIM,
-		BackgroundTransparency = 0.35,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(10, 34),
-		Size = UDim2.new(1, -20, 0, 1),
-	}, bagPanel)
-	UIKit.make("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.5, 0),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, divider)
+	local close = UIKit.closeButton(bag, function()
+		setBag(false)
+	end)
+	close.AnchorPoint = Vector2.new(1, 0)
+	close.Position = UDim2.new(1, -8, 0, 8)
+
+	-- Worn armor on the left.
+	armorSlot = makeSlot(bag, 0)
+	armorSlot.Size = UDim2.fromOffset(84, 96)
+	armorSlot.Position = UDim2.fromOffset(14, HEAD)
+	armorSlot.Activated:Connect(function()
+		Remotes.get("EquipFromBag"):FireServer(0)
+	end)
+	armorLabel = UIKit.makeLabel("", bag, {
+		Position = UDim2.fromOffset(10, HEAD + 100),
+		Size = UDim2.fromOffset(92, 52),
+		TextScaled = false,
+		TextSize = 12,
+		TextWrapped = true,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
+
 	bagGrid = make("Frame", {
-		Position = UDim2.fromOffset(10, 42),
-		Size = UDim2.new(1, -20, 1, -50),
+		Position = UDim2.fromOffset(ARMOR_W + 10, HEAD),
+		Size = UDim2.new(1, -ARMOR_W - 20, 1, -HEAD - 26),
 		BackgroundTransparency = 1,
-	}, bagPanel)
+	}, bag)
 	make("UIGridLayout", {
-		CellSize = UDim2.fromOffset(SLOT_SIZE, SLOT_SIZE),
-		CellPadding = UDim2.fromOffset(6, 6),
+		CellSize = UDim2.fromOffset(SLOT, SLOT),
+		CellPadding = UDim2.fromOffset(GAP, GAP),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, bagGrid)
-	for index = 1, 20 do
-		makeSlot(bagGrid, index, false)
-	end
+	hintLabel = UIKit.makeLabel("", bag, {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, ARMOR_W + 10, 1, -8),
+		Size = UDim2.new(1, -ARMOR_W - 20, 0, 18),
+		TextScaled = false,
+		TextSize = 13,
+		TextColor3 = UIKit.COLOR_MUTED,
+	})
 
-	-- Toast: above the hotbar shelf.
-	toastLabel = make("TextLabel", {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -SHELF_H - 16),
-		Size = UDim2.fromOffset(320, 30),
-		Text = "",
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		Font = UIKit.FONT_TITLE,
-		TextSize = 16,
-		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
-		BackgroundTransparency = 0.08,
-		Visible = false,
-	}, root)
-	UIKit.corner(toastLabel, 14)
-	UIKit.goldStroke(toastLabel, 1, 0.4)
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 10 }, toastLabel)
-	toastLabel.ZIndex = 5
-
-	gui.Parent = playerGui
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
 function InventoryUI.Start()
-	selectRemote = Remotes.get("HotbarSelect")
 	build()
-
-	InventoryController.Changed:Connect(renderInventory)
+	InventoryController.Changed:Connect(render)
 	PhaseController.SessionChanged:Connect(renderVisibility)
 	ResourceController.Feedback:Connect(function(payload: Types.GatherFeedbackPayload)
-		showToast(ResourceController.Describe(payload), not payload.ok)
+		HudKit.message(ResourceController.Describe(payload), not payload.ok)
 	end)
-
+	UIState.Changed:Connect(function(key: string, value: any)
+		if key == "panel" and value ~= PANEL then
+			bag.Visible = false
+		end
+	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if processed then
+		if processed or not root.Visible then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.B then
-			toggleBag()
+			setBag(not bag.Visible)
 			return
 		end
-		-- 1-5 equip the matching hotbar slot; the same key again puts the tool away.
-		local number = input.KeyCode.Name
-		if #number == 1 and number >= "1" and number <= "5" then
-			local index = tonumber(number) :: number
-			local state = InventoryController.GetState()
-			local stack = state.hotbar[index] or false
-			if not stack then
-				return
-			end
-			equip(if (state.selected or 0) == index then 0 else index)
+		local index = input.KeyCode.Value - Enum.KeyCode.One.Value + 1
+		if index >= 1 and index <= HOTBAR_SLOTS and not BuildController.IsActive() then
+			toggleHotbar(index)
 		end
 	end)
-
-	RunService.Heartbeat:Connect(function()
-		if toastLabel.Visible and os.clock() >= toastUntil then
-			toastLabel.Visible = false
-		end
+	-- The pictures can arrive after the first snapshot.
+	task.spawn(function()
+		local icons = ReplicatedStorage:WaitForChild("ItemIcons")
+		task.wait(1)
+		render()
+		ContentProvider:PreloadAsync({ icons, ReplicatedStorage:FindFirstChild("WeaponModels") })
 	end)
-
-	renderInventory()
+	render()
 	renderVisibility()
 end
 

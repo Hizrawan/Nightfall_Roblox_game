@@ -12,25 +12,16 @@ local DailyRewardConfig = require(ReplicatedStorage.Shared.DailyRewardConfig)
 local DailyRewardMath = require(ReplicatedStorage.Shared.DailyRewardMath)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local DailyRewardController = require(script.Parent.DailyRewardController)
+local ItemIcon = require(script.Parent.ItemIcon)
 local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
 local PANEL = "DailyReward"
 local CARD_W = 80
-local CARD_H = 174
+local CARD_H = 148
 local CARD_GAP = 8
-local ROW_Y = 150
-
-local ICON_GLYPHS: { [string]: string } = {
-	Gold = "$",
-	Shard = "*",
-	Key = "K",
-	Potion = "+",
-	Ore = "O",
-	Banner = "B",
-	Chest = "C",
-}
+local ROW_Y = 68
 
 local COLOR_CLAIMED = Color3.fromRGB(34, 63, 52)
 local COLOR_CLAIMED_EDGE = Color3.fromRGB(98, 170, 128)
@@ -79,7 +70,7 @@ function DailyRewardUI.Start()
 	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, Locale.get("menu.daily"), "right", 1, 0)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.daily"), "Daily")
 	local toggleDot = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -5, 0, 5),
@@ -92,90 +83,29 @@ function DailyRewardUI.Start()
 	UIKit.corner(toggleDot, UIKit.RADIUS_PILL)
 	UIKit.stroke(toggleDot, UIKit.COLOR_PANEL_DEEP, 1, 0.2)
 
-	-- Main panel: deep slate body, bronze-gold double rim, horned corner ornaments.
 	local panel = UIKit.make("Frame", {
 		Name = "DailyRewardPanel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(660, 496),
+		Size = UDim2.fromOffset(680, 404),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 2,
 	}, gui)
 	UIKit.panelChrome(panel, 14)
-	UIKit.gradient(panel, Color3.fromRGB(29, 44, 52), Color3.fromRGB(16, 26, 32), 90)
 
 	local closeButton = UIKit.closeButton(panel, function() end)
 	closeButton.AnchorPoint = Vector2.new(1, 0)
 	closeButton.Position = UDim2.new(1, 0, 0, 0)
 	closeButton.ZIndex = 5
 
-	-- Crest: round gold emblem with the 7-day cycle number.
-	local crest = UIKit.make("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 8),
-		Size = UDim2.fromOffset(48, 48),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BorderSizePixel = 0,
-		ZIndex = 3,
-	}, panel)
-	UIKit.corner(crest, UIKit.RADIUS_PILL)
-	UIKit.goldGradient(crest, 90)
-	UIKit.stroke(crest, UIKit.COLOR_GOLD_BRIGHT, 2, 0.05)
-	UIKit.makeLabel("7", crest, {
-		Size = UDim2.fromScale(1, 1),
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_TEXT_DARK,
-		TextSize = 28,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextScaled = false,
-		ZIndex = 4,
-	})
-
-	local title = UIKit.makeLabel("HADIAH HARIAN", panel, {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 60),
-		Size = UDim2.new(1, -40, 0, 38),
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextSize = 30,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextScaled = false,
-		ZIndex = 3,
-	})
-	UIKit.make("UIStroke", {
-		Color = UIKit.COLOR_PANEL_DEEP,
-		Thickness = 1,
-		Transparency = 0.35,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
-	}, title)
-	local titleGradient = UIKit.make("UIGradient", {
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(252, 232, 184)),
-			ColorSequenceKeypoint.new(0.55, UIKit.COLOR_GOLD),
-			ColorSequenceKeypoint.new(1, UIKit.COLOR_GOLD_DEEP),
-		}),
-		Rotation = 90,
-	}, title)
-	titleGradient.Name = "TitleGradient"
-
-	local subtitle = UIKit.makeLabel("LOGIN TIAP HARI UNTUK HADIAH", panel, {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 98),
-		Size = UDim2.new(1, -40, 0, 18),
-		Font = UIKit.FONT_MEDIUM,
+	UIKit.flourishTitle(panel, "Hadiah harian", { Position = UDim2.fromOffset(2, 0) })
+	local subtitle = UIKit.makeLabel("", panel, {
+		Position = UDim2.fromOffset(8, 32),
+		Size = UDim2.new(1, -16, 0, 22),
 		TextColor3 = UIKit.COLOR_MUTED,
-		TextSize = 12,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextScaled = false,
-	})
-
-	UIKit.flourishTitle(panel, "JALUR HADIAH 7 HARI", {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 122),
-		Size = UDim2.new(1, -64, 0, 18),
-		ZIndex = 3,
+		TextSize = 15,
 	})
 
 	-- 7 day cards.
@@ -195,12 +125,9 @@ function DailyRewardUI.Start()
 		frame: Frame,
 		stroke: UIStroke,
 		dayLabel: TextLabel,
-		iconBox: Frame,
-		iconLabel: TextLabel,
+		icon: any,
 		amount1: TextLabel,
 		amount2: TextLabel,
-		nameLabel: TextLabel,
-		pill: Frame,
 		stateLabel: TextLabel,
 		badge: Frame,
 	}
@@ -220,94 +147,56 @@ function DailyRewardUI.Start()
 		UIKit.corner(cardFrame, UIKit.RADIUS_MD)
 		local cardStroke = UIKit.stroke(cardFrame, UIKit.COLOR_EDGE, 1, 0.35)
 
-		local dayLabel = UIKit.makeLabel(`HARI {def.Day}`, cardFrame, {
+		local dayLabel = UIKit.makeLabel(`Hari {def.Day}`, cardFrame, {
 			Position = UDim2.new(0, 0, 0, 7),
-			Size = UDim2.new(1, 0, 0, 14),
+			Size = UDim2.new(1, 0, 0, 16),
 			Font = UIKit.FONT_STRONG,
 			TextColor3 = if isGrand then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_GOLD,
-			TextSize = 10,
+			TextSize = 14,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextScaled = false,
 			ZIndex = 5,
 		})
 
-		local iconBox = UIKit.make("Frame", {
+		local icon = ItemIcon.new(cardFrame, {
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 25),
-			Size = UDim2.fromOffset(36, 36),
-			BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
-			BorderSizePixel = 0,
+			Position = UDim2.new(0.5, 0, 0, 28),
+			Size = UDim2.fromOffset(52, 52),
 			ZIndex = 5,
-		}, cardFrame)
-		UIKit.corner(iconBox, UIKit.RADIUS_PILL)
-		UIKit.stroke(iconBox, UIKit.rarityColor(def.ItemRarity), 1.5, 0.2)
-		local iconLabel = UIKit.makeLabel(ICON_GLYPHS[def.Icon] or "?", iconBox, {
-			Size = UDim2.fromScale(1, 1),
-			Font = UIKit.FONT_DISPLAY,
-			TextColor3 = UIKit.rarityColor(def.ItemRarity),
-			TextSize = 20,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextScaled = false,
-			ZIndex = 6,
 		})
 
 		local lines = amountLines(def)
 		local amount1 = UIKit.makeLabel(lines[1] or "", cardFrame, {
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 66),
-			Size = UDim2.new(1, -6, 0, 14),
+			Position = UDim2.new(0.5, 0, 0, 84),
+			Size = UDim2.new(1, -4, 0, 16),
 			Font = UIKit.FONT_STRONG,
 			TextColor3 = UIKit.COLOR_TEXT,
-			TextSize = 11,
+			TextSize = 14,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextScaled = false,
 			ZIndex = 5,
 		})
 		local amount2 = UIKit.makeLabel(lines[2] or "", cardFrame, {
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 80),
-			Size = UDim2.new(1, -6, 0, 14),
+			Position = UDim2.new(0.5, 0, 0, 101),
+			Size = UDim2.new(1, -4, 0, 16),
 			Font = UIKit.FONT_STRONG,
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-			TextSize = 11,
+			TextSize = 14,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextScaled = false,
 			ZIndex = 5,
 			Visible = lines[2] ~= nil,
 		})
 
-		local nameLabel = UIKit.makeLabel(def.ItemName, cardFrame, {
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 97),
-			Size = UDim2.new(1, -8, 0, 26),
-			Font = UIKit.FONT_MEDIUM,
-			TextColor3 = UIKit.rarityColor(def.ItemRarity),
-			TextSize = 9,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			TextWrapped = true,
-			TextScaled = false,
-			ZIndex = 5,
-		})
-
-		local pill = UIKit.pill(
-			cardFrame,
-			DailyRewardConfig.Track[index].ItemRarity,
-			UIKit.rarityColor(def.ItemRarity),
-			{
-				AnchorPoint = Vector2.new(0.5, 1),
-				Position = UDim2.new(0.5, 0, 1, -22),
-				Size = UDim2.fromOffset(64, 14),
-				ZIndex = 5,
-			}
-		)
 		local stateLabel = UIKit.makeLabel("", cardFrame, {
 			AnchorPoint = Vector2.new(0.5, 1),
 			Position = UDim2.new(0.5, 0, 1, -6),
-			Size = UDim2.new(1, -6, 0, 12),
+			Size = UDim2.new(1, -6, 0, 14),
 			Font = UIKit.FONT_STRONG,
 			TextColor3 = UIKit.COLOR_MUTED,
-			TextSize = 8,
+			TextSize = 13,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextScaled = false,
 			ZIndex = 5,
@@ -330,40 +219,37 @@ function DailyRewardUI.Start()
 			frame = cardFrame,
 			stroke = cardStroke,
 			dayLabel = dayLabel,
-			iconBox = iconBox,
-			iconLabel = iconLabel,
+			icon = icon,
 			amount1 = amount1,
 			amount2 = amount2,
-			nameLabel = nameLabel,
-			pill = pill,
 			stateLabel = stateLabel,
 			badge = badge,
 		})
 	end
 
 	-- Streak bar.
-	local streakLabel = UIKit.makeLabel("STREAK: 0 / 7 HARI", panel, {
-		Position = UDim2.fromOffset(18, 344),
-		Size = UDim2.new(0.5, -18, 0, 16),
+	local streakLabel = UIKit.makeLabel("Streak: 0 / 7 hari", panel, {
+		Position = UDim2.fromOffset(18, 244),
+		Size = UDim2.new(0.5, -18, 0, 18),
 		Font = UIKit.FONT_STRONG,
 		TextColor3 = UIKit.COLOR_GOLD,
-		TextSize = 11,
+		TextSize = 14,
 		TextScaled = false,
 		ZIndex = 3,
 	})
 	local countdownLabel = UIKit.makeLabel("", panel, {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -18, 0, 344),
-		Size = UDim2.new(0.5, -18, 0, 16),
+		Position = UDim2.new(1, -18, 0, 244),
+		Size = UDim2.new(0.5, -18, 0, 18),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Font = UIKit.FONT_MEDIUM,
 		TextColor3 = UIKit.COLOR_MUTED,
-		TextSize = 11,
+		TextSize = 14,
 		TextScaled = false,
 		ZIndex = 3,
 	})
 	local bar = UIKit.bar(panel, UIKit.COLOR_GOLD, {
-		Position = UDim2.fromOffset(18, 364),
+		Position = UDim2.fromOffset(18, 266),
 		Size = UDim2.new(1, -36, 0, 10),
 		ZIndex = 3,
 	})
@@ -374,14 +260,14 @@ function DailyRewardUI.Start()
 	UIKit.goldGradient(bar.fill, 0)
 
 	-- Claim button (gold gradient) and the disabled / claimed footer box.
-	local claimButton = UIKit.primaryButton(panel, "KLAIM SEKARANG", nil, {
-		Position = UDim2.fromOffset(18, 386),
+	local claimButton = UIKit.primaryButton(panel, "Klaim sekarang", nil, {
+		Position = UDim2.fromOffset(18, 290),
 		Size = UDim2.new(1, -36, 0, 46),
 		TextSize = 20,
 		ZIndex = 4,
 	})
 	local claimedBox = UIKit.make("Frame", {
-		Position = UDim2.fromOffset(18, 386),
+		Position = UDim2.fromOffset(18, 290),
 		Size = UDim2.new(1, -36, 0, 46),
 		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
 		BorderSizePixel = 0,
@@ -402,11 +288,11 @@ function DailyRewardUI.Start()
 
 	local footer = UIKit.makeLabel("", panel, {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 442),
+		Position = UDim2.new(0.5, 0, 0, 348),
 		Size = UDim2.new(1, -40, 0, 18),
 		Font = UIKit.FONT_MEDIUM,
 		TextColor3 = UIKit.COLOR_MUTED,
-		TextSize = 11,
+		TextSize = 14,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextScaled = false,
 		ZIndex = 3,
@@ -427,12 +313,12 @@ function DailyRewardUI.Start()
 	local function render()
 		local state = payload
 		if not state then
-			subtitle.Text = "LOGIN TIAP HARI UNTUK HADIAH"
-			streakLabel.Text = "STREAK: 0 / 7 HARI"
+			subtitle.Text = "Login tiap hari untuk hadiah"
+			streakLabel.Text = "Streak: 0 / 7 hari"
 			bar.fill.Size = UDim2.fromScale(0, 1)
 			claimButton.Visible = false
 			claimedBox.Visible = true
-			claimedText.Text = "MEMUAT..."
+			claimedText.Text = "Memuat..."
 			toggleDot.Visible = false
 			for _, card in cards do
 				card.frame.BackgroundColor3 = if DailyRewardConfig.ByDay[card.day].GrandPrize
@@ -444,11 +330,8 @@ function DailyRewardUI.Start()
 				card.stateLabel.Text = ""
 				card.badge.Visible = false
 				card.frame.BackgroundTransparency = 0
-				card.iconBox.BackgroundTransparency = 0
-				card.iconLabel.TextTransparency = 0
 				card.amount1.TextTransparency = 0
 				card.amount2.TextTransparency = 0
-				card.nameLabel.TextTransparency = 0
 			end
 			footer.Text = message
 			return
@@ -458,15 +341,15 @@ function DailyRewardUI.Start()
 		local claimedToday = state.claimedToday
 		local canClaim = state.claimable
 		subtitle.Text = if not state.available
-			then "DATA HADIAH BELUM TERSEDIA"
+			then "Data hadiah belum tersedia"
 			elseif
 				claimedToday
-			then `HARI {state.todayDay} DARI {cycle} STREAK - SUDAH DIKLAIM HARI INI`
-			else `HARI {state.todayDay} DARI {cycle} STREAK - LOGIN TIAP HARI UNTUK HADIAH`
+			then `Hari {state.todayDay} dari {cycle} berturut-turut, sudah diklaim hari ini`
+			else `Hari {state.todayDay} dari {cycle} berturut-turut, login tiap hari untuk hadiah`
 
 		local fraction = math.clamp(state.streak / cycle, 0, 1)
 		bar.fill.Size = UDim2.fromScale(fraction, 1)
-		streakLabel.Text = `STREAK: {state.streak} / {cycle} HARI`
+		streakLabel.Text = `Streak: {state.streak} / {cycle} hari`
 		toggleDot.Visible = state.available and state.enabled and canClaim
 
 		for _, card in cards do
@@ -502,13 +385,13 @@ function DailyRewardUI.Start()
 			end
 
 			if isToday and state.available and state.enabled and not isClaimed then
-				card.dayLabel.Text = `HARI {card.day} - HARI INI`
+				card.dayLabel.Text = "Hari ini"
 				card.dayLabel.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
 			elseif isGrand then
-				card.dayLabel.Text = `HARI {card.day}`
+				card.dayLabel.Text = `Hari {card.day}`
 				card.dayLabel.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
 			else
-				card.dayLabel.Text = `HARI {card.day}`
+				card.dayLabel.Text = `Hari {card.day}`
 				card.dayLabel.TextColor3 = if isClaimed
 					then COLOR_CLAIMED_EDGE
 					else UIKit.COLOR_GOLD
@@ -516,49 +399,44 @@ function DailyRewardUI.Start()
 
 			card.badge.Visible = isClaimed
 			if isClaimed then
-				card.stateLabel.Text = "DIKLAIM"
+				card.stateLabel.Text = "Diklaim"
 				card.stateLabel.TextColor3 = COLOR_CLAIMED_EDGE
 			elseif showToday and state.available and canClaim then
-				card.stateLabel.Text = "SIAP"
+				card.stateLabel.Text = "Siap"
 				card.stateLabel.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
 			else
-				card.stateLabel.Text = "TERKUNCI"
+				card.stateLabel.Text = "Terkunci"
 				card.stateLabel.TextColor3 = UIKit.COLOR_MUTED
 			end
 
 			-- Claimed cards fade a little; the icon and labels stay readable.
 			card.frame.BackgroundTransparency = if isClaimed then 0.15 else 0
-			card.iconBox.BackgroundTransparency = 0
-			card.iconLabel.TextTransparency = if state.available then 0 else 0.45
+			card.icon.ImageTransparency = if isClaimed or not state.available then 0.4 else 0
 			card.amount1.TextTransparency = if state.available
 				then (if isClaimed then 0.25 else 0)
 				else 0.5
 			card.amount2.TextTransparency = if state.available
 				then (if isClaimed then 0.25 else 0)
 				else 0.5
-			card.nameLabel.TextTransparency = if state.available
-				then (if isClaimed then 0.25 else 0)
-				else 0.55
-			card.pill.BackgroundTransparency = if isClaimed then 0.25 else 0
 		end
 
 		local pending = DailyRewardController.IsPending()
 		if not state.available then
 			claimButton.Visible = false
 			claimedBox.Visible = true
-			claimedText.Text = "DATA BELUM TERSEDIA"
+			claimedText.Text = "Data belum tersedia"
 		elseif not state.enabled then
 			claimButton.Visible = false
 			claimedBox.Visible = true
-			claimedText.Text = "HADIAH HARIAN DINONAKTIFKAN"
+			claimedText.Text = "Hadiah harian dinonaktifkan"
 		elseif canClaim then
 			claimButton.Visible = true
 			claimedBox.Visible = false
-			claimButton.Text = if pending then "MEMPROSES..." else "KLAIM SEKARANG"
+			claimButton.Text = if pending then "Memproses..." else "Klaim sekarang"
 		else
 			claimButton.Visible = false
 			claimedBox.Visible = true
-			claimedText.Text = "SUDAH DIKLAIM HARI INI"
+			claimedText.Text = "Sudah diklaim hari ini"
 		end
 
 		-- Footer: temporary toast lasts 5 s, then the default hint.
@@ -571,9 +449,7 @@ function DailyRewardUI.Start()
 				then UIKit.COLOR_GOLD_BRIGHT
 				else Color3.fromRGB(255, 156, 146)
 		else
-			footer.Text = if state.available and state.enabled
-				then "Hadiah tidak diberikan otomatis: tekan Klaim."
-				else ""
+			footer.Text = ""
 			footer.TextColor3 = UIKit.COLOR_MUTED
 		end
 
@@ -588,6 +464,20 @@ function DailyRewardUI.Start()
 			countdownLabel.Text = ""
 		end
 	end
+
+	-- The models of the pictures come from the server.
+	task.spawn(function()
+		for _, card in cards do
+			local def = DailyRewardConfig.ByDay[card.day]
+			local id = if def.GrandPrize
+				then "IconDaily"
+				elseif def.Coins then "IconShop"
+				else "IconTutorial"
+			while not ItemIcon.set(card.icon, id) do
+				task.wait(1)
+			end
+		end
+	end)
 
 	local function updateTicking()
 		if tickRunning then
@@ -675,7 +565,6 @@ function DailyRewardUI.Start()
 
 	local function updateLobby()
 		local inLobby = PhaseController.IsLobby()
-		toggle.Visible = inLobby
 		if not inLobby then
 			if panel.Visible then
 				close()

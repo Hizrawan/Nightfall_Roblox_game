@@ -22,14 +22,14 @@ local GameConfig = {
 	},
 
 	Session = {
-		MinDuration = 90 * MINUTE,
-		MaxDuration = 120 * MINUTE, -- placeholder end condition until Flee/CTF/Surrender land
+		DistrictPickSeconds = 25, -- time the team leaders have to choose a district
+		AfterEscapeSeconds = 6, -- the winners see their victory before the session closes
 		EndingDuration = 30, -- seconds between Ending and Wipe (placeholder, not in GDD)
 	},
 
 	Lobby = {
 		MinPlayers = 1, -- DECIDED: allow a solo player to start (GDD Bab 5.2)
-		WaitForPlayers = 4, -- Lobby wait option counts players standing in the start box
+		WaitForPlayers = 24, -- the wait option starts by itself when this many stand in the start box (= District.MaxPlayers)
 		ImmediateCountdownDuration = 10, -- short countdown after choosing immediate start
 		CountdownDuration = 30, -- wait-mode countdown after the required players gather
 	},
@@ -49,11 +49,10 @@ local GameConfig = {
 		CosmeticsMemoryOnly = false, -- Studio only: fresh never-saved cosmetics when the store is unreachable (like ProgressionMemoryOnly)
 		MinPlayers = 1,
 		LobbyCountdown = 30, -- seconds between Start and teleport; lower it for quick tests
-		SessionDuration = 30 * MINUTE, -- short session for testing (GDD Bab 23.4)
+		FreeReviveNow = true, -- Studio only: Revive Now costs nothing
 		GrantStarterTools = false, -- superseded by GameConfig.StarterKit (granted to every player); keep false to avoid duplicates
-		GrantClaimFlag = true, -- one Claim Flag on spawn so M6 can be tested without crafting first
 		GrantStarterMaterials = true, -- test materials so the whole recipe list can be crafted
-		StarterMaterials = { Wood = 60, Stone = 30, Fiber = 20, Scrap = 14 }, -- enough Scrap for both Lv3 Iron tools
+		StarterMaterials = { Wood = 60, Stone = 30, Fiber = 20, Scrap = 24, Hide = 8 }, -- enough for a few Lv3 things
 		SurvivalTimeScale = 1, -- multiplies survival decay speed; 20 = empty in under 2 minutes
 		GrantSurvivalSupplies = true, -- some Food and Water on spawn so eating can be tested
 		GrantBuildingMaterials = true, -- extra raw materials so a small house can be built right away (M7)
@@ -76,7 +75,14 @@ local GameConfig = {
 
 	-- Visual only. Gameplay decisions use server timers, never ClockTime (GDD Bab 10.1).
 	Visual = {
-		LobbyClockTime = 17.6, -- Lighting reset when the session is not running (golden hour over the lobby plaza)
+		LobbyClockTime = 9.25, -- Lighting reset when the session is not running (sun on the front of the dragon gate)
+		-- Lobby music, played in this order (Creator Store, APM; free). Volume 0 turns it off.
+		LobbyMusic = {
+			"rbxassetid://1836710096",
+			"rbxassetid://1842008726",
+			"rbxassetid://1839431807",
+		},
+		LobbyMusicVolume = 0.35,
 		ClockTime = {
 			Day = { From = 6, To = 18 },
 			NightPreparation = { From = 18, To = 20 },
@@ -89,6 +95,8 @@ local GameConfig = {
 	HealthBars = {
 		NodeMaxDistance = 70, -- studs a resource node bar can be seen from
 		NodeAimDistance = 45, -- cursor hover ray length that reveals a node bar
+		NodeBarHeight = 8, -- studs above the ground (clear of the striking player's own bar)
+		NodeBarForward = 6, -- studs toward the camera, so the trunk or boulder does not cover the bar
 		NodeNearDistance = 14, -- node bars also appear when the node is this close in front
 		NodeNearDot = 0.5, -- how much in front of the camera the node has to be (dot of look)
 		MonsterMaxDistance = 75,
@@ -117,6 +125,11 @@ local GameConfig = {
 		RateLimit = { Max = 12, Window = 5 }, -- SprintRequest calls per player per window
 	},
 
+	Interaction = {
+		PromptGap = 0.6, -- studs between the top of a model and its E button (Systems/PromptAnchor)
+		PromptLift = 40, -- pixels: half the button, so its lower edge sits on that point at any distance
+	},
+
 	-- Per-node tables (drops, tiers, zone counts) live in ResourceConfig.
 	Resources = {
 		Respawn = { Min = 3 * MINUTE, Max = 7 * MINUTE }, -- clamp for the jittered node timer
@@ -125,27 +138,37 @@ local GameConfig = {
 		MaxGatherDistance = 11, -- studs (horizontal) from the character to a node the server accepts
 		MaxGatherHeight = 8, -- studs vertical tolerance between character and node pivot
 		GatherArcDegrees = 70, -- cone the player has to aim at a node for the swing to gather it
-		-- Visual break beat: depleted nodes stop being gatherable at once, the model is hidden
-		-- after this delay while the client plays the fall / shatter animation locally.
-		BreakHideDelay = 0.8,
 		DepletedTransparency = 1, -- broken nodes are fully hidden until respawn
 		-- Wood (trees) and Stone (rocks) leave a physical loot drop on the ground: it must be
 		-- collected (ProximityPrompt) before the items enter the bag. Other resource nodes
 		-- still grant their yield straight to the bag, with no health bar.
+		-- Creator Store sound effects (Pro Sound Effects) by role, played by ResourceController.
+		Sounds = {
+			Chop = "rbxassetid://9120950231",
+			Mine = "rbxassetid://9118629291",
+			Ring = "rbxassetid://9116651688",
+			TreeFall = "rbxassetid://9120957463",
+			RockBreak = "rbxassetid://9118588165",
+			Rustle = "rbxassetid://9114518077",
+			Metal = "rbxassetid://9125781406",
+			Water = "rbxassetid://9119678270",
+		},
 		DropPickupDistance = 10, -- studs from the character to the drop the server accepts
 		DropLifetime = 180, -- seconds before an uncollected drop despawns
 		DropRateLimit = { Max = 8, Window = 2 }, -- pickup triggers per player per window
 		MinNodeSpacing = 8, -- studs between nodes
-		SpawnZoneClearance = 25, -- studs kept free around beach SpawnZone parts
 		-- Anti-farm soft cap (GDD 6.3): above PerMinute items in a minute, yield is scaled down
 		-- (never below 1 item per hit).
-		SoftCap = { PerMinute = 60, OverCapMultiplier = 0.25 },
+		SoftCap = { PerMinute = 120, OverCapMultiplier = 0.25 }, -- iron tools reach 60 in half a minute
 		RateLimit = { Max = 8, Window = 5 }, -- gather triggers per player per window
 	},
 
 	-- Crafting (GDD Bab 6.5). Recipes themselves live in RecipeConfig.
 	Crafting = {
-		StationRange = 12, -- studs from the player to a Workbench, server-checked (PROPOSED)
+		StationHealth = { Campfire = 120, Workbench = 220 }, -- destroyable during Raid Active, like buildings
+		StationRange = 12, -- studs from the player to a crafting table, server-checked
+		PromptRange = 9, -- studs at which the table shows its E button
+		HomeDistance = 13, -- studs from the flag to the table every team starts with
 		TimeScale = 1, -- multiplies every recipe time; 0 = instant (handy for testing)
 		RateLimit = { Max = 5, Window = 2 }, -- craft requests per player per window
 		-- Temporary placement until BuildingService (M7) takes over: Campfire / Workbench go on
@@ -158,6 +181,7 @@ local GameConfig = {
 
 	-- Base claiming (GDD Bab 9.1). All values PROPOSED (GDD P-07).
 	Bases = {
+		ClaimEnabled = false, -- district mode: every team gets its base; no claiming with a flag item
 		FlagItemId = "ClaimFlag",
 		ClaimRadius = 60, -- studs from the flag; building (M7) is only allowed inside
 		MinFlagDistance = 120, -- minimum studs between two active flags
@@ -178,10 +202,10 @@ local GameConfig = {
 		BuildReach = 40, -- studs from the character to the piece centre, server-checked
 		DoorReach = 14, -- studs from the character to a door when toggling it
 		FoundationThickness = 3, -- slab depth: hides ground that dips below the top surface
-		FoundationRise = 0.2, -- studs the slab top sits above the highest ground sample
+		FoundationRise = 0.6, -- studs the slab top sits above the highest ground sample
 		MaxFoundationSpread = 2.5, -- tallest minus lowest ground sample under one foundation
 		MaxStepHeight = 2, -- height difference allowed between neighbouring foundations
-		ObstacleClearance = 2, -- studs kept free between a foundation cell and resource nodes / stations
+		ObstacleClearance = 1, -- studs kept free between a foundation cell and resource nodes / stations
 		WallHeight = 8, -- one storey; also the vertical spacing between grid layers (P3.5)
 		WallThickness = 0.8,
 		RoofThickness = 0.8,
@@ -194,7 +218,11 @@ local GameConfig = {
 		ReleaseDecayFraction = 0.25, -- GDD 8.5: HP lost (of max HP) when a base is Released
 		MeleeStructureMultiplier = 0.3, -- GDD 12.3: melee damage against structures (used by combat, M9/M11)
 		DamageNoticeInterval = 4, -- seconds between "your base is under attack" notices per base
-		PlaceRateLimit = { Max = 8, Window = 2 },
+		PlaceRateLimit = { Max = 16, Window = 2 }, -- holding the button keeps placing (HoldInterval)
+		SnapDistance = 5, -- studs from the pointer in which the ghost looks for a spot that fits
+		HoldSnapDistance = 1.5, -- the same while the button is held: only what the pointer really touches
+		HoldDelay = 0.35, -- seconds the button is held before it starts to repeat
+		HoldInterval = 0.16, -- seconds between two pieces while it is held
 		DemolishRateLimit = { Max = 6, Window = 3 },
 		DoorRateLimit = { Max = 6, Window = 3 },
 	},
@@ -250,14 +278,11 @@ local GameConfig = {
 
 	Social = {
 		TeamCapacity = 4,
-		MaxTeams = 12, -- placeholder cap on simultaneous Permanent Teams per server
+		MaxPlayers = 24, -- per session; also set it as the server size in the experience settings
+		MaxGroups = 12, -- teams and solo players together: one per district
 		TeamNameMinLength = 3,
 		TeamNameMaxLength = 20,
-		AllianceCapacity = 4,
-		AllianceMinMembers = 2,
-		AllianceInviteExpiry = 30, -- PROPOSED
-		AllianceDisconnectGrace = 3 * MINUTE, -- PROPOSED
-		FriendlyFire = { Team = false, Alliance = true }, -- PROPOSED
+		FriendlyFire = { Team = false, Alliance = false },
 	},
 
 	Combat = {
@@ -289,18 +314,20 @@ local GameConfig = {
 		HeavyStagger = 0.45,
 		-- Charged bow (HuntingBow): hold to draw, release to fire. Values PROPOSED.
 		Bow = {
-			MinDrawSeconds = 0.12, -- releasing sooner cancels without spending an arrow
-			FullDrawSeconds = 0.75, -- charge reaches 1 here
+			MinDrawSeconds = 0.25, -- a shorter tap is held by the client until this long, then fired
+			FullDrawSeconds = 0.8, -- charge reaches 1 here
 			MaxDrawSeconds = 2.5, -- holding longer just stays at full charge
-			ReleaseDelay = 0.04, -- beat between release and the arrow leaving
 			MinDamageMultiplier = 0.55,
 			MaxDamageMultiplier = 1.35,
 			MinRangeMultiplier = 0.72,
 			MaxRangeMultiplier = 1.15,
-			MinSpeed = 78, -- studs/s at zero charge (arrow flight still takes real time)
-			MaxSpeed = 145,
-			MinSpreadDegrees = 0.6, -- at full draw
-			MaxSpreadDegrees = 5.5, -- barely drawn
+			MinSpeed = 110, -- studs/s at zero charge
+			MaxSpeed = 210,
+			Gravity = 45, -- studs/s^2 on the arrow; the launch angle already aims the arc at the crosshair
+			HitRadius = 0.7, -- arrow thickness against players and monsters (forgiveness)
+			MaxFlightSeconds = 3,
+			MinSpreadDegrees = 0.15, -- at full draw
+			MaxSpreadDegrees = 3.5, -- barely drawn
 			MoveSpeedMultiplier = 0.55, -- MoveSpeed modifier while drawing
 		},
 	},
@@ -311,46 +338,35 @@ local GameConfig = {
 	-- M11 raid (GDD Bab 12.3).
 	Raid = {
 		WarningLeadSeconds = 30, -- banner this long before Raid Active
-		BreachDamage = { NightStalker = 8, RaptorLizard = 16 }, -- PROPOSED: per swing on a wall/door; archetypes not listed never breach
+		BreachDamage = { FeralLynx = 8, Goblin = 6, RaptorLizard = 16, AlphaBeast = 24 }, -- PROPOSED: per swing on a wall/door; archetypes not listed never breach
 		BreachCooldown = 1.5,
+		SiegeRadius = 90, -- a monster with nobody to hunt goes for a building this close
 	},
 
-	-- M12 Temporary Alliance (GDD Bab 4.2, 4.4). Friendly fire stays in Social.FriendlyFire.
-	Alliance = {
-		MaxMembers = 4,
-		InviteSeconds = 30,
-		InviteCooldown = 30, -- per sender and target
-		DisconnectGrace = 180,
+	-- Down instead of dead (DownService). All PROPOSED.
+	Down = {
+		MedkitItemId = "MedicalSupply",
+		ReviveSeconds = 4, -- hold time of a teammate
+		CarrySeconds = 1,
+		ReviveHealth = 0.5, -- share of max HP after a revive
+		WipeSeconds = 90, -- nobody of the team standing for this long: the team loses
+		PromptDistance = 9,
+		CarrySpeed = 0.75, -- walk speed of the carrier
+		CarryOffset = { X = 0.95, Y = 2.2, Z = 0.1, Yaw = 180 }, -- hips on the right shoulder (fits the clips)
+		VoidY = -30, -- fell off the map: lies in the own district instead
+		ReviveProductId = 0, -- Developer Product "Revive Now"; 0 = not on sale yet
 	},
 
-	-- M13 Flee the Island (GDD 13.1). Values PROPOSED (P-10, P-11).
+	-- The escape boat (ExtractionService): only the last team can build it. All PROPOSED.
 	Extraction = {
-		Group = {
-			MinPlayers = 2,
-			Duration = 4 * MINUTE,
-			Cost = {
-				Fuel = 2,
-				SignalFlare = 1,
-				RadioPart = 2,
-				MedicalSupply = 1,
-				NavigationDevice = 1,
-			},
-		},
-		Solo = {
-			MinPlayers = 1,
-			Duration = 6 * MINUTE,
-			Cost = {
-				Fuel = 4,
-				SignalFlare = 2,
-				RadioPart = 4,
-				MedicalSupply = 2,
-				NavigationDevice = 2,
-			},
-		},
-		ZoneRadius = 40,
-		LeaveGraceSeconds = 10,
-		FailDropFraction = 0.5,
-		Cooldown = 3 * MINUTE,
+		Cost = { Wood = 80, Fiber = 30, Scrap = 24, Hide = 6, Fuel = 4, NavigationDevice = 1 },
+		BuildSeconds = 60,
+		ZoneRadius = 50, -- studs around the post: members here pay together
+		PostPosition = { 0, 9, 640 },
+		BoatPosition = { 0, 1, 742 }, -- pivot of the boat (waterline), bow to +Z
+		DeckHeight = 7, -- studs above the pivot where the passengers stand
+		SailSeconds = 7,
+		SailDistance = 170,
 	},
 
 	-- M14 Capture the Flag (GDD 13.2). Every number is PROPOSED except the existence of the carrier
@@ -366,20 +382,18 @@ local GameConfig = {
 		PromptHoldSeconds = 1.5,
 		DefenderTouchRadius = 6, -- a defender this close to a dropped flag returns it at once
 		ReturnSeconds = 60, -- a dropped flag goes home by itself after this long
-		CaptureSeconds = 3, -- carrier must stay inside the Capture Point this long
-		CapturePointRadius = 28,
+		CaptureSeconds = 1.5, -- carrier must stay next to their own flag this long
+		CaptureRadius = 14, -- studs around the carrier's own flag
 		OutOfBoundsPadding = 40, -- beyond IslandRadius + this the flag returns home
 		KillY = -40, -- below this height the flag returns home
 		ReturnWhenCarrierInSafeZone = true, -- stops carriers hiding in the Gathering Point
 		TriggerCooldown = 0.5, -- per player, between prompt activations
-		-- P-15: a defeated group plays on as Solo with a small starter kit.
-		DefeatKit = { Wood = 15, Stone = 8, Fiber = 8, Food = 3, Water = 3 },
 	},
 
 	-- M15 Recruitment (GDD 8.2-8.4): after a valid PvP defeat the victim chooses Join / Reject.
 	-- All numbers PROPOSED (P-05 timeout, cooldown); the two choices themselves are DECIDED.
 	Recruitment = {
-		Enabled = true,
+		Enabled = false, -- switched off in district mode: a beaten player is down, not recruited
 		OfferSeconds = 20, -- no answer = Reject
 		CooldownSeconds = 10 * MINUTE, -- before the same player can be offered a choice again
 		OncePerPair = true, -- the same killer-victim pair is offered only once per session
@@ -392,6 +406,7 @@ local GameConfig = {
 
 	-- M15 Surrender Victory (GDD 13.3).
 	Surrender = {
+		Enabled = false, -- switched off in district mode
 		DisconnectGraceSeconds = 3 * MINUTE, -- a member offline longer than this stops blocking
 		CheckSeconds = 5, -- how often the grace is re-evaluated
 	},
@@ -619,7 +634,7 @@ local GameConfig = {
 		-- readable; the other categories are still tracked server-side, so showing one is just
 		-- adding its id here. To swap: e.g. add "FastestSoloFlee" / "SuccessfulEscapes" /
 		-- "CtfVictories".
-		MonumentBoards = { "RankXp", "NightsSurvived", "WeeklyXp", "FastestGroupFlee" },
+		MonumentBoards = { "RankXp", "LongestSurvival", "WeeklyXp", "FastestGroupFlee" },
 		MonumentRows = 12, -- rows shown on each board
 		-- Accounts removed from every board (admin tool L10 will manage this list at runtime through Exclude()).
 		ExcludedUserIds = {},
@@ -629,15 +644,20 @@ local GameConfig = {
 		TickRate = 10, -- Hz of the single central AI loop
 		Batches = 2, -- each monster is updated every Batches ticks
 		Budget = {
-			Hostile = 30, -- active night monsters
-			Animals = 16, -- active wildlife
+			Hostile = 40, -- active night monsters
+			Animals = 30, -- active wildlife
 			PerPlayerNearby = 6, -- night monsters allowed within NearbyRadius of one player
 			NearbyRadius = 120,
 		},
 		Population = {
 			-- [PROPOSED] raised from 2/4+2: playtest said the island felt empty. These are the
 			-- numbers a session actually sees, so they decide "how many monsters are there".
-			StalkersPerPlayer = 3,
+			HostilesPerPlayer = 3,
+			-- Share of each archetype among the night monsters (MonsterConfig id, weight). PROPOSED.
+			HostileMix = {
+				{ Id = "FeralLynx", Weight = 1 },
+				{ Id = "Goblin", Weight = 1 },
+			},
 			NightGrowth = 0.25, -- +25% per night after the first
 			PrepFraction = 0.5, -- share of the full population reached by the end of Night Preparation
 			BoarsBase = 6,
@@ -682,10 +702,49 @@ local GameConfig = {
 			Radius = 14,
 			CacheSeconds = 2,
 		},
+		-- One boss per boss night, outside the population and budget above. It appears during Raid
+		-- Active and walks away at Night Ending if nobody killed it. All PROPOSED.
+		Boss = {
+			Enabled = true,
+			NightInterval = 4, -- a boss on nights 4, 8, 12, ...
+			Roster = { "AlphaBeast" }, -- MonsterConfig ids, taken in order (night 4 = 1st, night 8 = 2nd, ...)
+			TestNights = { [2] = "AlphaBeast" } :: { [number]: string }, -- TEST ONLY: extra boss nights; set to {} for release
+			SpawnDelay = 7, -- seconds into Raid Active, after the raid banner
+			MinDistance = 90, -- ring around a random player
+			MaxDistance = 180,
+			SeenAfterSeconds = 5, -- no hidden spot found for this long: a visible one is accepted
+			HealthPerExtraPlayer = 0.75, -- +75% max HP per player beyond the first
+		},
 		ThreatWeight = 0.5, -- studs of target score per point of damage a player dealt to the monster
+		-- Group behaviour when several players and monsters are close together. All PROPOSED.
+		Group = {
+			RetargetSeconds = 0.6, -- how often a fighting monster reconsiders who to attack
+			SwitchMargin = 8, -- studs of score a new target must win by (no flip-flopping)
+			ThreatDecayPerSecond = 0.12, -- share of the remembered damage forgotten each second
+			MaxThreatBonus = 45, -- studs: cap on how far damage alone can pull a monster
+			CrowdWeight = 9, -- studs of score per other monster already on that player
+			MaxAttackers = 3, -- monsters striking one player at once; the rest circle around
+			CircleDistance = 12, -- studs from the player while waiting for a turn
+			CircleStepDegrees = 28, -- how far a waiting monster walks around the player per update
+			SlotDegrees = 55, -- wanted angle between two monsters around the same player
+			TurnDegrees = 70, -- most a monster turns per AI update while attacking
+		},
 		ReturnIgnoreSeconds = 8, -- Return ignores new targets this long (or until close to home)
 		ReturnResumeRadius = 15,
+		PatrolSpeedFactor = 0.35, -- share of MonsterDef.Speed while patrolling (walk instead of run)
+		CorpseSeconds = 2.5, -- a killed body stays this long so its Death clip can finish
 		PoolMax = 8, -- idle models kept per archetype for reuse
+	},
+
+	-- Loot chests (LootConfig holds where they stand and what is inside). All PROPOSED.
+	Chests = {
+		OpenSeconds = 1, -- hold time of the prompt
+		PromptDistance = 9,
+		MaxOpenDistance = 13, -- server check
+		RefillOnDay = true, -- opened chests are filled again when a new day starts
+		MinSpacing = 45, -- studs between two chests
+		MaxSlope = 0.82, -- lowest ground normal Y that still counts as flat
+		Attempts = 60,
 	},
 
 	Loot = {
@@ -698,13 +757,7 @@ local GameConfig = {
 	},
 
 	Spawn = {
-		-- Where groups appear when the session starts: "GatheringPoint" (the safe zone inside
-		-- the world, spread on a ring) or "Beach" (the SpawnZone arc, GDD Bab 5.3).
-		InitialMode = "GatheringPoint",
-		GatheringRingRadius = 34, -- studs from the zone centre
-		RespawnTimer = { Min = 5, Max = 15 }, -- grows gradually
-		MinGroupDistance = 150, -- PROPOSED (GDD Bab 5.3), best-effort on the beach arc
-		MemberSpawnRadius = 10, -- team members spawn within this radius of their zone centre
+		MemberSpawnRadius = 10, -- team members spawn this far from their flag
 	},
 
 	-- Items every player receives once when a session starts (and on a late join). Required now

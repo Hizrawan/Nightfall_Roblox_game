@@ -31,6 +31,7 @@ local function makeServer(jobId: string, backend, overrides)
 	local session = {
 		StateChanged = signalMock(),
 		Ended = signalMock(),
+		Eliminated = signalMock(),
 		Wiped = signalMock(),
 		inSession = true,
 	}
@@ -165,8 +166,10 @@ do
 	)
 	check(
 		"all-time: a 0 escapes player is not on the board, 1 escape is",
-		bucket(backend, "Leaderboard_SuccessfulEscapes_v1", "global")["1001"] == nil
-			and bucket(backend, "Leaderboard_SuccessfulEscapes_v1", "global")["1002"] == 1
+		waitFor(function()
+			return bucket(backend, "Leaderboard_SuccessfulEscapes_v1", "global")["1001"] == nil
+				and bucket(backend, "Leaderboard_SuccessfulEscapes_v1", "global")["1002"] == 1
+		end)
 	)
 
 	-- unchanged scores cost nothing
@@ -419,8 +422,8 @@ do
 		bucket(backend, survival, "c1")["3004"] == 152
 	)
 	check(
-		"survival: the best life counts, a death ends the first one",
-		bucket(backend, survival, "c1")["3003"] == 120
+		"survival: being down does not end the stay",
+		bucket(backend, survival, "c1")["3003"] == 152
 	)
 	check("flee: solo record goes to the solo board", bucket(backend, solo, "c1")["3002"] == 700)
 	check(

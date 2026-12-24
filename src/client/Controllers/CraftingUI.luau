@@ -1,346 +1,511 @@
 --!strict
--- CraftingUI (GDD Bab 16 "Crafting menu"): recipe list with ingredient counts, Craft buttons, a
--- progress bar with Cancel for the running craft, a "place in the world" list for Campfire /
--- Workbench items in the bag, and a toast for results. Opens with the Craft button or the C key
--- during a session. Display only: it renders InventoryController / CraftingController state and
--- sends requests; the server validates everything (the "near a Workbench" hint is only a hint).
+-- CraftingUI: the crafting menu. It opens ONLY at a crafting table (the E prompt of StationService) and closes when the
+-- player walks away. Left: category tabs and a grid of pictures, a green dot marks
+-- what can be made right now. Right: the chosen recipe with what it is for, every ingredient as have / need
+-- (and where to find a missing one) and ONE button that always says what is needed next. Display only: the
+-- server checks materials, workbench and bag space.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 
+local ArmorConfig = require(ReplicatedStorage.Shared.ArmorConfig)
+local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local RecipeConfig = require(ReplicatedStorage.Shared.RecipeConfig)
+local ResourceConfig = require(ReplicatedStorage.Shared.ResourceConfig)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClassController = require(script.Parent.ClassController)
 local CraftingController = require(script.Parent.CraftingController)
+local HudKit = require(script.Parent.HudKit)
 local InventoryController = require(script.Parent.InventoryController)
+local ItemIcon = require(script.Parent.ItemIcon)
 local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 local make = UIKit.make
 local makeLabel = UIKit.makeLabel
 
-local SLOT_SIZE = 56 -- hotbar slot size, used for the progress bar and toast offsets
-local TOAST_DURATION = 2.5
-local CARD_HEIGHT = 84
-local PLACE_ROW_HEIGHT = 40
-local NEAR_CHECK_INTERVAL = 0.5
-local COLOR_BAD = "#ff8080"
+local PANEL = "Crafting"
+local LEFT = 0.54 -- share of the panel for the grid
+local TAB = 46
+local TILE_H = 104
+local ROW = 34 -- three ingredients and the workbench line fit on a phone
+local MAX_ROWS = 4
+local NEAR_SECONDS = 0.4
+
+type Tile = { button: any, recipe: RecipeConfig.Recipe }
+type Row = { frame: any, icon: any, name: any, count: any, from: any }
 
 local root: any
 local panel: any
-local list: any
-local progressFrame: any
-local progressLabel: any
+local tabs: { [string]: any } = {}
+local tiles: { Tile } = {}
+local rows: { Row } = {}
+local detail: any -- { icon, name, info, stats }
+local craftButton: any
+local craftFill: any
+local placeButton: any
+local progress: any
 local progressFill: any
-local toastLabel: any
-local toastUntil = 0
-local nearWorkbench = false
-local nextNearCheck = 0
+
+local category = "Tools"
+local chosen = RecipeConfig.Order[1]
+local nextCheck = 0
 
 local CraftingUI = {}
 
-local function countItem(state: Types.InventoryPayload, itemId: string): number
+local function itemName(id: string): string
+	return Locale.get("item." .. id)
+end
+
+local function countItem(id: string): number
+	local state = InventoryController.GetState()
 	local total = 0
-	for _, stack in state.slots do
-		if type(stack) == "table" and stack.id == itemId then
-			total += stack.qty
-		end
-	end
-	for _, stack in state.hotbar do
-		if type(stack) == "table" and stack.id == itemId then
-			total += stack.qty
+	for _, list in { state.slots, state.hotbar } do
+		for _, stack in list do
+			if stack and stack.id == id then
+				total += stack.qty
+			end
 		end
 	end
 	return total
 end
 
--- Themed action button: card fill (accent for a primary action, danger fill for Cancel),
--- theme radius, hairline border and hover feedback.
-local function makeButton(text: string, color: Color3, parent: Instance, onActivated: () -> ()): any
-	local primary = color == UIKit.COLOR_ACCENT
-	local danger = color == UIKit.COLOR_DANGER_SOFT
-	local textColor = UIKit.COLOR_TEXT
-	if primary then
-		textColor = UIKit.COLOR_TEXT_DARK
-	elseif danger then
-		textColor = Color3.fromRGB(255, 190, 182)
-	end
-	local button = make("TextButton", {
-		Text = text,
-		TextScaled = true,
-		Font = UIKit.FONT_TITLE,
-		TextSize = 15,
-		TextColor3 = textColor,
-		BackgroundColor3 = color,
-		AutoButtonColor = false,
-		BorderSizePixel = 0,
-	}, parent)
-	UIKit.corner(button, UIKit.RADIUS_MD)
-	UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
-	make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
-	make("UIPadding", {
-		PaddingLeft = UDim.new(0, 4),
-		PaddingRight = UDim.new(0, 4),
-		PaddingTop = UDim.new(0, 3),
-		PaddingBottom = UDim.new(0, 3),
-	}, button)
-	if primary then
-		UIKit.stroke(button, UIKit.COLOR_GOLD_BRIGHT, 1, 0.25)
-		UIKit.hover(button, UIKit.COLOR_ACCENT, UIKit.COLOR_GOLD_BRIGHT, UIKit.COLOR_ACCENT_DEEP)
-	elseif danger then
-		UIKit.hover(
-			button,
-			UIKit.COLOR_DANGER_SOFT,
-			Color3.fromRGB(104, 46, 46),
-			Color3.fromRGB(70, 30, 32)
-		)
-	else
-		UIKit.hover(button)
-	end
-	button.Activated:Connect(function()
-		if button:GetAttribute("Disabled") ~= true then
-			onActivated()
-		end
-	end)
-	return button
-end
-
-local function setEnabled(button: any, enabled: boolean)
-	button:SetAttribute("Disabled", not enabled)
-	button.BackgroundTransparency = if enabled then 0 else 0.6
-	button.TextTransparency = if enabled then 0 else 0.5
-end
-
-local function itemName(itemId: string): string
-	return Locale.get("item." .. itemId)
-end
-
-local function showToast(text: string, isError: boolean)
-	toastLabel.Text = text
-	toastLabel.TextColor3 = if isError then UIKit.COLOR_ERROR else UIKit.COLOR_TEXT
-	toastLabel.Visible = true
-	toastUntil = os.clock() + TOAST_DURATION
-end
-
 -- L12: what this player's class actually pays.
-local function ingredientsOf(recipe: RecipeConfig.Recipe): { [string]: number }
+local function costOf(recipe: RecipeConfig.Recipe): { [string]: number }
 	if recipe.Id == "ClaimFlag" then
 		return ClassController.Cost(recipe.Ingredients, "FlagCostReduction")
 	end
 	return recipe.Ingredients
 end
 
--- Ingredient line with have/need; missing ones are red (RichText).
-local function ingredientsText(recipe: RecipeConfig.Recipe, state: Types.InventoryPayload): string
-	local ids: { string } = {}
-	local ingredients = ingredientsOf(recipe)
-	for itemId in ingredients do
-		table.insert(ids, itemId)
+local function affordable(recipe: RecipeConfig.Recipe): boolean
+	for id, need in costOf(recipe) do
+		if countItem(id) < need then
+			return false
+		end
 	end
-	table.sort(ids)
+	return true
+end
+
+-- The numbers that matter for the choice, in plain words.
+local function statsOf(id: string): string
+	local def = ItemConfig.Get(id)
+	local armor = ArmorConfig.Get(id)
+	local weapon = CombatConfig.Weapons[id]
 	local parts: { string } = {}
-	for _, itemId in ids do
-		local need = ingredients[itemId] or 0
-		local have = countItem(state, itemId)
-		local text = `{itemName(itemId)} {have}/{need}`
-		if have < need then
-			text = `<font color="{COLOR_BAD}">{text}</font>`
-		end
-		table.insert(parts, text)
+	if armor then
+		table.insert(parts, Locale.format("craft.stat.armor", math.round(armor.Reduction * 100)))
+	elseif def and def.ToolClass then
+		local node = if def.ToolClass == "Axe" then "Tree" else "Rock"
+		local hits = ResourceConfig.HitsFor(node, def.Tier or 1)
+		table.insert(parts, Locale.format("craft.stat." .. node, hits))
+	elseif weapon then
+		table.insert(parts, Locale.format("craft.stat.damage", weapon.Damage))
 	end
-	return table.concat(parts, "   ")
+	if def and def.MaxDurability then
+		table.insert(
+			parts,
+			Locale.format(
+				if armor then "craft.stat.hits" else "craft.stat.durability",
+				def.MaxDurability
+			)
+		)
+	end
+	return table.concat(parts, "\n")
 end
 
-local function clearList()
-	for _, child in list:GetChildren() do
-		if child:IsA("GuiObject") then
-			child:Destroy()
+local function checkBench(): boolean
+	local character = Players.LocalPlayer.Character
+	local body = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not body or not body:IsA("BasePart") then
+		return false
+	end
+	for _, station in CollectionService:GetTagged("CraftingStation") do
+		if
+			station:GetAttribute("StationType") == "Workbench"
+			and station:IsA("Model")
+			and (station:GetPivot().Position - body.Position).Magnitude
+				<= GameConfig.Crafting.StationRange
+		then
+			return true
 		end
 	end
+	return false
 end
 
-local function renderRecipe(
-	recipe: RecipeConfig.Recipe,
-	state: Types.InventoryPayload,
-	busy: boolean,
-	order: number
-)
-	local card = make("Frame", {
-		Size = UDim2.new(1, -6, 0, CARD_HEIGHT),
-		BackgroundColor3 = UIKit.COLOR_CARD,
-		BorderSizePixel = 0,
-		LayoutOrder = order,
-	}, list)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, card)
-
-	makeLabel(itemName(recipe.ResultItem), card, {
-		Position = UDim2.fromScale(0.03, 0.05),
-		Size = UDim2.fromScale(0.62, 0.27),
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-	})
-	makeLabel(ingredientsText(recipe, state), card, {
-		Position = UDim2.fromScale(0.03, 0.34),
-		Size = UDim2.fromScale(0.64, 0.32),
-		RichText = true,
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-	})
-
-	local speed = if recipe.Id == "Bandage"
-		then ClassController.Modifier("BandageCraftSpeed")
-		else 0
-	local seconds = math.ceil(recipe.Time * GameConfig.Crafting.TimeScale * (1 - speed))
-	local info =
-		Locale.format("craft.stationInfo", Locale.get("craft.station." .. recipe.Station), seconds)
-	local needsStation = recipe.Station ~= "Hand"
-	local stationOk = not needsStation or nearWorkbench
-	if not stationOk then
-		info = Locale.get("craft.needWorkbench")
+local function renderDetail()
+	local recipe = RecipeConfig.Get(chosen)
+	if not recipe then
+		return
 	end
-	makeLabel(info, card, {
-		Position = UDim2.fromScale(0.03, 0.7),
-		Size = UDim2.fromScale(0.64, 0.24),
-		TextColor3 = if stationOk then UIKit.COLOR_MUTED else UIKit.COLOR_ERROR,
-	})
+	ItemIcon.set(detail.icon, recipe.ResultItem)
+	local amount = if recipe.ResultQty > 1 then ` x{recipe.ResultQty}` else ""
+	detail.name.Text = itemName(recipe.ResultItem) .. amount
+	detail.info.Text = Locale.get("item.desc." .. recipe.ResultItem)
+	detail.stats.Text = statsOf(recipe.ResultItem)
 
-	local affordable = true
-	for itemId, need in ingredientsOf(recipe) do
-		if countItem(state, itemId) < need then
-			affordable = false
-		end
+	local cost = costOf(recipe)
+	local ids: { string } = {}
+	for id in cost do
+		table.insert(ids, id)
 	end
-	local button = makeButton(Locale.get("craft.button"), UIKit.COLOR_ACCENT, card, function()
-		CraftingController.Craft(recipe.Id)
+	table.sort(ids, function(a: string, b: string): boolean
+		return cost[a] > cost[b] or (cost[a] == cost[b] and a < b)
 	end)
-	button.Position = UDim2.fromScale(0.7, 0.22)
-	button.Size = UDim2.fromScale(0.27, 0.56)
-	setEnabled(button, affordable and stationOk and not busy)
-end
-
-local function renderPlaceables(state: Types.InventoryPayload, order: number)
-	UIKit.heading(list, Locale.get("craft.placeHeader"), {
-		Size = UDim2.new(1, -6, 0, 26),
-		LayoutOrder = order,
-	})
-
-	local found = 0
-	for itemId, def in ItemConfig.Items do
-		if def.StationType == nil then
-			continue
+	for index, row in rows do
+		local id = ids[index]
+		row.frame.Visible = id ~= nil
+		if id then
+			local have, need = countItem(id), cost[id]
+			local enough = have >= need
+			ItemIcon.set(row.icon, id)
+			row.name.Text = itemName(id)
+			row.name.Position = UDim2.fromOffset(42, if enough then 8 else 1)
+			row.count.Text = `{have} / {need}`
+			row.count.TextColor3 = if enough then UIKit.COLOR_SUCCESS else UIKit.COLOR_DANGER
+			row.from.Text = if enough then "" else Locale.get("item.from." .. id)
 		end
-		local qty = countItem(state, itemId)
-		if qty <= 0 then
-			continue
-		end
-		found += 1
-		local row = make("Frame", {
-			Size = UDim2.new(1, -6, 0, PLACE_ROW_HEIGHT),
-			BackgroundColor3 = UIKit.COLOR_CARD,
-			BorderSizePixel = 0,
-			LayoutOrder = order + found,
-		}, list)
-		make("UICorner", { CornerRadius = UDim.new(0, 8) }, row)
-		makeLabel(`{itemName(itemId)}  x{qty}`, row, {
-			Position = UDim2.fromScale(0.03, 0.1),
-			Size = UDim2.fromScale(0.6, 0.8),
-		})
-		local place = makeButton(Locale.get("craft.place"), UIKit.COLOR_ACCENT, row, function()
-			CraftingController.PlaceStation(itemId)
-		end)
-		place.Position = UDim2.fromScale(0.68, 0.12)
-		place.Size = UDim2.fromScale(0.3, 0.76)
 	end
 
-	if found == 0 then
-		makeLabel(Locale.get("craft.nothingToPlace"), list, {
-			Size = UDim2.new(1, -6, 0, 28),
-			TextColor3 = UIKit.COLOR_MUTED,
-			TextWrapped = true,
-			LayoutOrder = order + 1,
-		})
+	local active = CraftingController.GetActive()
+	local ready = affordable(recipe)
+	local key = "craft.button"
+	if active then
+		key = "craft.cancel"
+	elseif not affordable(recipe) then
+		key = "craft.missing"
 	end
+	craftButton.Text = Locale.get(key)
+	craftButton.Active = active ~= nil or ready
+	craftButton.BackgroundColor3 = if active
+		then UIKit.COLOR_DANGER_SOFT
+		elseif ready then UIKit.COLOR_ACCENT
+		else UIKit.COLOR_OFF
+	craftButton.TextColor3 = if ready and not active
+		then UIKit.COLOR_TEXT_DARK
+		else UIKit.COLOR_TEXT
+
+	local def = ItemConfig.Get(recipe.ResultItem)
+	local placeable = def ~= nil and def.Kind == "Placeable" and countItem(recipe.ResultItem) > 0
+	placeButton.Visible = placeable
+	craftButton.Size = UDim2.new(if placeable then 0.5 else 1, if placeable then -4 else 0, 0, 48)
 end
 
 local function render()
 	if not panel.Visible then
 		return
 	end
-	local state = InventoryController.GetState()
-	local busy = CraftingController.GetActive() ~= nil
-	clearList()
-	for index, recipeId in RecipeConfig.Order do
-		local recipe = RecipeConfig.Get(recipeId)
-		if recipe then
-			renderRecipe(recipe, state, busy, index)
-		end
+	local readyIn: { [string]: boolean } = {}
+	for _, tile in tiles do
+		local recipe = tile.recipe
+		local ready = affordable(recipe)
+		readyIn[recipe.Category] = readyIn[recipe.Category] or ready
+		tile.button.Visible = recipe.Category == category
+		tile.button.Ready.Visible = ready
+		tile.button.Icon.ImageTransparency = if ready then 0 else 0.35
+		ItemIcon.set(tile.button.Icon, recipe.ResultItem)
+		local on = recipe.Id == chosen
+		tile.button.BackgroundColor3 = if on then UIKit.COLOR_ACCENT_SOFT else UIKit.COLOR_CARD
+		tile.button.UIStroke.Color = if on then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_EDGE
+		tile.button.UIStroke.Thickness = if on then 2 else 1
 	end
-	renderPlaceables(state, #RecipeConfig.Order + 1)
+	for id, tab in tabs do
+		local on = id == category
+		tab.BackgroundColor3 = if on then UIKit.COLOR_ACCENT_SOFT else UIKit.COLOR_CARD
+		tab.UIStroke.Color = if on then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_EDGE
+		tab.UIStroke.Thickness = if on then 2 else 1
+		tab.Ready.Visible = readyIn[id] == true
+	end
+	renderDetail()
 end
 
--- `refreshLabel` is false for the per-frame call: only the bar moves then (no string building).
-local function renderProgress(refreshLabel: boolean)
-	local craft = CraftingController.GetActive()
-	progressFrame.Visible = craft ~= nil
-	if not craft then
-		return
-	end
-	if refreshLabel then
-		local recipe = RecipeConfig.Get(craft.recipeId)
-		if recipe then
-			progressLabel.Text = Locale.format("craft.crafting", itemName(recipe.ResultItem))
-		end
-	end
-	local fraction = 1
-	if craft.duration > 0 then
-		fraction =
-			math.clamp((workspace:GetServerTimeNow() - craft.startedAt) / craft.duration, 0, 1)
-	end
-	progressFill.Size = UDim2.fromScale(fraction, 1)
-end
-
-local function renderVisibility()
-	local show = PhaseController.GetSessionState() == "InSession"
-	root.Visible = show
-	if not show then
-		panel.Visible = false
-		CraftingController.Clear()
-		progressFrame.Visible = false
-	end
-end
-
--- True when a Workbench station is within range of the local character (hint only).
-local function checkNearWorkbench(): boolean
-	local character = Players.LocalPlayer.Character
-	local rootPart = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	if not rootPart or not rootPart:IsA("BasePart") then
-		return false
-	end
-	for _, instance in CollectionService:GetTagged("CraftingStation") do
-		if instance:GetAttribute("StationType") == "Workbench" and instance:IsA("Model") then
-			local distance = (instance:GetPivot().Position - rootPart.Position).Magnitude
-			if distance <= GameConfig.Crafting.StationRange then
-				return true
+local function pickCategory(id: string)
+	category = id
+	-- Start on something the player can make right now.
+	local first: string? = nil
+	local ready: string? = nil
+	for _, tile in tiles do
+		local recipe = tile.recipe
+		if recipe.Category == id then
+			first = first or recipe.Id
+			if not ready and affordable(recipe) then
+				ready = recipe.Id
 			end
 		end
 	end
-	return false
-end
-
-local function togglePanel()
-	panel.Visible = not panel.Visible
-	nearWorkbench = checkNearWorkbench()
+	chosen = ready or first or chosen
 	render()
 end
 
+local function setOpen(open: boolean)
+	panel.Visible = open and root.Visible and checkBench()
+	HudKit.messageLift = if panel.Visible then HudKit.UNDER_PANEL else 0
+	if panel.Visible then
+		UIState.set("panel", PANEL)
+		pickCategory(category)
+	end
+end
+
+local function renderProgress()
+	local craft = CraftingController.GetActive()
+	progress.Visible = craft ~= nil and not panel.Visible
+	craftFill.Visible = craft ~= nil
+	if craft then
+		local share = if craft.duration > 0
+			then math.clamp((workspace:GetServerTimeNow() - craft.startedAt) / craft.duration, 0, 1)
+			else 1
+		progressFill.Size = UDim2.fromScale(share, 1)
+		craftFill.Size = UDim2.new(share, 0, 0, 4)
+	end
+end
+
+local function readyDot(parent: Instance)
+	local dot = make("Frame", {
+		Name = "Ready",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -5, 0, 5),
+		Size = UDim2.fromOffset(10, 10),
+		BackgroundColor3 = UIKit.COLOR_SUCCESS,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+	}, parent)
+	UIKit.corner(dot, UIKit.RADIUS_PILL)
+end
+
+local function card(parent: Instance, props: { [string]: any }): any
+	local button = make(
+		"TextButton",
+		UIKit.with({
+			Text = "",
+			BackgroundColor3 = UIKit.COLOR_CARD,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+		}, props),
+		parent
+	)
+	UIKit.corner(button, 10)
+	UIKit.stroke(button, UIKit.COLOR_EDGE, 1, 0.2)
+	readyDot(button)
+	return button
+end
+
+local function buildLeft()
+	local strip = make("Frame", {
+		Position = UDim2.fromOffset(0, 40),
+		Size = UDim2.new(LEFT, -8, 0, TAB),
+		BackgroundTransparency = 1,
+	}, panel)
+	UIKit.hList(strip, 6)
+	for index, entry in RecipeConfig.Categories do
+		local tab = card(strip, {
+			LayoutOrder = index,
+			Size = UDim2.new(1 / #RecipeConfig.Categories, -5, 1, 0),
+		})
+		local icon = ItemIcon.new(tab, {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 1),
+			Size = UDim2.fromOffset(30, 28),
+		})
+		tab:SetAttribute("IconItem", entry.Icon)
+		makeLabel(Locale.get("craft.cat." .. entry.Id), tab, {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 2, 1, -2),
+			Size = UDim2.new(1, -4, 0, 14),
+			TextScaled = false,
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		task.spawn(function()
+			while not ItemIcon.set(icon, entry.Icon) do
+				task.wait(1)
+			end
+		end)
+		tab.Activated:Connect(function()
+			pickCategory(entry.Id)
+		end)
+		tabs[entry.Id] = tab
+	end
+
+	local grid = make("ScrollingFrame", {
+		Position = UDim2.fromOffset(0, 40 + TAB + 8),
+		Size = UDim2.new(LEFT, -8, 1, -(40 + TAB + 8)),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 4,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+	}, panel)
+	UIKit.pad(grid, 3)
+	make("UIGridLayout", {
+		CellSize = UDim2.new(1 / 3, -8, 0, TILE_H),
+		CellPadding = UDim2.fromOffset(7, 7),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, grid)
+	for index, id in RecipeConfig.Order do
+		local recipe = RecipeConfig.Get(id) :: RecipeConfig.Recipe
+		local tile = card(grid, { LayoutOrder = index })
+		ItemIcon.new(tile, {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 4),
+			Size = UDim2.fromOffset(66, 64),
+		})
+		makeLabel(itemName(recipe.ResultItem), tile, {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 4, 1, -4),
+			Size = UDim2.new(1, -8, 0, 30),
+			TextScaled = false,
+			TextSize = 12,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		tile.Activated:Connect(function()
+			chosen = id
+			render()
+		end)
+		table.insert(tiles, { button = tile, recipe = recipe })
+	end
+end
+
+local function buildRight()
+	local side = make("Frame", {
+		Position = UDim2.new(LEFT, 4, 0, 40),
+		Size = UDim2.new(1 - LEFT, -4, 1, -40),
+		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+	}, panel)
+	UIKit.corner(side, 12)
+	UIKit.pad(side, 10)
+	detail = {
+		icon = ItemIcon.new(side, { Size = UDim2.fromOffset(84, 84) }),
+		name = makeLabel("", side, {
+			Position = UDim2.fromOffset(92, 0),
+			Size = UDim2.new(1, -92, 0, 40),
+			TextScaled = false,
+			TextSize = 17,
+			TextWrapped = true,
+			Font = UIKit.FONT_STRONG,
+			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+			TextYAlignment = Enum.TextYAlignment.Center,
+		}),
+		stats = makeLabel("", side, {
+			Position = UDim2.fromOffset(92, 42),
+			Size = UDim2.new(1, -92, 0, 42),
+			TextScaled = false,
+			TextSize = 13,
+			TextWrapped = true,
+			TextColor3 = UIKit.COLOR_SUCCESS,
+			TextYAlignment = Enum.TextYAlignment.Top,
+		}),
+		info = makeLabel("", side, {
+			Position = UDim2.fromOffset(0, 88),
+			Size = UDim2.new(1, 0, 0, 32),
+			TextScaled = false,
+			TextSize = 13,
+			TextWrapped = true,
+			TextColor3 = UIKit.COLOR_MUTED,
+			TextYAlignment = Enum.TextYAlignment.Top,
+		}),
+	}
+	local list = make("Frame", {
+		Position = UDim2.fromOffset(0, 124),
+		Size = UDim2.new(1, 0, 1, -178),
+		BackgroundTransparency = 1,
+	}, side)
+	UIKit.vList(list, 4)
+	for index = 1, MAX_ROWS do
+		local frame = make("Frame", {
+			LayoutOrder = index,
+			Size = UDim2.new(1, 0, 0, ROW),
+			BackgroundColor3 = UIKit.COLOR_CARD,
+			BackgroundTransparency = 0.3,
+			BorderSizePixel = 0,
+		}, list)
+		UIKit.corner(frame, 8)
+		rows[index] = {
+			frame = frame,
+			icon = ItemIcon.new(frame, {
+				Position = UDim2.fromOffset(5, 2),
+				Size = UDim2.fromOffset(30, 30),
+			}),
+			name = makeLabel("", frame, {
+				Size = UDim2.new(1, -112, 0, 18),
+				TextScaled = false,
+				TextSize = 14,
+			}),
+			from = makeLabel("", frame, {
+				Position = UDim2.fromOffset(42, 18),
+				Size = UDim2.new(1, -46, 0, 14),
+				TextScaled = false,
+				TextSize = 11,
+				TextColor3 = UIKit.COLOR_MUTED,
+			}),
+			count = makeLabel("", frame, {
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -8, 0, 8),
+				Size = UDim2.fromOffset(70, 18),
+				TextScaled = false,
+				TextSize = 14,
+				Font = UIKit.FONT_STRONG,
+				TextXAlignment = Enum.TextXAlignment.Right,
+			}),
+		}
+	end
+
+	craftButton = make("TextButton", {
+		Text = "",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 48),
+		BackgroundColor3 = UIKit.COLOR_ACCENT,
+		BorderSizePixel = 0,
+		AutoButtonColor = true,
+		ClipsDescendants = true,
+		Font = UIKit.FONT_STRONG,
+		TextSize = 16,
+		TextWrapped = true,
+	}, side)
+	UIKit.corner(craftButton, 10)
+	craftFill = make("Frame", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(0, 0, 0, 4),
+		BackgroundColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		BorderSizePixel = 0,
+		Visible = false,
+	}, craftButton)
+	craftButton.Activated:Connect(function()
+		local recipe = RecipeConfig.Get(chosen)
+		if CraftingController.GetActive() then
+			CraftingController.Cancel()
+		elseif recipe and affordable(recipe) then
+			CraftingController.Craft(chosen)
+		end
+	end)
+	placeButton = UIKit.primaryButton(side, Locale.get("craft.place"), function()
+		if chosen == "ClaimFlag" then
+			UIState.set("panel", "Base")
+		else
+			CraftingController.PlaceStation(chosen)
+		end
+	end, {
+		AnchorPoint = Vector2.one,
+		Position = UDim2.fromScale(1, 1),
+		Size = UDim2.new(0.5, -4, 0, 48),
+		Font = UIKit.FONT_STRONG,
+		TextSize = 16,
+		Visible = false,
+	})
+end
+
 local function build()
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local gui = make("ScreenGui", {
 		Name = "RAXCrafting",
 		ResetOnSpawn = false,
@@ -348,194 +513,148 @@ local function build()
 		DisplayOrder = 5,
 	}, nil)
 	UIKit.applyScale(gui)
-	-- Bottom-left action column (BaseUI index 0, CraftUI index 1, BuildUI index 2): stacked with
-	-- a 6px gap, shifted clear of the mobile thumbstick by UIKit.actionButtonPos.
-	local buttonHeight = UIKit.touchHeight(40, gui)
-	root = make(
-		"Frame",
-		{ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false },
-		gui
-	)
-
-	-- Craft button: index 1 of the column (between Base and Build).
-	local toggle = make("TextButton", {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UIKit.actionButtonPos(gui, 1),
-		Size = UDim2.fromOffset(108, buttonHeight),
-		BackgroundColor3 = UIKit.COLOR_CARD,
-		TextColor3 = UIKit.COLOR_TEXT,
-		Font = UIKit.FONT_TITLE,
-		TextSize = 15,
-		TextScaled = true,
-		BorderSizePixel = 0,
-		AutoButtonColor = false,
-		Text = Locale.get("craft.toggle") .. " [C]",
-	}, root)
-	UIKit.plaque(toggle, buttonHeight)
-	UIKit.hover(toggle, UIKit.COLOR_PANEL, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
-	make("UITextSizeConstraint", { MaxTextSize = 16 }, toggle)
-	toggle.Activated:Connect(togglePanel)
-
-	panel = make("Frame", {
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, UIKit.actionPanelX(gui), 0.5, 0), -- beside the action column
-		Size = UDim2.new(0, 340, 0.72, 0),
-		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.1,
-		BorderSizePixel = 0,
-		Visible = false,
-	}, root)
-	UIKit.panelChrome(panel)
-	make(
-		"UISizeConstraint",
-		{ MinSize = Vector2.new(260, 220), MaxSize = Vector2.new(340, 560) },
-		panel
-	)
-	makeLabel(string.upper(Locale.get("craft.title")), panel, {
-		Position = UDim2.fromOffset(12, 6),
-		Size = UDim2.new(1, -24, 0, 26),
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-	})
-	make("Frame", {
-		Position = UDim2.fromOffset(10, 34),
-		Size = UDim2.new(1, -20, 0, 1),
-		BackgroundColor3 = UIKit.COLOR_TRIM,
-		BackgroundTransparency = 0.45,
-		BorderSizePixel = 0,
-	}, panel)
-	list = make("ScrollingFrame", {
-		Position = UDim2.fromOffset(6, 38),
-		Size = UDim2.new(1, -12, 1, -44),
+	root = make("Frame", {
+		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 4,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-	}, panel)
-	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+		Visible = false,
+	}, gui)
 
-	-- Progress bar with Cancel: above the hotbar, visible while a craft runs.
-	progressFrame = make("Frame", {
+	panel = UIKit.stationPanel(HudKit.panelGui("RAXCraftingPanel"), {
+		Name = "Crafting",
+		Width = 0.94,
+		Height = 0.72,
+		MinW = 560,
+		MinH = 400,
+		MaxW = 720,
+		MaxH = 470,
+		Padding = 12,
+		OnClose = function()
+			setOpen(false)
+		end,
+	})
+	panel.Position = UDim2.new(0.5, 0, 0.5, -44) -- keeps the hotbar and the health bar in view
+	UIKit.heading(panel, Locale.get("craft.title"), {
+		Position = UDim2.fromOffset(4, 0),
+		Size = UDim2.new(1, -60, 0, 30),
+	})
+	buildLeft()
+	buildRight()
+
+	-- Small bar while something is being made and the menu is closed.
+	progress = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -(SLOT_SIZE + 84)),
-		Size = UDim2.fromOffset(300, 34),
-		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.1,
+		Position = UDim2.new(0.5, 0, 1, -(HudKit.VITALS_Y + 36)),
+		Size = UDim2.fromOffset(HudKit.BAR_W, 6),
+		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
 		BorderSizePixel = 0,
 		Visible = false,
 	}, root)
-	UIKit.corner(progressFrame, UIKit.RADIUS_MD)
-	UIKit.stroke(progressFrame, nil, UIKit.STROKE, 0.45)
-	local barBack = make("Frame", {
-		Position = UDim2.fromOffset(8, 22),
-		Size = UDim2.new(1, -90, 0, 6),
-		BackgroundColor3 = UIKit.COLOR_CARD,
-		BorderSizePixel = 0,
-	}, progressFrame)
-	make("UICorner", { CornerRadius = UDim.new(0, 3) }, barBack)
+	UIKit.corner(progress, 3)
 	progressFill = make("Frame", {
 		Size = UDim2.fromScale(0, 1),
 		BackgroundColor3 = UIKit.COLOR_ACCENT,
 		BorderSizePixel = 0,
-	}, barBack)
-	make("UICorner", { CornerRadius = UDim.new(0, 3) }, progressFill)
-	progressLabel = makeLabel("", progressFrame, {
-		Position = UDim2.fromOffset(8, 2),
-		Size = UDim2.new(1, -90, 0, 18),
-	})
-	local cancel = makeButton(
-		Locale.get("craft.cancel"),
-		UIKit.COLOR_DANGER_SOFT,
-		progressFrame,
-		function()
-			CraftingController.Cancel()
+	}, progress)
+	UIKit.corner(progressFill, 3)
+
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function renderVisibility()
+	root.Visible = PhaseController.GetSessionState() == "InSession"
+	if not root.Visible then
+		panel.Visible = false
+		CraftingController.Clear()
+	end
+end
+
+-- What a beginner should press next while the menu is open: a tab, a picture, or the craft button (TutorialUI).
+function CraftingUI.NextButton(): GuiObject?
+	if not panel or not panel.Visible then
+		return nil
+	end
+	local recipe = RecipeConfig.Get(chosen)
+	if recipe and affordable(recipe) then
+		return craftButton
+	end
+	for _, tile in tiles do
+		if affordable(tile.recipe) then
+			return if tile.recipe.Category == category
+				then tile.button
+				else tabs[tile.recipe.Category]
 		end
-	)
-	cancel.AnchorPoint = Vector2.new(1, 0.5)
-	cancel.Position = UDim2.new(1, -6, 0.5, 0)
-	cancel.Size = UDim2.fromOffset(70, 24)
+	end
+	return nil
+end
 
-	toastLabel = makeLabel("", root, {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -(SLOT_SIZE + 48)),
-		Size = UDim2.fromOffset(320, 28),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Font = UIKit.FONT_TITLE,
-		Visible = false,
-	})
-	toastLabel.ZIndex = 5
-
-	gui.Parent = playerGui
+-- True when at least one recipe can be made right now.
+function CraftingUI.AnyReady(): boolean
+	for _, tile in tiles do
+		if affordable(tile.recipe) then
+			return true
+		end
+	end
+	return false
 end
 
 function CraftingUI.Start()
 	build()
-
 	ClassController.Changed:Connect(render)
-	-- Inventory changes can arrive in bursts (gather, pickup, craft result): rebuild at most once per
-	-- 0.1 s so the cards are not destroyed and recreated for every single event.
-	local renderPending = false
+	-- Bag changes arrive in bursts: redraw at most once per 0.1 s.
+	local pending = false
 	InventoryController.Changed:Connect(function()
-		if renderPending then
+		if pending then
 			return
 		end
-		renderPending = true
+		pending = true
 		task.delay(0.1, function()
-			renderPending = false
+			pending = false
 			render()
 		end)
 	end)
 	PhaseController.SessionChanged:Connect(renderVisibility)
-
+	UIState.Changed:Connect(function(key: string, value: any)
+		if key == "panel" and value ~= PANEL and panel.Visible then
+			setOpen(false)
+		end
+	end)
 	CraftingController.Result:Connect(function(payload: Types.CraftResultPayload)
 		if payload.event == "Failed" then
-			showToast(CraftingController.DescribeFailure(payload), true)
+			HudKit.message(CraftingController.DescribeFailure(payload), true)
 		elseif payload.event == "Completed" then
 			local recipe = RecipeConfig.Get(payload.recipeId or "")
 			if recipe then
-				showToast(Locale.format("craft.done", itemName(recipe.ResultItem)), false)
+				HudKit.message(Locale.format("craft.done", itemName(recipe.ResultItem)))
 			end
 		elseif payload.event == "Cancelled" then
-			showToast(Locale.get("craft.cancelled"), false)
+			HudKit.message(Locale.get("craft.cancelled"))
 		end
-		renderProgress(true)
 		render()
 	end)
 	CraftingController.StationFeedback:Connect(function(payload: Types.StationResultPayload)
-		showToast(CraftingController.DescribeStation(payload), not payload.ok)
-	end)
-
-	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if
-			not processed
-			and input.KeyCode == Enum.KeyCode.C
-			and PhaseController.GetSessionState() == "InSession"
-		then
-			togglePanel()
+		HudKit.message(CraftingController.DescribeStation(payload), not payload.ok)
+		if payload.ok then
+			setOpen(false) -- show what was just put down
 		end
 	end)
-
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
+		if prompt:GetAttribute("Panel") == PANEL then
+			setOpen(not panel.Visible)
+		end
+	end)
 	RunService.Heartbeat:Connect(function()
-		local now = os.clock()
-		if toastLabel.Visible and now >= toastUntil then
-			toastLabel.Visible = false
+		if not root.Visible then
+			return
 		end
-		if root.Visible then
-			if CraftingController.GetActive() then
-				renderProgress(false)
-			end
-			if panel.Visible and now >= nextNearCheck then
-				nextNearCheck = now + NEAR_CHECK_INTERVAL
-				local near = checkNearWorkbench()
-				if near ~= nearWorkbench then
-					nearWorkbench = near
-					render()
-				end
+		renderProgress()
+		local now = os.clock()
+		if panel.Visible and now >= nextCheck then
+			nextCheck = now + NEAR_SECONDS
+			if not checkBench() then
+				setOpen(false)
 			end
 		end
 	end)
-
 	renderVisibility()
 end
 

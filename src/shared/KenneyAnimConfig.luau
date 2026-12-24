@@ -24,21 +24,21 @@ local CLIPS: { [string]: KenneyClip } = {
 		SourceFile = "assets/Animation/attack.fbx",
 		Duration = 1.0,
 		AnimationId = "rbxassetid://102868345085135",
-		Use = "Melee swings with a weapon (Slash/Chop/Mine/Thrust styles)",
+		Use = "Unused: melee swings come from WeaponPoses",
 	},
 	Punch = {
 		Id = "Punch",
 		SourceFile = "assets/Animation/punch.fbx",
 		Duration = 0.8,
 		AnimationId = "rbxassetid://76514795693997",
-		Use = "Bare-fist swings",
+		Use = "Unused: punches come from WeaponPoses",
 	},
 	Shoot = {
 		Id = "Shoot",
 		SourceFile = "assets/Animation/shoot.fbx",
 		Duration = 1.07,
 		AnimationId = "rbxassetid://138740351604874",
-		Use = "HuntingBow release (Draw style)",
+		Use = "Unused: a gun pose; the bow comes from WeaponPoses",
 	},
 	Death = {
 		Id = "Death",
@@ -72,18 +72,6 @@ KenneyAnimConfig.Clips = CLIPS
 function KenneyAnimConfig.IsReady(clipId: string): boolean
 	local clip = CLIPS[clipId]
 	return clip ~= nil and clip.AnimationId ~= "" and clip.AnimationId ~= "rbxassetid://0"
-end
-
--- The clip CombatAnim tries for a swing style (nil = always procedural, e.g. unknown styles).
-function KenneyAnimConfig.SwingClip(style: string): string?
-	if style == "Punch" then
-		return "Punch"
-	elseif style == "Draw" then
-		return "Shoot"
-	elseif style ~= "" then
-		return "Attack"
-	end
-	return nil
 end
 
 return KenneyAnimConfig

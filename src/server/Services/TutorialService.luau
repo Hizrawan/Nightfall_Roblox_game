@@ -8,12 +8,13 @@
 --
 -- Rules (do not weaken):
 --   * SERVER-SIDE PROGRESS. Steps advance only from core signals while `SessionService.IsInSession()`. The only remotes are
---     RequestTutorial and TutorialSkip, both without arguments; nothing the client sends can advance a step or pay.
+--     RequestTutorial, TutorialSkip and TutorialReplay, all without arguments; nothing the client sends can advance a step or pay.
 --   * ONE REWARD PER ACCOUNT. Finishing pays `Tutorial.RewardCoins` through RewardService (id `Tutorial:done`, idempotent) and
 --     grants `CosmeticConfig.TutorialRewards` through CosmeticService (receipt id `Tutorial:<itemId>`, idempotent), and only
 --     THEN saves `tutorialDone = true`. Any failure leaves the guide unfinished and is retried, so a data hiccup can neither
 --     lose the reward nor pay it twice. Skipping saves `tutorialDone = true` and pays nothing (GDD 10: "dapat dilewati").
---   * No tutorialDone => no skip-then-finish farming: once `tutorialDone` is true the guide never starts again.
+--   * No tutorialDone => no skip-then-finish farming: once `tutorialDone` is true the paid guide never starts again.
+--   * Replay (remote TutorialReplay, no arguments) runs the steps again as PRACTICE: it never pays, saves or fires Completed.
 --   * Progress is kept in server memory for the visit (not in the DataStore: GDD 15.3 stores only `tutorialDone`); leaving the
 --     server drops it.
 -- Remotes: RequestTutorial / TutorialSkip (C->S, no arguments), TutorialUpdated (S->C, TutorialMath.Payload).
@@ -32,7 +33,6 @@ local TutorialMath = require(ReplicatedStorage.Shared.TutorialMath)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local Services = ServerScriptService.Services
 local LiveOpsService = require(Services.LiveOpsService)
-local BaseService = require(Services.BaseService)
 local BuildingService = require(Services.BuildingService)
 local CosmeticService = require(Services.CosmeticService)
 local CraftingService = require(Services.CraftingService)
@@ -52,6 +52,7 @@ type Entry = {
 	startedAt: number,
 	completing: boolean, -- a payment / save is running (it yields): blocks a second completion and a skip
 	attempts: number, -- failed completions so far
+	practice: boolean, -- a replay: nothing is paid or saved
 }
 
 local CONFIG = GameConfig.Tutorial
@@ -83,6 +84,7 @@ local function push(player: Player, entry: Entry?)
 			firstTime = data ~= nil and TutorialMath.IsFirstTime(data.firstSeenAt, os.time())
 		end
 		payload = TutorialMath.Snapshot(entry.run, STEPS, entry.state, firstTime)
+		payload.practice = entry.practice
 	else
 		payload = TutorialMath.Snapshot(nil, STEPS, "Unavailable", false)
 	end
@@ -119,6 +121,7 @@ local function begin(player: Player): Entry?
 		startedAt = os.time(),
 		completing = false,
 		attempts = 0,
+		practice = false,
 	}
 	entries[player.UserId] = entry
 	push(player, entry)
@@ -169,6 +172,11 @@ local function complete(player: Player)
 		return
 	end
 	if not TutorialMath.AllDone(entry.run, STEPS) then
+		return
+	end
+	if entry.practice then
+		entry.state = "Done"
+		push(player, entry)
 		return
 	end
 	entry.completing = true
@@ -224,6 +232,11 @@ function TutorialService.Skip(player: Player): boolean
 	if not entry or entry.state ~= "Active" or entry.completing then
 		return false
 	end
+	if entry.practice then
+		entry.state = "Done"
+		push(player, entry)
+		return true
+	end
 	local saved = ProgressionService.Mutate(player, function(data)
 		if data.tutorialDone then
 			return false
@@ -242,6 +255,19 @@ function TutorialService.Skip(player: Player): boolean
 	push(player, entry)
 	task.spawn(ProgressionService.Flush, player)
 	TutorialService.Completed:Fire(player, "Skipped")
+	return true
+end
+
+-- Plays a finished or skipped guide again, without a reward. True when it started.
+function TutorialService.Replay(player: Player): boolean
+	local entry = entries[player.UserId]
+	if not entry or not CONFIG.Enabled or (entry.state ~= "Done" and entry.state ~= "Skipped") then
+		return false
+	end
+	entry.state = "Active"
+	entry.practice = true
+	entry.run = TutorialMath.NewRun()
+	push(player, entry)
 	return true
 end
 
@@ -271,6 +297,12 @@ function TutorialService.Start()
 		TutorialService.Skip(player)
 	end)
 
+	Remotes.get("TutorialReplay").OnServerEvent:Connect(function(player: Player)
+		if skipLimiter:check(player) then
+			TutorialService.Replay(player)
+		end
+	end)
+
 	ProgressionService.Loaded:Connect(function(player: Player)
 		begin(player)
 	end)
@@ -292,17 +324,6 @@ function TutorialService.Start()
 	)
 	CraftingService.Crafted:Connect(function(player: Player)
 		advance(player, "Craft", 1)
-	end)
-	-- A new base has exactly one Owner: the player who claimed it.
-	BaseService.Claimed:Connect(function(base: { permissions: { [number]: string } })
-		for userId, level in base.permissions do
-			if level == "Owner" then
-				local owner = Players:GetPlayerByUserId(userId)
-				if owner then
-					advance(owner, "Claim", 1)
-				end
-			end
-		end
 	end)
 	BuildingService.PiecePlaced:Connect(
 		function(_pieceId: string, _pieceType: string, _baseId: string, builder: Player?)

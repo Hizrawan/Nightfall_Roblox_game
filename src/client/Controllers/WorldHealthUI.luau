@@ -3,13 +3,12 @@
 --  * resource nodes (trees, rocks, bushes, ...): shown while the cursor is on the node, when
 --    it is close in front of the camera, or after it took damage. Health / MaxHealth come from
 --    the node's replicated attributes.
---  * monsters (Wild Boar, Night Stalker): name + bar while alive. Health / MaxHealth / DefId
+--  * monsters (Wild Boar, Feral Lynx, Goblin): name + bar while alive. Health / MaxHealth / DefId
 --    are attributes MonsterService already replicates.
 --  * players: a small bar just below the title / name above the head.
 -- Presentation only: the server owns every health value and never reads anything from here.
 
 local CollectionService = game:GetService("CollectionService")
-local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -76,7 +75,7 @@ local function createBar(
 		text.BackgroundTransparency = 1
 		text.Size = UDim2.fromOffset(width, labelHeight)
 		text.Position = UDim2.fromOffset(0, 0)
-		text.Font = Enum.Font.GothamBold
+		text.Font = Enum.Font.BuilderSansBold
 		text.TextSize = 12
 		text.TextColor3 = COLOR_TEXT
 		text.TextStrokeTransparency = 0.35
@@ -277,10 +276,11 @@ local function nodeBarFor(model: Model): Bar?
 	if not part then
 		return nil
 	end
-	local box, size = model:GetBoundingBox()
-	local top = box.Position.Y + size.Y * 0.5
-	local offsetY = math.max(1.2, top - part.Position.Y + 0.8)
+	-- At eye height in front of the trunk: above the leaves nobody would see it.
+	local offsetY = model:GetPivot().Position.Y + CONFIG.NodeBarHeight - part.Position.Y
 	local bar = createBar(part, 104, 9, Vector3.new(0, offsetY, 0), CONFIG.NodeMaxDistance, false)
+	-- Pulled toward the camera instead of AlwaysOnTop, which did not draw in the Studio playtest.
+	bar.gui.StudsOffset = Vector3.new(0, 0, CONFIG.NodeBarForward)
 	nodeBars[model] = bar
 	return bar
 end
@@ -292,8 +292,7 @@ local function hoveredNode(): Model?
 	end
 	local character = Players.LocalPlayer.Character
 	local location = UserInputService:GetMouseLocation()
-	local inset = GuiService:GetGuiInset()
-	local ray = camera:ViewportPointToRay(location.X - inset.X, location.Y - inset.Y)
+	local ray = camera:ViewportPointToRay(location.X, location.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = if character then { character } else {}

@@ -13,7 +13,9 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
+local PromptAnchor = require(ServerScriptService.Systems.PromptAnchor)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
+local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 
 local CONFIG = GameConfig.Loot
@@ -25,6 +27,7 @@ type Bag = {
 	part: BasePart, -- prompt anchor (the graybox Part, or the template's primary MeshPart)
 	root: Instance, -- what to destroy: the Part itself, or the cloned template Model
 	expiresAt: number, -- os.clock time
+	groupId: string?, -- only this team may take it (boss loot)
 }
 
 local bags: { Bag } = {} -- oldest first
@@ -90,6 +93,16 @@ local function pickup(player: Player, bag: Bag)
 	then
 		return
 	end
+	if bag.groupId then
+		local group = GroupService.GetGroupOf(player)
+		if not group or group.id ~= bag.groupId then
+			feedbackRemote:FireClient(
+				player,
+				{ ok = false, taken = 0, remaining = 0, locked = true } :: Types.LootFeedbackPayload
+			)
+			return
+		end
+	end
 	local taken = 0
 	for index = #bag.items, 1, -1 do
 		local stack = bag.items[index]
@@ -120,12 +133,15 @@ function LootService.Start()
 end
 
 -- Creates a bag holding `items` at `position` (merged into a bag that is very close).
-function LootService.Drop(position: Vector3, items: { Types.ItemStack })
+function LootService.Drop(position: Vector3, items: { Types.ItemStack }, groupId: string?)
 	if #items == 0 then
 		return
 	end
 	for _, bag in bags do
-		if (bag.position - position).Magnitude < CONFIG.MergeDistance then
+		if
+			bag.groupId == groupId
+			and (bag.position - position).Magnitude < CONFIG.MergeDistance
+		then
 			for _, stack in items do
 				local merged = false
 				for _, existing in bag.items do
@@ -194,7 +210,7 @@ function LootService.Drop(position: Vector3, items: { Types.ItemStack })
 	prompt.HoldDuration = 0.3
 	prompt.MaxActivationDistance = CONFIG.PromptDistance
 	prompt.RequiresLineOfSight = false
-	prompt.Parent = part
+	PromptAnchor.Above(prompt, root, part)
 
 	local bag: Bag = {
 		id = nextId,
@@ -203,6 +219,7 @@ function LootService.Drop(position: Vector3, items: { Types.ItemStack })
 		part = part,
 		root = root,
 		expiresAt = os.clock() + CONFIG.BagDespawn,
+		groupId = groupId,
 	}
 	table.insert(bags, bag)
 	prompt.Triggered:Connect(function(player: Player)

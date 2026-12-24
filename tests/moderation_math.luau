@@ -146,7 +146,11 @@ do
 		"fractional or NaN amount fails",
 		not ModerationMath.IsAmount(2.5, 1000) and not ModerationMath.IsAmount(0 / 0, 1000)
 	)
-	check("FindById returns nil for an unknown or non-text id", (ModerationMath.FindById(lists(), "x") :: any) == nil and (ModerationMath.FindById(lists(), 5 :: any) :: any) == nil)
+	check(
+		"FindById returns nil for an unknown or non-text id",
+		(ModerationMath.FindById(lists(), "x") :: any) == nil
+			and (ModerationMath.FindById(lists(), 5 :: any) :: any) == nil
+	)
 
 	local protected = function(id: number)
 		return id == 7
@@ -400,29 +404,23 @@ do
 		"an unknown entry does not throw",
 		#ModerationMath.DescribeEntry({ id = "4", kind = "Action", time = 5 }) > 0
 	)
-	check(
-		"reward line signs",
-		ModerationMath.DescribeReward({
-			time = 0,
-			userId = 9,
-			coins = -30,
-			xp = 0,
-			source = "Admin",
-			rewardId = "r",
-		}) == "1970-01-01 00:00 9 -30c +0xp Admin r"
-	)
-	check(
-		"purchase line",
-		ModerationMath.DescribePurchase({
-			time = 0,
-			userId = 9,
-			itemId = "SkinDusk",
-			price = 100,
-			currency = "Coins",
-			source = "Coins",
-			saved = false,
-		}) == "1970-01-01 00:00 9 SkinDusk 100 Coins Coins BELUM-TERSIMPAN"
-	)
+	check("reward line signs", ModerationMath.DescribeReward({
+		time = 0,
+		userId = 9,
+		coins = -30,
+		xp = 0,
+		source = "Admin",
+		rewardId = "r",
+	}) == "1970-01-01 00:00 9 -30c +0xp Admin r")
+	check("purchase line", ModerationMath.DescribePurchase({
+		time = 0,
+		userId = 9,
+		itemId = "SkinDusk",
+		price = 100,
+		currency = "Coins",
+		source = "Coins",
+		saved = false,
+	}) == "1970-01-01 00:00 9 SkinDusk 100 Coins Coins BELUM-TERSIMPAN")
 end
 
 -- RewardMath.ValidateRevoke + GameConfig ----------------------------------------------------------------------------

@@ -1,15 +1,15 @@
 --!strict
--- ObjectiveUI (M17, GDD 16 "Objective UI"): the three ways to win a session - Flee, Capture the
--- Flag and Surrender - with a short how-to, live status taken from what the other UI modules
--- already received (UIState) and a [x] / [ ] mark of the victories I achieved. Toggle with the
--- button or the O key. Display only.
+-- ObjectiveUI: the rules of the match in three cards - stay alive, take flags, escape by boat - with live status taken
+-- from what the other UI modules already received (UIState). Toggle from the menu or with the O key. Display only.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ExtractionUI = require(script.Parent.ExtractionUI)
 local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
@@ -42,28 +42,11 @@ function ObjectiveUI.Start()
 	}, me:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.make("TextButton", {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 12),
-		Size = UDim2.fromOffset(120, UIKit.touchHeight(44, gui)),
-		BackgroundColor3 = UIKit.COLOR_ACCENT,
-		BorderSizePixel = 0,
-		AutoButtonColor = false,
-		Text = Locale.get("obj.button") .. " [O]",
-		TextColor3 = UIKit.COLOR_TEXT_DARK,
-		Font = UIKit.FONT_TITLE,
-		TextScaled = true,
-		Visible = false,
-	}, gui)
-	UIKit.corner(toggle, UIKit.RADIUS_MD)
-	UIKit.stroke(toggle, nil, UIKit.STROKE, 0.45)
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 16 }, toggle)
-	UIKit.stroke(toggle, UIKit.COLOR_GOLD_BRIGHT, 1, 0.25)
-	UIKit.hover(toggle, UIKit.COLOR_ACCENT, UIKit.COLOR_GOLD_BRIGHT, UIKit.COLOR_ACCENT_DEEP)
+	local toggle = UIKit.menuButton(gui, Locale.get("obj.button"), "Goals")
 
 	local panel = UIKit.make("Frame", {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -144, 0, 12),
+		Position = UDim2.new(1, -UIKit.MENU_EDGE, 0, 80),
 		Size = UDim2.fromOffset(380, 56 + 3 * (CARD_HEIGHT + 6)),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BackgroundTransparency = 0.05,
@@ -71,7 +54,7 @@ function ObjectiveUI.Start()
 		Visible = false,
 	}, gui)
 	UIKit.panelChrome(panel)
-	UIKit.makeLabel(string.upper(Locale.get("obj.title")), panel, {
+	UIKit.makeLabel(Locale.get("obj.title"), panel, {
 		Position = UDim2.fromOffset(14, 8),
 		Size = UDim2.new(1, -28, 0, 30),
 		Font = UIKit.FONT_DISPLAY,
@@ -79,7 +62,7 @@ function ObjectiveUI.Start()
 	})
 
 	local cards: { [string]: Card } = {}
-	for index, kind in { "flee", "ctf", "surrender" } do
+	for index, kind in { "ctf", "stay", "flee" } do
 		local card = UIKit.make("Frame", {
 			Position = UDim2.fromOffset(10, 46 + (index - 1) * (CARD_HEIGHT + 6)),
 			Size = UDim2.new(1, -20, 0, CARD_HEIGHT),
@@ -109,7 +92,7 @@ function ObjectiveUI.Start()
 		local done = UIKit.makeLabel("", card, {
 			Position = UDim2.fromOffset(10, 102),
 			Size = UDim2.new(1, -20, 0, 18),
-			Font = Enum.Font.GothamMedium,
+			Font = Enum.Font.BuilderSansMedium,
 		})
 		cards[kind] = { status = status, done = done }
 	end
@@ -117,23 +100,26 @@ function ObjectiveUI.Start()
 	local function refresh()
 		local victories = UIState.get("myVictories") :: { string }?
 		local flags = UIState.get("flags") :: Types.FlagUpdatePayload?
-		local extraction = UIState.get("extraction") :: any
+		local boat = UIState.get("boat") :: Types.BoatPayload?
+		local match = UIState.get("match") :: Types.MatchPayload?
+		local teams = if match then match.teams else 0
 		local now = workspace:GetServerTimeNow()
 
-		-- Flee
-		local flee = cards.flee
-		if extraction and extraction.endsAt and extraction.endsAt > now then
-			flee.status.Text =
-				Locale.format("obj.flee.active", UIKit.formatClock(extraction.endsAt - now))
-		elseif extraction and extraction.state == "Missing" and extraction.cost then
-			local parts: { string } = {}
-			for itemId, qty in extraction.cost do
-				table.insert(parts, `{Locale.get("item." .. itemId)} {qty}`)
-			end
-			flee.status.Text = Locale.format("obj.flee.missing", table.concat(parts, ", "))
+		-- Boat
+		local step = if boat then boat.state else "Reset"
+		if boat and step == "Building" then
+			cards.flee.status.Text =
+				Locale.format("obj.flee.active", UIKit.formatClock((boat.endsAt or now) - now))
+		elseif step == "Built" or step == "Sailing" then
+			cards.flee.status.Text = Locale.get("obj.flee.built")
+		elseif teams == 1 then
+			cards.flee.status.Text =
+				Locale.format("obj.flee.ready", ExtractionUI.CostText(GameConfig.Extraction.Cost))
 		else
-			flee.status.Text = Locale.get("obj.flee.idle")
+			cards.flee.status.Text = Locale.get("obj.flee.idle")
 		end
+		cards.stay.status.Text =
+			Locale.format("obj.stay.status", teams, if match then match.total else 0)
 
 		-- Capture the Flag
 		local ctf = cards.ctf
@@ -172,16 +158,10 @@ function ObjectiveUI.Start()
 		end
 		ctf.status.Text = table.concat(lines, "\n")
 
-		-- Surrender
-		local surrender = cards.surrender
-		surrender.status.Text =
-			Locale.format("obj.surrender.status", countOf(victories, "Surrender"))
-
 		-- Victories achieved this session ([x] / [ ] so it is not only colour)
 		local victoryTypes: { { kind: string, victory: string } } = {
 			{ kind = "flee", victory = "Flee" },
 			{ kind = "ctf", victory = "CTF" },
-			{ kind = "surrender", victory = "Surrender" },
 		}
 		for _, item in victoryTypes do
 			local kind, card = item.kind, item.victory
@@ -195,7 +175,7 @@ function ObjectiveUI.Start()
 	end
 
 	local function setPanel(visible: boolean)
-		panel.Visible = visible and toggle.Visible
+		panel.Visible = visible and PhaseController.GetSessionState() == "InSession"
 		if panel.Visible then
 			refresh()
 		end
@@ -212,7 +192,6 @@ function ObjectiveUI.Start()
 	while true do
 		task.wait(REFRESH_SECONDS)
 		local inSession = PhaseController.GetSessionState() == "InSession"
-		toggle.Visible = inSession
 		if not inSession then
 			panel.Visible = false
 		elseif panel.Visible then

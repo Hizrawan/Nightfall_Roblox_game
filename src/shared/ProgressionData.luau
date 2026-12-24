@@ -51,6 +51,8 @@ export type PlayerProgression = {
 	classes: { [string]: number }, -- L12: classId -> level 1..3 (absent = locked)
 	activeClass: string?,
 	classReceipts: { [string]: number }, -- L12: Robux class receipts, never pruned with the reward ids
+	reviveTokens: number, -- bought Revive Now uses that are not spent yet
+	reviveReceipts: { [string]: number },
 	dailyReward: DailyRewardState, -- L13: last daily login reward claim and streak
 }
 
@@ -217,6 +219,8 @@ function ProgressionData.Default(): PlayerProgression
 		appliedRewardIds = {},
 		classes = {},
 		classReceipts = {},
+		reviveTokens = 0,
+		reviveReceipts = {},
 		dailyReward = cleanDailyReward(nil),
 	}
 end
@@ -241,6 +245,10 @@ function ProgressionData.Migrate(raw: any): PlayerProgression
 		classes = cleanClasses(source.classes),
 		activeClass = if isId(source.activeClass) then source.activeClass else nil,
 		classReceipts = cleanTimestampMap(source.classReceipts),
+		reviveTokens = if isFinite(source.reviveTokens)
+			then math.max(0, math.floor(source.reviveTokens))
+			else 0,
+		reviveReceipts = cleanTimestampMap(source.reviveReceipts),
 		dailyReward = cleanDailyReward(source.dailyReward),
 	}
 end
@@ -273,6 +281,9 @@ function ProgressionData.IsValid(data: any): boolean
 		and type(source.appliedRewardIds) == "table"
 		and type(source.classes) == "table"
 		and type(source.classReceipts) == "table"
+		and isFinite(source.reviveTokens)
+		and source.reviveTokens >= 0
+		and type(source.reviveReceipts) == "table"
 		and type(source.dailyReward) == "table"
 		and isFinite(source.dailyReward.lastClaimDay)
 		and source.dailyReward.lastClaimDay >= 0

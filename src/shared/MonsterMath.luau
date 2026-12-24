@@ -45,7 +45,7 @@ end
 
 -- Wildlife wanted right now. Boars roam all day and thin out at night instead of vanishing:
 -- full in Day, half through NightPreparation, a quarter during RaidActive, gone by NightEnding
--- (they shelter from the stalkers). Never zero while a session runs before NightEnding.
+-- (they shelter from the night monsters). Never zero while a session runs before NightEnding.
 function MonsterMath.AnimalTarget(
 	phaseName: string,
 	playerCount: number,
@@ -70,9 +70,61 @@ function MonsterMath.AnimalTarget(
 	return math.clamp(math.floor((base + perPlayer * playerCount) * fraction + 0.5), 0, budget)
 end
 
+-- Boss of `night`, or nil. `overrides[night]` wins (test nights); otherwise every `interval`-th
+-- night takes the next roster entry in order, wrapping around.
+function MonsterMath.BossForNight(
+	night: number,
+	interval: number,
+	roster: { string },
+	overrides: { [number]: string }
+): string?
+	local override = overrides[night]
+	if override then
+		return override
+	end
+	if night <= 0 or interval <= 0 or #roster == 0 or night % interval ~= 0 then
+		return nil
+	end
+	return roster[(night // interval - 1) % #roster + 1]
+end
+
+-- Boss HP for the number of players on the island when it appears.
+function MonsterMath.BossHealth(base: number, playerCount: number, perExtraPlayer: number): number
+	return math.floor(base * (1 + math.max(playerCount - 1, 0) * perExtraPlayer) + 0.5)
+end
+
 -- Lower is better. Damage a player dealt to the monster (threat) pulls its attention.
 function MonsterMath.TargetScore(distance: number, threat: number, threatWeight: number): number
 	return distance - threat * threatWeight
+end
+
+-- Who a fighting monster should attack; lower is better. Damage dealt pulls it (up to `maxBonus`
+-- studs), monsters already on that player push it towards somebody else.
+function MonsterMath.AggroScore(
+	distance: number,
+	threat: number,
+	threatWeight: number,
+	maxBonus: number,
+	crowd: number,
+	crowdWeight: number
+): number
+	return distance - math.min(threat * threatWeight, maxBonus) + crowd * crowdWeight
+end
+
+-- Angle (radians) around a player a monster should stand at: its own bearing, moved away from the
+-- closest bearing already taken when that one is nearer than `gap`.
+function MonsterMath.SurroundAngle(own: number, taken: { number }, gap: number): number
+	local nearest: number? = nil
+	for _, other in taken do
+		local delta = (own - other + math.pi) % (2 * math.pi) - math.pi
+		if nearest == nil or math.abs(delta) < math.abs(nearest) then
+			nearest = delta
+		end
+	end
+	if nearest == nil or math.abs(nearest) >= gap then
+		return own
+	end
+	return own + (if nearest < 0 then -1 else 1) * (gap - math.abs(nearest))
 end
 
 -- Index picked by `roll` (0 <= roll < 1) from non-negative weights; nil if all weights are zero.
@@ -97,6 +149,27 @@ function MonsterMath.PickWeighted(weights: { number }, roll: number): number?
 		end
 	end
 	return lastPositive
+end
+
+-- Which kind of a mix to add next: the one furthest below its share, given how many of each are
+-- alive. Keeps a small population mixed, where independent random picks often give one kind only.
+-- `roll` (0 <= roll < 1) breaks ties. nil if every weight is zero.
+function MonsterMath.PickMix(weights: { number }, alive: { number }, roll: number): number?
+	local best = 0
+	local tied: { number } = {}
+	for index, weight in weights do
+		local need = math.max(weight, 0) / ((alive[index] or 0) + 1)
+		if need > 0 and need > best then
+			best = need
+			tied = { index }
+		elseif need > 0 and need == best then
+			table.insert(tied, index)
+		end
+	end
+	if #tied == 0 then
+		return nil
+	end
+	return tied[math.min(math.floor(clamp01(roll) * #tied) + 1, #tied)]
 end
 
 function MonsterMath.FlatDistance(ax: number, az: number, bx: number, bz: number): number

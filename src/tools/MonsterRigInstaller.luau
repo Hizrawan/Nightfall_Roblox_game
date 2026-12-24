@@ -4,7 +4,8 @@
 -- it falls back to the graybox). Run in EDIT mode from the command bar:
 --
 --   require(game.ServerStorage.Tools.MonsterRigInstaller).install("WildBoar")
---   require(game.ServerStorage.Tools.MonsterRigInstaller).install("NightStalker")
+--   require(game.ServerStorage.Tools.MonsterRigInstaller).install("FeralLynx")
+--   require(game.ServerStorage.Tools.MonsterRigInstaller).install("Goblin")
 --   require(game.ServerStorage.Tools.MonsterRigInstaller).install("RaptorLizard")
 --
 -- Prerequisite: the Blender mesh must already be in ServerStorage.MonsterMeshes.<Id>
@@ -18,6 +19,10 @@
 -- Skinned imports (bones -> Motor6D) are treated differently: they are already a rig, so nothing
 -- is welded and nothing is rescaled - only the humanoid wrapper is added and the top of the
 -- joint chain is tied to a fresh HumanoidRootPart. See docs/MONSTER_ANIMATIONS.md.
+--
+-- WildBoar, FeralLynx and Goblin are Bone rigs (BONE_RIGS below): import assets/monsters/<Id>.glb
+-- (File > Import 3D), move the result to ServerStorage.MonsterMeshes.<Id>_Rig, then install(). The import
+-- is copied, not consumed. See docs/MONSTER_RIGS.md.
 
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
@@ -29,18 +34,6 @@ local SPECS: { [string]: { HipHeight: number, RootSize: Vector3, TargetLen: numb
 	{
 		-- TargetLen: mesh length (Z) in studs from the Blender export bbox (assets/monsters/*_export.json).
 		-- Import 3D often lands at 1cm=1stud (x28) or far too small, so install() rescales to this.
-		WildBoar = {
-			HipHeight = 0.5,
-			RootSize = Vector3.new(2.4, 2.2, 4.4),
-			TargetLen = 8.33,
-			WalkSpeed = 16,
-		},
-		NightStalker = {
-			HipHeight = 0.5,
-			RootSize = Vector3.new(1.9, 3.4, 5),
-			TargetLen = 8.22,
-			WalkSpeed = 20,
-		},
 		-- Skinned rig ~3x the other monsters (docs/RAPTOR_LIZARD.md). TargetLen is informational
 		-- for jointed imports (install() never rescales them); if Studio imports the rig at a
 		-- different size, scale the model in the importer so nose-to-tail is ~24.9 studs.
@@ -51,6 +44,15 @@ local SPECS: { [string]: { HipHeight: number, RootSize: Vector3, TargetLen: numb
 			WalkSpeed = 24,
 		},
 	}
+
+-- One MeshPart with Bones. Scale = studs per Blender unit; Root = size of the HumanoidRootPart, whose
+-- bottom floats HIP_HEIGHT above the feet (the Humanoid carries it at that height).
+local HIP_HEIGHT = 0.5
+local BONE_RIGS: { [string]: { Scale: number, Root: Vector3 } } = {
+	WildBoar = { Scale = 0.85, Root = Vector3.new(2.4, 2.6, 4.4) },
+	FeralLynx = { Scale = 0.9, Root = Vector3.new(1.9, 2.6, 4.4) },
+	Goblin = { Scale = 1, Root = Vector3.new(2, 3.6, 1.6) },
+}
 
 -- World-space size of a mesh part: mesh.Size is the authored size, NOT affected by model
 -- ScaleTo, and Model:GetBoundingBox includes the root/welds, so measure the 8 corners.
@@ -131,8 +133,80 @@ local function findSkeletonRoot(model: Instance): BasePart?
 	return nil
 end
 
+local function installBoneRig(id: string)
+	local spec = BONE_RIGS[id]
+	local meshes = ServerStorage:FindFirstChild("MonsterMeshes")
+	local source = meshes and meshes:FindFirstChild(id .. "_Rig")
+	local imported = source and source:FindFirstChildWhichIsA("MeshPart", true)
+	assert(imported, `MonsterMeshes.{id}_Rig not found: import assets/monsters/{id}.glb first`)
+
+	local model = Instance.new("Model")
+	model.Name = id
+	local mesh = imported:Clone()
+	mesh.Name = id
+	mesh.Size *= spec.Scale / (mesh.Size.X / mesh.MeshSize.X)
+	mesh.Anchored = false
+	mesh.Massless = true
+	mesh.CanCollide = false
+	mesh.CanTouch = false
+	mesh.CanQuery = false
+	mesh.CFrame = CFrame.identity
+	mesh.Parent = model
+
+	-- The Root bone sits on the ground under the body. The importer may turn the mesh around.
+	local rootBone = mesh:FindFirstChild("Root", true) :: Bone
+	local hips = mesh:FindFirstChild("Hips", true) :: Bone
+	local head = mesh:FindFirstChild("Head", true) :: Bone
+	local backwards = head.WorldPosition.Z > hips.WorldPosition.Z
+	local turn = CFrame.Angles(0, if backwards then math.pi else 0, 0)
+	local origin = rootBone.WorldPosition
+	mesh.CFrame = turn * CFrame.new(-origin)
+
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = spec.Root
+	root.Transparency = 1
+	root.CanQuery = false
+	root.CFrame = CFrame.new(0, HIP_HEIGHT + spec.Root.Y / 2, 0)
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = mesh
+	weld.Parent = mesh
+
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RigType = Enum.HumanoidRigType.R15
+	humanoid.HipHeight = HIP_HEIGHT
+	humanoid.UseJumpPower = true
+	humanoid.JumpPower = 45
+	humanoid.BreakJointsOnDeath = false
+	humanoid.RequiresNeck = false
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	humanoid.Parent = model
+	Instance.new("Animator").Parent = humanoid
+
+	local models = getOrCreateFolder(ServerStorage, "MonsterModels")
+	local old = models:FindFirstChild(id)
+	if old then
+		if old:FindFirstChildWhichIsA("Bone", true) then
+			old:Destroy() -- an earlier run of this function
+		else
+			old.Parent = getOrCreateFolder(ServerStorage, "MonsterModels_Backup")
+		end
+	end
+	model.Parent = models
+	print(`[RAX] MonsterModels.{id} installed ({mesh.Size})`)
+end
+
 function MonsterRigInstaller.install(id: string)
 	assert(not RunService:IsRunning(), "MonsterRigInstaller runs in edit mode only")
+	if BONE_RIGS[id] then
+		installBoneRig(id)
+		return
+	end
 	local spec = SPECS[id]
 	assert(spec ~= nil, "unknown monster id: " .. id)
 	local meshesFolder = ServerStorage:FindFirstChild("MonsterMeshes")

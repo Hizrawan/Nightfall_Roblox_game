@@ -66,6 +66,9 @@ export type GroupListPayload = {
 	formationOpen: boolean,
 }
 
+-- S->C TeamPositions: the other members of the receiver's own team, once per second during a session.
+export type TeamMatePosition = { userId: number, name: string, position: Vector3, down: boolean }
+
 -- Reply to a group action. `reason` is a stable code the client maps to text, e.g.
 -- FormationClosed, AlreadyInGroup, NoGroup, InvalidName, TooManyTeams, GroupNotFound,
 -- GroupLocked, GroupFull, NotLeader, TargetNotMember, CannotKickSelf, Kicked.
@@ -89,6 +92,7 @@ export type InventoryData = {
 	slots: { [number]: ItemStack? }, -- 1..capacity
 	hotbar: { [number]: ItemStack? }, -- 1..5
 	capacity: number,
+	armor: ItemStack?, -- worn suit (ArmorConfig)
 }
 
 -- Payload of the InventoryChanged remote. Remotes drop the array shape of tables with gaps,
@@ -98,6 +102,7 @@ export type InventoryPayload = {
 	slots: { ItemStack | false },
 	hotbar: { ItemStack | false },
 	selected: number, -- equipped hotbar slot (1..5); 0 = nothing held in hand
+	armor: ItemStack | false, -- worn suit
 }
 
 -- Reply to ConsumeItem. `reason` is a stable code: NotAlive, NotConsumable, AlreadyFull, NoItem.
@@ -118,6 +123,7 @@ export type CombatFeedbackPayload = {
 }
 
 export type LootFeedbackPayload = {
+	locked: boolean?, -- the bag belongs to another team (boss loot)
 	ok: boolean,
 	taken: number, -- items moved into the inventory
 	remaining: number, -- items still in the bag
@@ -146,6 +152,7 @@ export type GatherFeedbackPayload = {
 	itemId: string?,
 	qty: number?,
 	reason: string?,
+	point: Vector3?, -- where the items came from (they fly from there to the player)
 }
 
 -- Payload of the NodeHit remote (S->C, broadcast after a validated gather strike): tells every
@@ -159,6 +166,8 @@ export type NodeHitPayload = {
 	depleted: boolean,
 	respawned: boolean?,
 	point: Vector3?, -- where the blow landed (particles / shake focus)
+	attackerId: number?, -- UserId of the player who struck
+	direction: Vector3?, -- flat unit vector of the blow; a tree falls this way
 }
 
 -- Live bow-draw state (S->C): `drawing` true when the player started a draw, false on release,
@@ -433,6 +442,39 @@ export type PlayerLifetimeStats = {
 	timesSurrendered: number,
 	totalDeaths: number,
 	totalResourcesGathered: number,
+}
+
+export type DistrictSlot = { index: number, takenBy: string? }
+export type DistrictPayload = {
+	endsAt: number?, -- nil = picking is closed
+	districts: { DistrictSlot },
+	mine: number?,
+	canPick: boolean,
+}
+
+export type MatchDefeat = { team: string, reason: string, by: string?, userIds: { number } }
+export type MatchPayload = { running: boolean, teams: number, total: number, defeat: MatchDefeat? }
+
+export type DownMember = { userId: number, name: string, offline: boolean, carriedBy: string? }
+export type DownPayload = {
+	me: { cause: string, killerName: string? }?, -- set while this player is down
+	members: { DownMember }, -- everybody of the team who is down
+	losesAt: number?, -- server time; set while nobody of the team stands
+	reviveNow: "Token" | "Buy" | "Soon",
+}
+
+export type AlliancePayload = {
+	boss: string?, -- MonsterConfig id while a boss is on the island
+	answer: ("Joined" | "Declined" | "Left")?, -- of my team
+	teams: { string },
+}
+
+export type BoatPayload = {
+	state: string, -- Locked | Missing | Building | Built | Sailing | Escaped | Reset
+	position: Vector3?,
+	cost: { [string]: number },
+	endsAt: number?,
+	teams: number?, -- with Locked: teams still alive
 }
 
 return {}

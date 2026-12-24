@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local TextService = game:GetService("TextService")
 
+local DistrictMath = require(ReplicatedStorage.Shared.DistrictMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
@@ -160,12 +161,11 @@ local function removeMember(userId: number)
 	end
 end
 
-local function countTeams(): number
+-- Solo players and teams alike: every group needs its own district.
+local function countGroups(): number
 	local count = 0
-	for _, group in groups do
-		if group.kind == "Team" then
-			count += 1
-		end
+	for _ in groups do
+		count += 1
 	end
 	return count
 end
@@ -340,6 +340,9 @@ function GroupService.CreateSolo(player: Player): (boolean, string?)
 	if playerGroup[player.UserId] then
 		return false, "AlreadyInGroup"
 	end
+	if countGroups() >= GameConfig.Social.MaxGroups then
+		return false, "TooManyTeams"
+	end
 	addGroup("Solo", player.DisplayName, player)
 	changed()
 	return true, nil
@@ -434,7 +437,7 @@ function GroupService.CreateTeam(player: Player, name: string): (boolean, string
 	if playerGroup[player.UserId] then
 		return false, "AlreadyInGroup"
 	end
-	if countTeams() >= GameConfig.Social.MaxTeams then
+	if countGroups() >= GameConfig.Social.MaxGroups then
 		return false, "TooManyTeams"
 	end
 	addGroup("Team", name, player)
@@ -550,13 +553,45 @@ function GroupService.LockAll()
 	changed()
 end
 
--- Players who never chose become Solo (GDD Bab 5.2, "Mulai sesi").
-function GroupService.AssignUnassignedAsSolo(players: { Player })
+-- Players who never chose play Solo while there are districts left, otherwise they are put together in teams.
+-- Returns the players who did not fit; they wait in the lobby.
+function GroupService.AssignUnassigned(players: { Player }): { Player }
+	local ids: { number } = {}
+	local byId: { [number]: Player } = {}
 	for _, player in players do
 		if not playerGroup[player.UserId] then
-			GroupService.ForceSolo(player)
+			table.insert(ids, player.UserId)
+			byId[player.UserId] = player
 		end
 	end
+	local made, left = DistrictMath.Distribute(
+		ids,
+		GameConfig.Social.MaxGroups - countGroups(),
+		GameConfig.Social.TeamCapacity
+	)
+	for _, members in made do
+		local leader = byId[members[1]]
+		local group = addGroup(if #members == 1 then "Solo" else "Team", leader.DisplayName, leader)
+		for index = 2, #members do
+			table.insert(group.members, members[index])
+			playerGroup[members[index]] = group.id
+		end
+	end
+	local waiting: { Player } = {}
+	for _, userId in left do
+		table.insert(waiting, byId[userId])
+	end
+	changed()
+	return waiting
+end
+
+-- Removes a team that lost the match (MatchService).
+function GroupService.Disband(group: Types.GroupData)
+	for _, userId in group.members do
+		playerGroup[userId] = nil
+	end
+	groups[group.id] = nil
+	changed()
 end
 
 function GroupService.GetGroupOf(player: Player): Types.GroupData?

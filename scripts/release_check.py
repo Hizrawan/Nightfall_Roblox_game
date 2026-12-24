@@ -93,6 +93,11 @@ for p in files:
         if p.name != "ModerationConfig.luau" and p.name != "GameConfig.luau" and p.name != "ModerationMath.luau":
             errors.append(f"{p.relative_to(root)}: shared code must not reference AdminList")
 
+# 10. Boss test nights must be empty in a release
+boss_test = re.search(r"TestNights = \{([^}]*)\}", (src / "shared/GameConfig.luau").read_text(encoding="utf-8"))
+if boss_test and boss_test.group(1).strip():
+    warnings.append(f"GameConfig.Monsters.Boss.TestNights is set ({boss_test.group(1).strip()}): empty it for release")
+
 for w in warnings:
     print("WARN ", w)
 for e in errors:

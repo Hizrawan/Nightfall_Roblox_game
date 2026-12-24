@@ -101,7 +101,7 @@ local function applyNametag(character: Model, nametag: CosmeticConfig.Item?)
 	label.BackgroundTransparency = 1
 	label.Text = nametag.Title
 	label.TextScaled = true
-	label.Font = Enum.Font.GothamMedium
+	label.Font = Enum.Font.BuilderSansMedium
 	label.TextColor3 = if nametag.TitleColor then color(nametag.TitleColor) else Color3.new(1, 1, 1)
 	label.TextStrokeTransparency = 0.5
 	label.Parent = gui

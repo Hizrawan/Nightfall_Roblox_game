@@ -78,7 +78,10 @@ do
 	-- Additive on top of another server's committed data.
 	backend.data[KEY].totalDeaths = 10
 	a.service.Increment(p, "totalDeaths", 1)
-	check("next save adds to what is stored", a.service.Flush(p) == true and backend.data[KEY].totalDeaths == 11)
+	check(
+		"next save adds to what is stored",
+		a.service.Flush(p) == true and backend.data[KEY].totalDeaths == 11
+	)
 end
 
 -- 2. Snapshot-before-yield: an Increment landing during a save stays in the next delta.
@@ -118,7 +121,10 @@ do
 	check("first save succeeded", result == true and backend.data[KEY].totalDeaths == 1)
 	check("the later increment is kept in memory", a.service.GetLifetime(p).totalDeaths == 3)
 	backend.beforeUpdate = nil
-	check("second flush stores both parts", a.service.Flush(p) == true and backend.data[KEY].totalDeaths == 3)
+	check(
+		"second flush stores both parts",
+		a.service.Flush(p) == true and backend.data[KEY].totalDeaths == 3
+	)
 end
 
 -- 3. A failed save restores the delta; a retry pays once. An ambiguous commit is not counted twice.
@@ -190,11 +196,15 @@ end
 -- 5. Autosave retries a failed release even without a rejoin.
 do
 	local backend = newBackend()
-	local a = newServer("A", backend, statsConfig({
-		AutosaveSeconds = 0.15,
-		Retries = 1,
-		BackoffSeconds = 0.01,
-	}))
+	local a = newServer(
+		"A",
+		backend,
+		statsConfig({
+			AutosaveSeconds = 0.15,
+			Retries = 1,
+			BackoffSeconds = 0.01,
+		})
+	)
 	local p = joined(a, 1)
 	a.service.Increment(p, "totalDeaths", 8)
 	local requestsBefore = backend.requests

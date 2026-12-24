@@ -44,21 +44,20 @@ function ClassUI.Start()
 		local created = UIKit.make("TextButton", {
 			BackgroundColor3 = Color3.new(1, 1, 1),
 			TextColor3 = UIKit.COLOR_TEXT_DARK,
-			TextSize = 14,
+			TextSize = 16,
 			Font = UIKit.FONT_STRONG,
 			BorderSizePixel = 0,
 			AutoButtonColor = false,
 			Text = text,
 		}, parent)
-		UIKit.corner(created, UIKit.RADIUS_PILL)
+		UIKit.corner(created, UIKit.RADIUS_MD)
 		for key, value in props do
 			created[key] = value
 		end
 		return created
 	end
 
-	local toggle = UIKit.menuButton(gui, Locale.get("menu.class"), "right", 0, 3)
-	toggle.ZIndex = 10
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.class"), "Class")
 	local closePanel: () -> () = function() end
 	local panel = UIKit.stationPanel(gui, {
 		Name = "Panel",
@@ -74,7 +73,7 @@ function ClassUI.Start()
 	})
 
 	UIKit.flourishTitle(panel, Locale.get("menu.class"), {
-		Position = UDim2.fromOffset(36, 2),
+		Position = UDim2.fromOffset(2, 2),
 		Size = UDim2.new(1, -72, 0, 32),
 	})
 	local header = UIKit.makeLabel("", panel, {
@@ -159,14 +158,14 @@ function ClassUI.Start()
 				TextXAlignment = Enum.TextXAlignment.Right,
 			})
 			if active then
-				local badge = UIKit.makeLabel("AKTIF", card, {
+				local badge = UIKit.makeLabel("Aktif", card, {
 					AnchorPoint = Vector2.new(1, 0),
 					Position = UDim2.new(1, -10, 0, 7),
 					Size = UDim2.fromOffset(68, 22),
 					BackgroundColor3 = Color3.new(1, 1, 1),
 					BorderSizePixel = 0,
 					Font = UIKit.FONT_STRONG,
-					TextSize = 11,
+					TextSize = 13,
 					TextColor3 = UIKit.COLOR_TEXT_DARK,
 					TextXAlignment = Enum.TextXAlignment.Center,
 				})
@@ -288,7 +287,6 @@ function ClassUI.Start()
 	end)
 	local function updateLobby()
 		local inLobby = PhaseController.IsLobby()
-		toggle.Visible = inLobby
 		if not inLobby and panel.Visible then
 			setOpen(false)
 		end

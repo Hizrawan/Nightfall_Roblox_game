@@ -44,8 +44,7 @@ function ReportUI.Start()
 	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, Locale.get("menu.report"), "right", 0, 1)
-	toggle.ZIndex = 10
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.report"), "Report")
 
 	local closePanel: () -> () = function() end
 	local panel = UIKit.stationPanel(gui, {
@@ -63,8 +62,8 @@ function ReportUI.Start()
 	closePanel = function()
 		panel.Visible = false
 	end
-	UIKit.flourishTitle(panel, "LAPOR", {
-		Position = UDim2.fromOffset(36, 2),
+	UIKit.flourishTitle(panel, Locale.get("menu.report"), {
+		Position = UDim2.fromOffset(2, 2),
 		Size = UDim2.new(1, -72, 0, 32),
 	})
 	local list = UIKit.make("ScrollingFrame", {
@@ -99,13 +98,13 @@ function ReportUI.Start()
 				elseif color == COLOR_OFF then UIKit.COLOR_MUTED
 				else UIKit.COLOR_TEXT,
 			BorderSizePixel = 0,
-			TextSize = 15,
+			TextSize = 16,
 			Font = UIKit.FONT_STRONG,
 			Text = text,
 			LayoutOrder = order,
 			AutoButtonColor = false,
 		}, list)
-		UIKit.corner(b, UIKit.RADIUS_PILL)
+		UIKit.corner(b, UIKit.RADIUS_MD)
 		UIKit.stroke(b, UIKit.COLOR_TRIM, 1, 0.5)
 		b.Activated:Connect(onClick)
 		return b

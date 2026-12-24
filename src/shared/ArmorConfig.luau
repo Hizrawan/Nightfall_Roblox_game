@@ -1,0 +1,33 @@
+--!strict
+-- Armor: one slot, one full suit. A worn suit takes away a share of every hit from players and monsters (not
+-- hunger, thirst or falls) and loses 1 durability per hit. All values PROPOSED.
+-- Balance idea: a suit buys one or two extra hits, it never makes a fight safe. Machete (28) against a full
+-- health bar (100): 4 hits bare, 5 in wood, 5 in stone, 6 in iron.
+
+export type ArmorSpec = {
+	Tier: number, -- same steps as the tools: 1 wood, 2 stone, 3 iron
+	Reduction: number, -- share of the damage that is blocked, 0..1
+}
+
+local ARMORS: { [string]: ArmorSpec } = table.freeze({
+	WoodArmor = table.freeze({ Tier = 1, Reduction = 0.15 }),
+	StoneArmor = table.freeze({ Tier = 2, Reduction = 0.25 }),
+	IronArmor = table.freeze({ Tier = 3, Reduction = 0.38 }),
+})
+
+local ArmorConfig = {}
+
+ArmorConfig.Armors = ARMORS
+ArmorConfig.Order = table.freeze({ "WoodArmor", "StoneArmor", "IronArmor" })
+
+function ArmorConfig.Get(itemId: string): ArmorSpec?
+	return ARMORS[itemId]
+end
+
+-- What is left of a hit of `amount` for somebody wearing `itemId` (nil = nothing).
+function ArmorConfig.Reduce(amount: number, itemId: string?): number
+	local spec = if itemId then ARMORS[itemId] else nil
+	return if spec then amount * (1 - spec.Reduction) else amount
+end
+
+return ArmorConfig

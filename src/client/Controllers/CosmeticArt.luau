@@ -24,7 +24,7 @@ function CosmeticArt.smallLabel(text: string, parent: Instance, props: { [string
 		"TextLabel",
 		UIKit.with({
 			Text = text,
-			Font = Enum.Font.GothamMedium,
+			Font = Enum.Font.BuilderSansMedium,
 			TextSize = 13,
 			TextColor3 = UIKit.COLOR_MUTED,
 			BackgroundTransparency = 1,
@@ -102,7 +102,7 @@ function CosmeticArt.draw(
 				BorderSizePixel = 0,
 			}, art)
 		end
-		CosmeticArt.smallLabel("GELAR DI BAWAH NAMAMU", art, {
+		CosmeticArt.smallLabel("Gelar di bawah namamu", art, {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0.44, 24),
 			Size = UDim2.fromOffset(220, 16),
@@ -136,14 +136,14 @@ function CosmeticArt.draw(
 			}, art)
 			UIKit.corner(dot, UIKit.RADIUS_PILL)
 		end
-		CosmeticArt.smallLabel("JEJAK LANGKAH", art, {
+		CosmeticArt.smallLabel("Jejak langkah", art, {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0.42, 44),
 			Size = UDim2.fromOffset(180, 16),
 			TextXAlignment = Enum.TextXAlignment.Center,
 		})
 	else -- Emote
-		UIKit.makeLabel("EMOTE", art, {
+		UIKit.makeLabel("Emote", art, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.42),
 			Size = UDim2.new(0.9, 0, 0, 40),

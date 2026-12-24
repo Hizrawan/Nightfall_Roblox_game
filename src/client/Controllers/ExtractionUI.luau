@@ -1,96 +1,90 @@
 --!strict
--- ExtractionUI (M13): countdown banner and a marker on the terminal. Display only.
+-- ExtractionUI (docs/DISTRICTS.md): the escape boat. Says what is missing, counts the building time down and marks the
+-- dock while the boat matters. Display only.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Types = require(ReplicatedStorage.Shared.Types)
+local HudKit = require(script.Parent.HudKit)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
 local ExtractionUI = {}
 
+-- "80 Kayu, 30 Serat"
+function ExtractionUI.CostText(cost: { [string]: number }): string
+	local ids: { string } = {}
+	for itemId in cost do
+		table.insert(ids, itemId)
+	end
+	table.sort(ids, function(a, b)
+		return cost[a] > cost[b]
+	end)
+	local parts: { string } = {}
+	for _, itemId in ids do
+		table.insert(parts, `{cost[itemId]} {Locale.get("item." .. itemId)}`)
+	end
+	return table.concat(parts, ", ")
+end
+
 function ExtractionUI.Start()
-	local gui = UIKit.make(
-		"ScreenGui",
-		{ Name = "ExtractionUI", ResetOnSpawn = false, DisplayOrder = 8 },
-		Players.LocalPlayer:WaitForChild("PlayerGui")
-	)
-	UIKit.applyScale(gui)
-	local banner = UIKit.makeLabel("", gui, {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0.26),
-		Size = UDim2.new(0.8, 0, 0, 40),
-		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.08,
-		BorderSizePixel = 0,
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Visible = false,
-	})
-	UIKit.corner(banner, UIKit.RADIUS_SM)
-	UIKit.stroke(banner)
+	local remote = Remotes.get("ExtractionUpdate")
+	local gui = UIKit.make("ScreenGui", {
+		Name = "ExtractionUI",
+		ResetOnSpawn = false,
+		DisplayOrder = 8,
+	}, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	local anchor = UIKit.make("Attachment", {}, workspace.Terrain)
 	local marker = UIKit.make("BillboardGui", {
 		Adornee = anchor,
 		AlwaysOnTop = true,
-		Size = UDim2.fromOffset(120, 24),
+		Size = UDim2.fromOffset(220, 26),
 		Enabled = false,
 	}, gui)
-	UIKit.makeLabel("EXTRACTION", marker, {
+	local label = UIKit.makeLabel("", marker, {
 		Size = UDim2.fromScale(1, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_DANGER,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		TextStrokeTransparency = 0.2,
 	})
 
 	local endsAt: number? = nil
-	local token = 0
-	Remotes.get("ExtractionUpdate").OnClientEvent:Connect(function(payload: any)
-		if payload.state == "Busy" or payload.state == "Missing" then
-			if endsAt then
-				return
-			end
-		end
-		UIState.set("extraction", payload)
-		token += 1
-		local mine = token
-		endsAt = payload.endsAt
-		marker.Enabled = endsAt ~= nil
-		if payload.position then
-			anchor.WorldPosition = payload.position + Vector3.new(0, 8, 0)
-		end
-		if payload.state == "Reset" then
-			banner.Visible = false
+	remote.OnClientEvent:Connect(function(payload: Types.BoatPayload)
+		if payload.state == "Locked" then
+			HudKit.message(Locale.format("boat.Locked", payload.teams or 0), true, 5)
+			return
+		elseif payload.state == "Missing" then
+			HudKit.message(
+				Locale.format("boat.Missing", ExtractionUI.CostText(payload.cost)),
+				true,
+				7
+			)
 			return
 		end
-		banner.Visible = true
-		if payload.state == "Missing" then
-			local parts = {}
-			for itemId, qty in payload.cost do
-				table.insert(parts, `{Locale.get("item." .. itemId)} {qty}`)
-			end
-			banner.Text = Locale.format("flee.Missing", table.concat(parts, ", "))
-		elseif not endsAt then
-			banner.Text = Locale.get("flee." .. payload.state)
+		UIState.set("boat", payload)
+		endsAt = payload.endsAt
+		marker.Enabled = payload.state == "Building" or payload.state == "Built"
+		if payload.position then
+			anchor.WorldPosition = payload.position + Vector3.new(0, 9, 0)
 		end
-		if not endsAt then
-			task.delay(8, function()
-				if mine == token then
-					banner.Visible = false
-				end
-			end)
+		if payload.state ~= "Reset" then
+			HudKit.message(Locale.get("boat." .. payload.state), false, 6)
 		end
 	end)
 	while true do
 		task.wait(0.25)
-		if endsAt then
-			banner.Text = Locale.format(
-				"flee.Active",
-				UIKit.formatClock(endsAt - workspace:GetServerTimeNow())
-			)
+		if marker.Enabled then
+			local ends = endsAt
+			label.Text = if ends
+				then Locale.format(
+					"boat.marker.building",
+					UIKit.formatClock(math.max(0, ends - workspace:GetServerTimeNow()))
+				)
+				else Locale.get("boat.marker.built")
 		end
 	end
 end

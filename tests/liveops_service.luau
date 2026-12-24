@@ -30,7 +30,12 @@ local SAT = 1797613200 + 3600 -- Saturday 01:00 WIB
 local MON = 1797786000 + 3600 -- Monday 01:00 WIB
 
 local function makeServer(jobId: string, backend, liveops)
-	local session = { id = "S1", Ended = Harness.signalMock(), StateChanged = Harness.signalMock() }
+	local session = {
+		id = "S1",
+		Ended = Harness.signalMock(),
+		Eliminated = Harness.signalMock(),
+		StateChanged = Harness.signalMock(),
+	}
 	function session.GetSessionId()
 		return session.id
 	end
@@ -122,7 +127,10 @@ end
 -- GameConfig is deep-frozen: live overrides are read through LiveOpsService.GetTunable, never by
 -- mutating the config table. These helpers assert that the shipped value stays untouched.
 local function endCoins(server)
-	return server.liveops.GetTunable("Rewards.SessionEndCoins", server.config.Rewards.SessionEndCoins)
+	return server.liveops.GetTunable(
+		"Rewards.SessionEndCoins",
+		server.config.Rewards.SessionEndCoins
+	)
 end
 local function tutorialCoins(server)
 	return server.liveops.GetTunable("Tutorial.RewardCoins", server.config.Tutorial.RewardCoins)
@@ -280,10 +288,7 @@ do
 	check("...with a warning", warned(server, "garbled"))
 
 	store.data.Config = { schemaVersion = 99, overrides = { ["Rewards.SessionEndCoins"] = 5 } }
-	check(
-		"a newer schema is refused",
-		server.liveops.Refresh() == false and endCoins(server) == 70
-	)
+	check("a newer schema is refused", server.liveops.Refresh() == false and endCoins(server) == 70)
 
 	store.data.Config = { overrides = { ["Rewards.SessionEndCoins"] = 5 } }
 	check(
@@ -341,7 +346,8 @@ do
 	check("a non-whitelisted number never changes", server.config.Rewards.MaxSingleGrant == 5000)
 	check(
 		"an out-of-range number never changes",
-		server.liveops.GetTunable("Rewards.SessionCapXp", server.config.Rewards.SessionCapXp) == 1500
+		server.liveops.GetTunable("Rewards.SessionCapXp", server.config.Rewards.SessionCapXp)
+			== 1500
 	)
 	check("a wrong type never changes", tutorialCoins(server) == 100)
 	check("an absurd multiplier is dropped", server.liveops.GetMultiplier("Xp", "XpNight") == 2)
@@ -401,10 +407,7 @@ do
 		},
 	})
 	check("a valid event publishes", goodEvent == true)
-	check(
-		"it replaced the old overrides (a record is a whole)",
-		endCoins(server) == 50
-	)
+	check("it replaced the old overrides (a record is a whole)", endCoins(server) == 50)
 	check("and the dated event runs", server.liveops.GetMultiplier("Xp", "XpNight") == 2) -- Saturday 01:00: before 20 Dec? it is 19 Dec, built-in x2
 	server.clock.now = 1797613200 + 86400 + 3600 -- Sunday 20 Dec 01:00 WIB
 	check(

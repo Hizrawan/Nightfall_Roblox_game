@@ -21,7 +21,8 @@
 --   Edge axis "Z": runs along Z on the line x = gx*G, from z = gz*G to (gz+1)*G
 --   Dir 0..3 rises / faces +Z, +X, -Z, -X.
 --
--- HP numbers follow the GDD table (wood tier); costs are PROPOSED (the GDD gives none for pieces).
+-- The seven pieces that make a house cost ONLY wood, so a player never has to look a price up; stone and scrap are for
+-- defenses. HP numbers follow the GDD table (wood tier); costs are PROPOSED (the GDD gives none for pieces).
 -- StorageChest is in the asset pack but needs StorageService, so it is not a piece yet.
 -- Phase 2/3 pieces (Window, Floor, Stairs, Fence, Watchtower, Turret, Trap...) are implemented in
 -- P3.5; costs are tunable in this table.
@@ -91,7 +92,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Foundation",
 		Category = "Structure",
 		Health = 300,
-		Cost = { Wood = 10, Stone = 6 },
+		Cost = { Wood = 6 },
 	},
 	Floor = {
 		Id = "Floor",
@@ -99,7 +100,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Floor",
 		Category = "Structure",
 		Health = 200,
-		Cost = { Wood = 8 },
+		Cost = { Wood = 6 },
 	},
 	Wall = {
 		Id = "Wall",
@@ -107,7 +108,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Edge",
 		Category = "Structure",
 		Health = 250,
-		Cost = { Wood = 8 },
+		Cost = { Wood = 6 },
 	},
 	Roof = {
 		Id = "Roof",
@@ -115,7 +116,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Roof",
 		Category = "Structure",
 		Health = 200,
-		Cost = { Wood = 6, Fiber = 3 },
+		Cost = { Wood = 6 },
 	},
 	Door = {
 		Id = "Door",
@@ -123,7 +124,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Edge",
 		Category = "Access",
 		Health = 150,
-		Cost = { Wood = 6, Fiber = 2 },
+		Cost = { Wood = 8 },
 	},
 	Window = {
 		Id = "Window",
@@ -131,7 +132,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Edge",
 		Category = "Access",
 		Health = 120,
-		Cost = { Wood = 5, Fiber = 2 },
+		Cost = { Wood = 6 },
 	},
 	Ladder = {
 		Id = "Ladder",
@@ -139,7 +140,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Edge",
 		Category = "Access",
 		Health = 100,
-		Cost = { Wood = 5, Fiber = 4 },
+		Cost = { Wood = 5 },
 	},
 	Stairs = {
 		Id = "Stairs",
@@ -147,7 +148,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Fixture",
 		Category = "Access",
 		Health = 180,
-		Cost = { Wood = 10, Stone = 2 },
+		Cost = { Wood = 8 },
 		Directional = true,
 	},
 	Ramp = {
@@ -165,7 +166,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Edge",
 		Category = "Defense",
 		Health = 120,
-		Cost = { Wood = 5 },
+		Cost = { Wood = 4 },
 	},
 	SpikeTrap = {
 		Id = "SpikeTrap",
@@ -173,7 +174,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Fixture",
 		Category = "Defense",
 		Health = 60,
-		Cost = { Wood = 6, Stone = 4 },
+		Cost = { Wood = 4, Stone = 6 },
 	},
 	Turret = {
 		Id = "Turret",
@@ -190,7 +191,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Fixture",
 		Category = "Defense",
 		Health = 400,
-		Cost = { Wood = 28, Stone = 14, Fiber = 6 },
+		Cost = { Wood = 28, Stone = 14 },
 	},
 	TorchPost = {
 		Id = "TorchPost",
@@ -198,7 +199,7 @@ local PIECES: { [string]: PieceDef } = {
 		KeyKind = "Fixture",
 		Category = "Utility",
 		Health = 80,
-		Cost = { Wood = 4, Fiber = 2 },
+		Cost = { Wood = 4 },
 	},
 }
 
@@ -239,6 +240,23 @@ local CATEGORIES: { CategoryInfo } = {
 	{ Id = "Utility", NameKey = "build.cat.Utility", Pieces = { "TorchPost" } },
 }
 
+-- The build bar, in key order (1-9, 0, -). "Foundation" is the one Floor tile: BuildController lays a foundation on the
+-- ground and an upper floor inside a house. Ramp and Ladder stay valid pieces but are not offered: Stairs do their job.
+local BAR: { PieceType } = {
+	"Foundation",
+	"Wall",
+	"Stairs",
+	"Roof",
+	"Door",
+	"Window",
+	"Fence",
+	"SpikeTrap",
+	"Turret",
+	"Watchtower",
+	"TorchPost",
+}
+table.freeze(BAR)
+
 for _, def in PIECES do
 	table.freeze(def.Cost)
 	table.freeze(def)
@@ -269,6 +287,7 @@ BuildingConfig.MaxLayers = MAX_LAYERS
 BuildingConfig.FloorThickness = FLOOR_THICKNESS
 BuildingConfig.Pieces = PIECES
 BuildingConfig.Order = ORDER
+BuildingConfig.Bar = BAR
 BuildingConfig.Categories = CATEGORIES
 
 function BuildingConfig.Get(pieceType: string): PieceDef?
@@ -443,6 +462,70 @@ local function isMover(pieceType: string?): boolean
 	return pieceType == "Stairs" or pieceType == "Ramp"
 end
 
+local SIDES = { { 0, 1 }, { 1, 0 }, { 0, -1 }, { -1, 0 } }
+
+-- Something under this cell holds an upper floor at `layer`: a wall below it, or stairs that arrive here.
+local function heldFromBelow(q: Query, layer: number, gx: number, gz: number): boolean
+	if anyEdgeAround(q, layer - 1, gx, gz) then
+		return true
+	end
+	for _, side in SIDES do
+		local sx, sz = gx + side[1], gz + side[2]
+		if isMover(q.Fixture(layer - 1, sx, sz)) then
+			local dx, dz = BuildingConfig.DirVector(q.FixtureDir(layer - 1, sx, sz) or 0)
+			if sx + dx == gx and sz + dz == gz then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- An upper floor stands on walls or stairs, or sticks out ONE cell from a floor that does (so a balcony or a landing
+-- works, but a floor can never hang on nothing). Placement and collapse both ask this.
+function BuildingConfig.FloorHeld(q: Query, layer: number, gx: number, gz: number): boolean
+	if heldFromBelow(q, layer, gx, gz) then
+		return true
+	end
+	for _, side in SIDES do
+		local nx, nz = gx + side[1], gz + side[2]
+		if q.Floor(layer, nx, nz) and heldFromBelow(q, layer, nx, nz) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Height of a new foundation from the ground under it. It takes the height of a neighbour whenever the ground allows, so
+-- floors and walls line up on uneven ground. Returns (surfaceY, nil) or (nil, reason).
+function BuildingConfig.FoundationTop(
+	lowest: number,
+	highest: number,
+	neighbours: { number }
+): (number?, string?)
+	local settings = GameConfig.Building
+	if highest - lowest > settings.MaxFoundationSpread then
+		return nil, "TooUneven"
+	end
+	local own = highest + settings.FoundationRise
+	local flush: number? = nil
+	for _, y in neighbours do
+		if math.abs(y - own) > settings.MaxStepHeight then
+			return nil, "TooUneven"
+		end
+		-- Clear of the ground (grass would poke through), and the slab still reaches down to it.
+		if
+			y >= highest + settings.FoundationRise / 2
+			and y - lowest <= settings.FoundationThickness
+		then
+			if flush == nil or math.abs(y - own) < math.abs(flush - own) then
+				flush = y
+			end
+		end
+	end
+	return flush or own, nil
+end
+
 local function watchtowerAt(q: Query, gx: number, gz: number): boolean
 	return q.Fixture(0, gx, gz) == "Watchtower"
 end
@@ -480,8 +563,8 @@ function BuildingConfig.CheckRules(def: PieceDef, slot: Slot, q: Query): (boolea
 		if isMover(q.Fixture(L - 1, gx, gz)) then
 			return false, "Blocked" -- stairwell must stay open above
 		end
-		if not anyEdgeAround(q, L - 1, gx, gz) then
-			return false, "NeedWall" -- needs a wall/door/window/fence below to carry it
+		if not BuildingConfig.FloorHeld(q, L, gx, gz) then
+			return false, "NeedWall"
 		end
 		return true, nil
 	elseif id == "Roof" then
@@ -586,9 +669,6 @@ function BuildingConfig.CheckRules(def: PieceDef, slot: Slot, q: Query): (boolea
 			end
 			local dx, dz = BuildingConfig.DirVector(slot.Dir or 0)
 			local nx, nz = gx + dx, gz + dz
-			if not q.Floor(L + 1, nx, nz) then
-				return false, "NeedUpperFloor"
-			end
 			local edge = BuildingConfig.EdgeBetween(gx, gz, nx, nz)
 			if q.Edge(L + 1, edge.Gx, edge.Gz, edge.Axis) then
 				return false, "Blocked" -- wall/door on the landing edge

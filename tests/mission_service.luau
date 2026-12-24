@@ -35,6 +35,7 @@ local function makeServer(jobId: string, backend, startTime: number?, rewards)
 		id = "S1",
 		inSession = true,
 		Ended = signalMock(),
+		Eliminated = signalMock(),
 		Wiped = signalMock(),
 		StateChanged = signalMock(),
 	}
@@ -264,7 +265,7 @@ do
 		a.mocks.MonsterService.MonsterKilled:Fire(def, p, nil)
 	end
 	for _ = 1, 12 do
-		kill("NightStalker")
+		kill("FeralLynx")
 	end
 	settle()
 	check(
@@ -273,7 +274,7 @@ do
 	)
 	a.session.id = "S2"
 	for _ = 1, 12 do
-		kill("NightStalker")
+		kill("FeralLynx")
 	end
 	settle()
 	check(
@@ -281,7 +282,7 @@ do
 		find(a.progression.Get(p).missions.weekly, "WeekStalkers").progress == 15
 	)
 	kill("WildBoar")
-	a.mocks.MonsterService.MonsterKilled:Fire("NightStalker", nil, nil)
+	a.mocks.MonsterService.MonsterKilled:Fire("FeralLynx", nil, nil)
 	settle()
 	check(
 		"a kill with no player and the wrong monster change nothing",
@@ -402,7 +403,7 @@ do
 	a.session.id = "S9"
 	a.session.inSession = true
 	for _ = 1, 10 do
-		kill("NightStalker")
+		kill("FeralLynx")
 	end
 	settle()
 	check(
@@ -412,7 +413,7 @@ do
 	a.mocks.SessionService.Wiped:Fire()
 	settle()
 	for _ = 1, 10 do
-		kill("NightStalker")
+		kill("FeralLynx")
 	end
 	settle()
 	check(

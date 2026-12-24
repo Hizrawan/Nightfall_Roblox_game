@@ -409,17 +409,21 @@ function MissionService.Start()
 			end
 		end
 	end)
-	SessionService.Ended:Connect(function()
+	local function countSession(player: Player)
 		local sessionId = SessionService.GetSessionId()
-		if not sessionId then
+		local key = `{sessionId}:{player.UserId}`
+		if sessionId and GroupService.GetGroupOf(player) and not sessionCounted[key] then
+			sessionCounted[key] = true
+			advance(player, { kind = "Session", amount = 1 }, true)
+		end
+	end
+	SessionService.Eliminated:Connect(countSession)
+	SessionService.Ended:Connect(function()
+		if not SessionService.GetSessionId() then
 			return
 		end
 		for _, player in Players:GetPlayers() do
-			local key = `{sessionId}:{player.UserId}`
-			if GroupService.GetGroupOf(player) and not sessionCounted[key] then
-				sessionCounted[key] = true
-				advance(player, { kind = "Session", amount = 1 }, true)
-			end
+			countSession(player)
 		end
 		-- RewardService / RankService save right after this signal too, but our handler runs in its own thread: save
 		-- again so the "session finished" progress is stored now, not at the next autosave (2 min).

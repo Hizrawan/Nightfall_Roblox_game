@@ -50,14 +50,18 @@ local chargeBar: any
 local chargeFill: any
 local attackRemote: RemoteEvent
 local heavyRemote: RemoteEvent
-local gatherRemote: RemoteEvent
 local bowDrawRemote: RemoteEvent
 local bowReleaseRemote: RemoteEvent
 local bowCancelRemote: RemoteEvent
 local messageToken = 0
 local markerTween: Tween? = nil
-local drawing = false
+local drawing = false -- the server confirmed the draw (BowState)
 local drawStartedAt = 0
+local drawHeld = false -- the button is down (or a tap is still being turned into a quick shot)
+local fireQueued = false -- released before the draw was long enough: fire as soon as it is
+local nextDrawAskAt = 0 -- bow cooldown / retry time of the next BowDraw request
+local facingLockedUntil = 0
+local rotationLocked = false
 
 local CombatHUD = {}
 
@@ -145,10 +149,28 @@ local function facePoint(point: Vector3?)
 	end
 end
 
+-- While drawing and right after a swing the character keeps facing the aim: the walking direction would
+-- otherwise turn it away again on the next frame.
+local function updateRotationLock()
+	local character = Players.LocalPlayer.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	if not humanoid then
+		rotationLocked = false
+		return
+	end
+	local wanted = drawing or os.clock() < facingLockedUntil
+	if wanted then
+		rotationLocked = true
+		humanoid.AutoRotate = false
+	elseif rotationLocked then
+		rotationLocked = false
+		humanoid.AutoRotate = true
+	end
+end
+
 -- The world point and instance under the cursor (or the screen centre when the mouse is locked):
 -- a ray from the camera through the pointer, against everything except the local character.
--- GetMouseLocation is full-screen pixels (includes the top bar); ViewportPointToRay expects
--- viewport pixels, so the GuiService inset is subtracted (same as pointerInRoot).
+-- GetMouseLocation and ViewportPointToRay both count from the real top of the screen: no inset here.
 -- Touch has no pointer (the last touch is the attack button itself), so aim at the closest monster or
 -- player in front of the camera, else level along the camera's facing.
 local function touchAim(): Vector3?
@@ -218,6 +240,41 @@ local function aimRay(): (Vector3?, Instance?)
 		return result.Position, result.Instance
 	end
 	return ray.Origin + ray.Direction * AIM_FALLBACK_DISTANCE, nil
+end
+
+-- Aim point of an arrow. Scenery between the camera and the character (a bush behind the player's back) is
+-- not a target: only a monster or a player may be closer to the camera than the archer.
+local function arrowAim(): Vector3?
+	local point, inst = aimRay()
+	local camera = workspace.CurrentCamera
+	local character = Players.LocalPlayer.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if
+		not point
+		or not inst
+		or not camera
+		or not character
+		or not root
+		or not root:IsA("BasePart")
+	then
+		return point
+	end
+	local origin = camera.CFrame.Position
+	local direction = (point - origin).Unit
+	local depth = (root.Position - origin):Dot(direction)
+	local model = inst:FindFirstAncestorOfClass("Model")
+	if
+		(point - origin).Magnitude > depth + 1
+		or (model and model:FindFirstChildOfClass("Humanoid"))
+	then
+		return point
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	local start = origin + direction * (depth + 1)
+	local result = workspace:Raycast(start, direction * AIM_RAY_DISTANCE, params)
+	return if result then result.Position else start + direction * AIM_FALLBACK_DISTANCE
 end
 
 -- Trees and rocks are attack targets (the normal weapon swing does the work). Other nodes stay
@@ -312,21 +369,54 @@ local function updateAim()
 	end
 end
 
--- Hold-to-draw with a bow: asks the server to start the draw (it slows the player and announces
--- the pose; the release / cancel remotes finish it).
+local function forgetDraw()
+	drawing = false
+	drawHeld = false
+	fireQueued = false
+end
+
+-- Hold to draw, release to fire. The server owns the draw: the bar and the charge start when it says so
+-- (BowState). While the bow is still cooling down the held button simply asks again when it is ready.
 local function startDraw()
-	if drawing or not canAct() then
+	if drawHeld or not canAct() or not heldRangedSpec() then
 		return
 	end
+	drawHeld = true
+	fireQueued = false
+end
+
+local function fireArrow()
 	local spec = heldRangedSpec()
-	if not spec then
+	local point = arrowAim()
+	facePoint(point)
+	facingLockedUntil = os.clock() + 0.35
+	forgetDraw()
+	nextDrawAskAt = os.clock() + (if spec then spec.Cooldown else 0.5)
+	if point then
+		bowReleaseRemote:FireServer(point)
+	else
+		bowReleaseRemote:FireServer()
+	end
+end
+
+local function updateDraw()
+	if not drawHeld then
 		return
 	end
-	local point = aimRay()
-	facePoint(point)
-	drawing = true
-	drawStartedAt = os.clock()
-	bowDrawRemote:FireServer()
+	local now = os.clock()
+	if not canAct() or not heldRangedSpec() then
+		-- Switched away, died, opened build mode or the session ended.
+		forgetDraw()
+		bowCancelRemote:FireServer()
+	elseif not drawing then
+		if now >= nextDrawAskAt then
+			nextDrawAskAt = now + 0.35
+			facePoint(arrowAim())
+			bowDrawRemote:FireServer()
+		end
+	elseif fireQueued and now - drawStartedAt >= GameConfig.Combat.Bow.MinDrawSeconds + 0.03 then
+		fireArrow()
+	end
 end
 
 -- Left click: gather a resource node when the cursor is on one, start a bow draw with a bow,
@@ -341,6 +431,7 @@ local function primaryAction()
 	end
 	local point, inst = aimRay()
 	facePoint(point)
+	facingLockedUntil = os.clock() + 0.4
 	local nodeType = nodeTypeAt(inst)
 	if point and not (nodeType and not ATTACK_NODE_TYPES[nodeType]) then
 		attackRemote:FireServer(point)
@@ -356,6 +447,7 @@ local function heavyAction()
 	end
 	local point = aimRay()
 	facePoint(point)
+	facingLockedUntil = os.clock() + 0.7
 	if point then
 		heavyRemote:FireServer(point)
 	else
@@ -363,37 +455,32 @@ local function heavyAction()
 	end
 end
 
+-- Button up: a draw that is long enough fires now, a quick tap fires as soon as the bow allows it.
 local function releaseDrawNow()
-	if not drawing then
+	if not drawHeld then
 		return
 	end
-	drawing = false
-	if canAct() and heldRangedSpec() then
-		local point = aimRay()
-		facePoint(point)
-		if point then
-			bowReleaseRemote:FireServer(point)
-		else
-			bowReleaseRemote:FireServer()
-		end
+	if drawing and os.clock() - drawStartedAt >= GameConfig.Combat.Bow.MinDrawSeconds + 0.03 then
+		fireArrow()
 	else
-		bowCancelRemote:FireServer()
+		fireQueued = true
 	end
 end
 
 local function cancelDraw()
-	if not drawing then
-		return
+	if drawHeld then
+		forgetDraw()
+		bowCancelRemote:FireServer()
 	end
-	drawing = false
-	bowCancelRemote:FireServer()
 end
 
 local function renderVisibility()
 	local inSession = PhaseController.GetSessionState() == "InSession"
-	button.Visible = inSession
-	heavyButton.Visible = inSession
-	if not inSession and drawing then
+	-- A mouse clicks the world itself; build mode has its own thumb buttons there.
+	local onScreen = inSession and UIKit.isTouch() and not BuildController.IsActive()
+	button.Visible = onScreen
+	heavyButton.Visible = onScreen
+	if not inSession and drawHeld then
 		cancelDraw()
 	end
 end
@@ -424,23 +511,16 @@ local function build()
 	}, nil)
 	UIKit.applyScale(gui)
 
-	-- Above the mobile jump button (touch uses these; PC clicks the world directly).
+	-- Around the mobile jump button (touch uses these; PC clicks the world directly).
 	heavyButton = make("TextButton", {
 		Name = "HeavyButton",
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -24, 1, -176), -- stacked above Attack, clear of the hotbar
-		Size = UDim2.fromOffset(58, 58),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextStrokeColor3 = Color3.fromRGB(8, 10, 20),
-		TextStrokeTransparency = 0.45,
-		TextScaled = true,
 		AutoButtonColor = false,
-		Text = Locale.get("combat.heavy"),
+		Text = "",
 		Visible = false,
 	}, gui)
+	UIKit.placeByJump(heavyButton, gui, 1, 1, 50)
 	UIKit.corner(heavyButton, UIKit.RADIUS_PILL)
 	UIKit.gradient(heavyButton, Color3.fromRGB(78, 102, 166), Color3.fromRGB(26, 38, 72), 90)
 	UIKit.goldStroke(heavyButton, 2, 0.08)
@@ -453,25 +533,27 @@ local function build()
 		Active = false,
 	}, heavyButton)
 	UIKit.corner(heavyGloss, UIKit.RADIUS_PILL)
-	make("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }, heavyButton)
+	-- Its own label: the gradient of the button would darken the text.
+	UIKit.makeLabel(Locale.get("combat.heavy"), heavyButton, {
+		Size = UDim2.new(1, -8, 1, 0),
+		Position = UDim2.fromOffset(4, 0),
+		Font = UIKit.FONT_STRONG,
+		TextColor3 = Color3.fromRGB(255, 246, 232),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextScaled = false,
+		TextSize = 14,
+	})
 	heavyButton.Activated:Connect(heavyAction)
 
 	button = make("TextButton", {
 		Name = "AttackButton",
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -16, 1, -92), -- above the bottom hotbar, no Sprint overlap
-		Size = UDim2.fromOffset(74, 74),
 		BackgroundColor3 = Color3.new(1, 1, 1),
 		BorderSizePixel = 0,
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = Color3.fromRGB(255, 244, 230),
-		TextStrokeColor3 = Color3.fromRGB(46, 10, 14),
-		TextStrokeTransparency = 0.25,
-		TextScaled = true,
 		AutoButtonColor = false,
-		Text = Locale.get("combat.attack"),
+		Text = "",
 		Visible = false,
 	}, gui)
+	UIKit.placeByJump(button, gui, 1, 0, 62)
 	UIKit.corner(button, UIKit.RADIUS_PILL)
 	UIKit.gradient(button, Color3.fromRGB(226, 92, 88), Color3.fromRGB(112, 28, 38), 90)
 	UIKit.goldStroke(button, 2.4, 0.02)
@@ -484,7 +566,16 @@ local function build()
 		Active = false,
 	}, button)
 	UIKit.corner(attackGloss, UIKit.RADIUS_PILL)
-	make("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 10 }, button)
+	-- Its own label: the gradient of the button would darken the text.
+	UIKit.makeLabel(Locale.get("combat.attack"), button, {
+		Size = UDim2.new(1, -8, 1, 0),
+		Position = UDim2.fromOffset(4, 0),
+		Font = UIKit.FONT_STRONG,
+		TextColor3 = Color3.fromRGB(255, 246, 232),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextScaled = false,
+		TextSize = 17,
+	})
 	-- Press / release so the same button draws and fires the bow on touch.
 	button.InputBegan:Connect(function(input: InputObject)
 		if
@@ -499,9 +590,7 @@ local function build()
 			input.UserInputType == Enum.UserInputType.Touch
 			or input.UserInputType == Enum.UserInputType.MouseButton1
 		then
-			if drawing then
-				releaseDrawNow()
-			end
+			releaseDrawNow()
 		end
 	end)
 
@@ -600,7 +689,7 @@ local function build()
 		Size = UDim2.fromOffset(360, 28),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextStrokeTransparency = 0.4,
-		Font = Enum.Font.GothamBold,
+		Font = Enum.Font.BuilderSansBold,
 		Visible = false,
 	})
 	gui.Parent = playerGui
@@ -611,7 +700,6 @@ end
 function CombatHUD.Start()
 	attackRemote = Remotes.get("AttackRequest")
 	heavyRemote = Remotes.get("HeavyAttackRequest")
-	gatherRemote = Remotes.get("GatherRequest")
 	bowDrawRemote = Remotes.get("BowDraw")
 	bowReleaseRemote = Remotes.get("BowRelease")
 	bowCancelRemote = Remotes.get("BowCancel")
@@ -626,10 +714,11 @@ function CombatHUD.Start()
 		if player ~= Players.LocalPlayer then
 			return
 		end
-		if isDrawing == false and drawing then
-			drawing = false
-		elseif isDrawing == true and drawing then
+		if isDrawing == true and drawHeld then
+			drawing = true
 			drawStartedAt = os.clock()
+		else
+			drawing = false -- refused, or knocked out of our hands: updateDraw asks again while held
 		end
 	end)
 
@@ -637,8 +726,8 @@ function CombatHUD.Start()
 		if payload.kind == "Blocked" then
 			local reason = payload.reason or "SafeZone"
 			show(Locale.get("combat.blocked." .. reason), true)
-			if drawing and reason == "NoAmmo" then
-				drawing = false -- draw refused (out of arrows): drop the charge bar at once
+			if reason == "NoAmmo" then
+				forgetDraw()
 			end
 		elseif payload.kind == "Kill" then
 			show(Locale.format("combat.kill", nameOf(payload)), false)
@@ -654,7 +743,7 @@ function CombatHUD.Start()
 		if payload.ok then
 			show(Locale.format("loot.taken", payload.taken, payload.remaining), false)
 		else
-			show(Locale.get("loot.full"), true)
+			show(Locale.get(if payload.locked then "loot.locked" else "loot.full"), true)
 		end
 	end)
 
@@ -678,28 +767,19 @@ function CombatHUD.Start()
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 and drawing then
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			releaseDrawNow()
 		end
 	end)
 	PhaseController.SessionChanged:Connect(renderVisibility)
-	Players.LocalPlayer.CharacterAdded:Connect(function()
-		drawing = false
-	end)
+	BuildController.Changed:Connect(renderVisibility)
+	Players.LocalPlayer.CharacterAdded:Connect(forgetDraw)
 	RunService.Heartbeat:Connect(function()
-		-- Interruption safety: a draw ends when the bow is switched away, the character dies or
-		-- the session ends (the server also cancels on its own side).
-		if drawing then
-			local character = Players.LocalPlayer.Character
-			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-			if not canAct() or not heldRangedSpec() or (humanoid and humanoid.Health <= 0) then
-				drawing = false
-				bowCancelRemote:FireServer()
-			end
-		end
+		updateDraw()
+		updateRotationLock()
 		-- Keep facing the pointer for the whole draw, not only at the start and release.
 		if drawing and UserInputService:GetLastInputType() ~= Enum.UserInputType.Touch then
-			facePoint((aimRay()))
+			facePoint(arrowAim())
 		end
 		updateAim()
 		updateCharge()

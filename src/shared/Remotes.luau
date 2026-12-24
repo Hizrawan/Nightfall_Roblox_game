@@ -40,8 +40,10 @@ export type RemoteName =
 	| "TurretShot"
 	| "ConsumeItem"
 	| "BandageAlly"
+	| "TeamPositions"
 	| "SprintRequest"
 	| "HotbarSelect"
+	| "EquipFromBag"
 	| "RequestClass"
 	| "ClassSelect"
 	| "ClassUnlock"
@@ -61,20 +63,27 @@ export type RemoteName =
 	| "LootFeedback"
 	| "SwingAnimation"
 	| "RangedShot"
+	| "RangedHit"
 	| "ActionAnimation"
 	| "ExtractionUpdate"
-	| "AllianceInvite"
+	| "DistrictPick"
+	| "DistrictUpdated"
+	| "MatchUpdated"
+	| "DownUpdated"
+	| "DownNotice"
+	| "ReviveNow"
+	| "CarryDrop"
 	| "AllianceRespond"
 	| "AllianceLeave"
 	| "AllianceUpdated"
 	| "RaidAlert"
+	| "BossAlert"
 	| "FlagUpdate"
 	| "RecruitmentOffer"
 	| "RecruitmentChoose"
 	| "NightReport"
 	| "VictoryAnnounced"
 	| "VictorySummary"
-	| "DeathInfo"
 	| "ProgressionUpdated"
 	| "RequestProgression"
 	| "MissionClaim"
@@ -94,6 +103,7 @@ export type RemoteName =
 	| "ShopResult"
 	| "TutorialUpdated"
 	| "TutorialSkip"
+	| "TutorialReplay"
 	| "RequestTutorial"
 	| "ReportPlayer"
 	| "ReportResult"
@@ -115,6 +125,13 @@ export type RemoteName =
 
 -- Add new remotes here (S->C notifications and C->S requests).
 local REMOTE_NAMES: { RemoteName } = {
+	"DistrictPick", -- C->S: (index: number) the team leader wants this district; only while picking is open
+	"DistrictUpdated", -- S->C: Types.DistrictPayload
+	"MatchUpdated", -- S->C: Types.MatchPayload, teams left and who just lost
+	"DownUpdated", -- S->C: Types.DownPayload, who of my team is down
+	"DownNotice", -- S->C: (reason: string) a revive was refused, e.g. "NoMedkit"
+	"ReviveNow", -- C->S: a downed player spends a Revive Now or opens the purchase (no arguments)
+	"CarryDrop", -- C->S: put the carried player down (no arguments)
 	"RequestDailyReward", -- C->S: ask for today's daily login reward state (no arguments, L13)
 	"DailyRewardClaim", -- C->S: claim today's reward (no arguments); the server re-checks the WIB day, L13
 	"DailyRewardUpdated", -- S->C: DailyRewardMath.Payload (today's card, streak, claimable, reset countdown)
@@ -133,21 +150,21 @@ local REMOTE_NAMES: { RemoteName } = {
 	"AdminLogData", -- S->C: ModerationMath.LogPayload (text rows, newest first)
 	"AdminResult", -- S->C: ModerationMath.AdminResultPayload { ok, action, reason?, detail? } answer to an Admin* remote, or a notice
 	"SwingAnimation", -- S->C: (attacker: Player, weaponId: string?) accepted melee swing
-	"RangedShot", -- S->C: (shooter: Player, origin: Vector3, endPos: Vector3, weaponId: string?) accepted ranged shot; client draws the tracer (presentation only, the hit is already decided)
+	"RangedShot", -- S->C: (shooter: Player, shotId: number, origin: Vector3, velocity: Vector3, gravity: number, charge: number) an arrow left the bow; every client flies the same arc
+	"RangedHit", -- S->C: (shotId: number, position: Vector3, onBody: boolean) where the server stopped that arrow
 	"ActionAnimation", -- S->C: ActionAnimationPayload (presentation only: gather, craft, build, hurt, monsters...)
-	"ExtractionUpdate",
-	"AllianceInvite",
-	"AllianceRespond",
-	"AllianceLeave",
-	"AllianceUpdated",
+	"ExtractionUpdate", -- S->C: Types.BoatPayload, the escape boat
+	"AllianceRespond", -- C->S: (accept: boolean) answer for the whole team while a boss is on the island
+	"AllianceLeave", -- C->S: the team leaves the boss alliance (no arguments)
+	"AllianceUpdated", -- S->C: Types.AlliancePayload
 	"RaidAlert", -- S->C: "Soon" | "Started" | "Ended"
+	"BossAlert", -- S->C: ("Spawned" | "Defeated" | "Left", MonsterConfig id)
 	"FlagUpdate", -- S->C: FlagUpdatePayload (CTF flag states, carrier progress, events)
 	"RecruitmentOffer", -- S->C: RecruitmentPayload (offer, result, errors, Surrender banner)
 	"RecruitmentChoose", -- C->S: (choice: "Join" | "Reject")
 	"NightReport", -- S->C: NightReportPayload (Night Record summary after Night Ending)
 	"VictoryAnnounced", -- S->C: VictoryEntry, to everybody when a victory is recorded
 	"VictorySummary", -- S->C: VictorySummaryPayload at session end
-	"DeathInfo", -- S->C: DeathInfoPayload (cause, killer, respawn time)
 	"ProgressionUpdated", -- S->C: ProgressionPayload (L1: the player's own meta data, or available=false)
 	"RequestProgression", -- C->S: ask for the progression snapshot (controller start), no arguments
 	"MissionClaim", -- C->S: (scope: "Daily" | "Weekly", missionId: string) claim a finished mission (L5)
@@ -165,6 +182,7 @@ local REMOTE_NAMES: { RemoteName } = {
 	"ShopUpdated", -- S->C: ShopMath.ShopPayload (offers with the server's prices; pushed on request and when the Featured slot rotates)
 	"ShopPurchase", -- C->S: (itemId: string) buy an offer; the server picks currency and price from ShopConfig, lobby only (L8)
 	"ShopResult", -- S->C: ShopMath.ResultPayload (answer to ShopPurchase, or a Robux purchase that was just granted)
+	"TutorialReplay", -- C->S: (no args) play a finished or skipped guide again; pays nothing
 	"TutorialUpdated", -- S->C: TutorialMath.Payload (L9: own guide state + steps; pushed on request and when a step changes)
 	"TutorialSkip", -- C->S: skip the beginner guide (no arguments, no reward), rate limited (L9)
 	"RequestTutorial", -- C->S: ask for the tutorial snapshot (controller start), no arguments (L9)
@@ -199,8 +217,10 @@ local REMOTE_NAMES: { RemoteName } = {
 	"BuildResult", -- S->C: BuildResultPayload
 	"PieceStateChanged", -- S->C: PieceStatePayload to the owning group (destroyed / decayed / under attack)
 	"TurretShot", -- S->C: (origin: Vector3, target: Vector3) tracer presentation for an accepted turret shot (P3.5)
+	"TeamPositions", -- S->C: { TeamMatePosition } the receiver's own teammates, for the compass
 	"BandageAlly", -- C->S: (userId) Medic L2 bandages a teammate
 	"SprintRequest", -- C->S: (active: boolean) hold/release sprint; the server owns stamina and WalkSpeed (P3.6)
+	"EquipFromBag", -- C->S: (index: number) wear / take in hand the item in that bag slot; 0 takes the armor off
 	"HotbarSelect", -- C->S: (index: number) equip the hotbar slot (1..HotbarSlots); 0 unequips
 	"RequestClass", -- C->S
 	"ClassSelect", -- C->S: (classId) lobby only

@@ -1,5 +1,5 @@
 --!strict
--- RaidUI (M11): banner for the raid warning, start and end. Display only.
+-- RaidUI (M11): banner for the raid warning, start and end, and for bosses. Display only.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -34,16 +34,22 @@ function RaidUI.Start()
 	UIKit.corner(banner, UIKit.RADIUS_SM)
 	UIKit.stroke(banner, UIKit.COLOR_DANGER)
 	local token = 0
-	Remotes.get("RaidAlert").OnClientEvent:Connect(function(event: string)
+	local function show(text: string)
 		token += 1
 		local mine = token
-		banner.Text = Locale.get("raid." .. event)
+		banner.Text = text
 		banner.Visible = true
 		task.delay(BANNER_SECONDS, function()
 			if mine == token then
 				banner.Visible = false
 			end
 		end)
+	end
+	Remotes.get("RaidAlert").OnClientEvent:Connect(function(event: string)
+		show(Locale.get("raid." .. event))
+	end)
+	Remotes.get("BossAlert").OnClientEvent:Connect(function(event: string, defId: string)
+		show(Locale.format("boss." .. event, Locale.get("monster." .. defId)))
 	end)
 end
 

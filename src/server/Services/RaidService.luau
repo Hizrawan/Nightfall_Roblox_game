@@ -1,5 +1,5 @@
 --!strict
--- RaidService (M11, GDD 12.3): announces the raid window to every player.
+-- RaidService (M11, GDD 12.3): announces the raid window and boss events to every player.
 -- Damage rules stay in BuildingService.DamagePiece; this module only reads the phase.
 
 local Players = game:GetService("Players")
@@ -8,6 +8,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local MonsterService = require(ServerScriptService.Services.MonsterService)
 local PhaseService = require(ServerScriptService.Services.PhaseService)
 
 local RaidService = {}
@@ -19,6 +20,9 @@ local function announce(event: string)
 end
 
 function RaidService.Start()
+	MonsterService.BossEvent:Connect(function(event: string, defId: string)
+		Remotes.get("BossAlert"):FireAllClients(event, defId)
+	end)
 	PhaseService.PhaseChanged:Connect(function()
 		local phase = PhaseService.GetPhase()
 		if not phase then

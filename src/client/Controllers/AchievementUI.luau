@@ -21,8 +21,7 @@ function AchievementUI.Start()
 		DisplayOrder = 9,
 	}, Players.LocalPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
-	local toggle = UIKit.menuButton(gui, Locale.get("menu.badge"), "left", 0, 0)
-	toggle.ZIndex = 10
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.badge"), "Badge")
 
 	local closePanel: () -> () = function() end
 	local panel = UIKit.stationPanel(gui, {
@@ -41,7 +40,7 @@ function AchievementUI.Start()
 		panel.Visible = false
 	end
 	UIKit.flourishTitle(panel, Locale.get("menu.badge"), {
-		Position = UDim2.fromOffset(36, 2),
+		Position = UDim2.fromOffset(2, 2),
 		Size = UDim2.new(1, -72, 0, 32),
 	})
 	local list = UIKit.make("ScrollingFrame", {
@@ -124,7 +123,6 @@ function AchievementUI.Start()
 	end)
 	local function updateLobby()
 		local inLobby = PhaseController.IsLobby()
-		toggle.Visible = inLobby
 		if not inLobby then
 			panel.Visible = false
 		end

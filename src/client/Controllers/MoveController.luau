@@ -74,7 +74,7 @@ function MoveController.Start()
 	end)
 
 	-- Touch devices get a hold-to-run button, same accent state as the keyboard key.
-	if UserInputService.TouchEnabled then
+	if UIKit.isTouch() then
 		root = UIKit.make("ScreenGui", {
 			Name = "RAXSprint",
 			ResetOnSpawn = false,
@@ -83,19 +83,16 @@ function MoveController.Start()
 			DisplayOrder = 4,
 		}, player:WaitForChild("PlayerGui"))
 
-		local size = UIKit.touchHeight(56, root)
 		button = UIKit.make("TextButton", {
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -24, 1, -238), -- above Heavy (CombatHUD), no overlap
-			Size = UDim2.fromOffset(size, size),
 			BackgroundColor3 = UIKit.COLOR_CARD,
 			BorderSizePixel = 0,
 			Text = Locale.get("move.sprint"),
 			TextColor3 = UIKit.COLOR_TEXT,
-			Font = UIKit.FONT_TITLE,
-			TextScaled = true,
+			Font = UIKit.FONT_STRONG,
+			TextSize = 14,
 			AutoButtonColor = false,
 		}, root)
+		UIKit.placeByJump(button, root, 0, 1, 50) -- above jump
 		UIKit.make("UICorner", { CornerRadius = UDim.new(1, 0) }, button)
 		UIKit.make("UIStroke", {
 			Color = UIKit.COLOR_EDGE,

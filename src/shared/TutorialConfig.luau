@@ -4,13 +4,13 @@
 -- before crafting is not punished); the HUD simply points at the first unfinished one. The event kinds are produced
 -- by TutorialService from core signals, never by a remote:
 --   Gather  (amount = items added to the bag)       Craft   (1 per finished craft)
---   Claim   (1 when the player claims a base)       Piece   (1 per building piece the player places)
+--   Piece   (1 per building piece the player places)
 --   Night   (1 per night survived)                  Monster (1 per monster the player kills)
 --
--- Text fallbacks are Indonesian; the client reads every visible string from Locale (`tutorial.step.<Id>.*` in both
--- Indonesian and English). The new metadata:
---   Objective  one short active-objective line (also Locale `tutorial.step.<Id>.objective`)
---   Pointer    label shown above the world pointer/beam marker (also Locale `tutorial.step.<Id>.pointer`)
+-- The client shows `tutorial.step.<Id>.title` and its own live advice (`guide.*` in Locale, see TutorialUI); the texts
+-- here are the Indonesian summary of a step. Metadata:
+--   Objective  one short active-objective line
+--   Pointer    label shown above the world pointer/beam marker
 --   TargetTag  CollectionService tag the client pointer looks for (display metadata only)
 
 export type Step = {
@@ -29,9 +29,9 @@ local STEPS: { Step } = {
 		Id = "Gather",
 		Events = { "Gather" },
 		Target = 5,
-		Title = "Kumpulkan bahan",
-		Text = "Dekati pohon, batu, atau semak, lalu tahan tombol interaksi di layar. Kumpulkan 5 bahan.",
-		Objective = "Kumpulkan 5 bahan di sekitar Gathering Point.",
+		Title = "Tebang pohon",
+		Text = "Pegang kapak, tebang pohon, lalu ambil kayunya.",
+		Objective = "Kumpulkan 5 bahan di sekitar district-mu.",
 		Pointer = "Bahan di sini",
 		TargetTag = "ResourceNode",
 	},
@@ -39,28 +39,18 @@ local STEPS: { Step } = {
 		Id = "Craft",
 		Events = { "Craft" },
 		Target = 1,
-		Title = "Buat sesuatu",
-		Text = "Buka tombol Craft di layar lalu buat satu resep, misalnya kapak kayu atau api unggun.",
-		Objective = "Buat 1 benda lewat menu Craft.",
-		Pointer = "Stasiun crafting",
+		Title = "Buat alat",
+		Text = "Tekan E di Meja Kerja dekat bendera, lalu pilih resep bertitik hijau.",
+		Objective = "Buat 1 benda di Meja Kerja.",
+		Pointer = "Meja Kerja",
 		TargetTag = "CraftingStation",
-	},
-	{
-		Id = "Claim",
-		Events = { "Claim" },
-		Target = 1,
-		Title = "Klaim base",
-		Text = "Buat Claim Flag di menu Craft, lalu buka tombol Base dan tekan Klaim di lahan datar.",
-		Objective = "Klaim 1 base untuk timmu.",
-		Pointer = "Lokasi base",
-		TargetTag = "BaseFlag",
 	},
 	{
 		Id = "Build",
 		Events = { "Piece" },
 		Target = 1,
-		Title = "Bangun pondasi",
-		Text = "Buka tombol Build di dalam area base dan pasang satu bagian bangunan.",
+		Title = "Bangun markas",
+		Text = "Buka menu Bangun di dekat bendera dan pasang satu bagian.",
 		Objective = "Pasang 1 bagian bangunan di base.",
 		Pointer = "Area base milikmu",
 		TargetTag = "BaseFlag",
@@ -69,11 +59,11 @@ local STEPS: { Step } = {
 		Id = "Night",
 		Events = { "Night", "Monster" },
 		Target = 1,
-		Title = "Hadapi malam pertama",
+		Title = "Hadapi malam",
 		Text = "Bertahan sampai fajar, atau kalahkan satu monster malam.",
 		Objective = "Bertahan hidup sampai fajar atau kalahkan 1 monster malam.",
-		Pointer = "Arah malam",
-		TargetTag = "Zone",
+		Pointer = "Bertahan di base-mu",
+		TargetTag = "BaseFlag",
 	},
 }
 

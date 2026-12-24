@@ -87,7 +87,7 @@ function LeaderboardUI.Start()
 	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, Locale.get("menu.leaderboard"), "left", 2, 0)
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.leaderboard"), "Leaderboard")
 
 	-- Center panel: readable at a glance, closes with the X, Papan again, or opening another panel.
 	local compact = false
@@ -113,8 +113,8 @@ function LeaderboardUI.Start()
 	local infoHeight = 56
 	local topList = headerHeight + 4 + tabsHeight + infoHeight + 4
 
-	UIKit.flourishTitle(panel, "PAPAN LEGENDA", {
-		Position = UDim2.fromOffset(16, 5),
+	UIKit.flourishTitle(panel, "Papan Legenda", {
+		Position = UDim2.fromOffset(2, 2),
 		Size = UDim2.new(1, -70, 0, 32),
 	})
 
@@ -459,7 +459,6 @@ function LeaderboardUI.Start()
 	end)
 	local function updateLobby()
 		local inLobby = PhaseController.IsLobby()
-		toggle.Visible = inLobby
 		if not inLobby then
 			close()
 		end

@@ -73,7 +73,7 @@ local CLASSES: { [string]: ClassDef } = {
 		Levels = {
 			level(1, "Drop Makanan dari hewan +25%", { FoodDrop = 0.25 }),
 			level(2, "Lapar turun 15% lebih lambat", { HungerSlow = 0.15 }),
-			level(3, "Jarak deteksi Night Stalker -20%", { StalkerDetectReduction = 0.20 }),
+			level(3, "Jarak deteksi monster malam -20%", { StalkerDetectReduction = 0.20 }),
 		},
 	},
 	Medic = {

@@ -404,7 +404,7 @@ function Harness.newServer(jobId: string, backend, options)
 
 	-- A controllable clock for os.time() (tests set server.clock.now; nil = the real time) and a Random
 	-- stand-in (Lune has no Random class). Both are only visible to the code under test.
-	local clock = { now = nil }
+	local clock = { now = options.now } -- options.now: for services that read the time while loading
 	server.clock = clock
 	local fakeOs = setmetatable({
 		time = function(value)

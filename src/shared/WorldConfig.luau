@@ -1,43 +1,33 @@
 --!strict
--- World layout data for the island (GDD Bab 3). Single source of truth for zone positions:
--- the Studio graybox builder reads it to generate geometry, and runtime systems
+-- World layout data for the island (docs/DISTRICTS.md). Single source of truth for zone positions:
+-- the Studio map builder reads it to generate geometry, and runtime systems
 -- (SpawnService, resource nodes, safe-zone checks) read it for zone queries.
 -- Positions are on the XZ plane, origin at the island centre. Every record carries an
 -- IslandId so multi-island support only means adding data (GDD Bab 3).
 
+local DistrictConfig = require(script.Parent.DistrictConfig)
 local GameConfig = require(script.Parent.GameConfig)
 
-export type ZoneKind =
-	"GatheringPoint"
-	| "Beach"
-	| "Forest"
-	| "RockyHighlands"
-	| "Ruins"
-	| "Shipwreck"
-	| "ExtractionPoint"
-	| "CapturePoint"
+export type ZoneKind = "District" | "Wild" | "Arena" | "Castle" | "Dock"
 
 export type Zone = {
 	Id: string,
 	Kind: ZoneKind,
 	Center: Vector2, -- X, Z
 	Radius: number,
-	Phase: number, -- 1 = MVP, 2 = Phase 2, 3 = Phase 3 (GDD Bab 3.2)
+	Inner: number?, -- resources and chests stay outside this inner circle
+	Phase: number,
 	Safe: boolean, -- no PvP / damage
 	NoBuild: boolean,
-	Resources: { string },
-	Risk: string,
-	Elevation: number?, -- terrain bump height in studs (graybox)
-	FlattenHeight: number?, -- forced ground height in studs (graybox)
-	Material: Enum.Material?, -- terrain material inside the zone (graybox)
-	Color: Color3, -- graybox marker colour
+	Color: Color3,
+	District: number?, -- DistrictConfig index this ground belongs to (look only)
 }
 
 local WorldConfig = {}
 
 WorldConfig.IslandId = GameConfig.World.DefaultIslandId
-WorldConfig.Size = 1024 -- studs per side, PROPOSED (GDD Bab 3.3)
-WorldConfig.IslandRadius = 430
+WorldConfig.Size = 1500 -- studs per side
+WorldConfig.IslandRadius = 715
 WorldConfig.SeaLevel = 0
 
 -- Separate pre-game lobby: a floating platform far from the island, so players never see or
@@ -45,74 +35,64 @@ WorldConfig.SeaLevel = 0
 -- Gathering Point zone. Built by LobbyBuilder (WorldBuilder.buildLobby or at server start).
 WorldConfig.Lobby = table.freeze({
 	Center = Vector3.new(3000, 300, 0), -- centre of the platform surface
+	WallRadius = 85, -- ring of invisible walls just inside the balustrade
 	PlatformSize = 180, -- studs per side: room for up to 30 players (open plaza, wide paths, large Gathering Point)
 	WallHeight = 16,
 	-- The Gathering Point box: the lobby GUI (Solo/Team, Start) only opens while the player stands
 	-- inside it. Offset is from Center on the platform surface; the box sits on the floor.
 	-- Enlarged north court in front of the keep gate, wide enough for a full 30-player server.
-	ZoneOffset = Vector3.new(0, 0, -58),
+	ZoneOffset = Vector3.new(0, 0, -53), -- in front of the dragon gate
 	ZoneSize = Vector3.new(34, 12, 34),
 	ZoneExitMargin = 6, -- studs in front of the box (towards the spawn pad) where Close/Leave drop you
 	-- Spawn pad on the south edge facing the plaza (16x16 so 30 players do not stack on one tile).
-	SpawnOffset = Vector3.new(0, 0, 74),
+	SpawnOffset = Vector3.new(0, 0, 70),
 	SpawnSize = Vector3.new(16, 1, 16),
-	-- Phase 2 Bab 9: docking points ("titik tempel") for the meta-game stations. Since the market
-	-- square restyle they stand in a ring around the central plaza (radius 38 around local 0, +20)
-	-- instead of a row. LobbyBuilder makes one tagged part per entry now, even if the feature does
-	-- not exist yet, so the lobby never has to be rebuilt. Offsets are from Center; Yaw (degrees)
-	-- turns each station's front (local +Z) toward the market square centre. Only stations whose
-	-- milestone exists get a ProximityPrompt.
+	-- Docking points of the meta stations, in a ring round the D20 dais; the floor mesh has a path to each one.
+	-- Offset is where the building stands, Yaw turns its front (local +Z) to the centre. LobbyBuilder makes the
+	-- sensor part with the prompt, src/tools/LobbyDresser.luau puts the building there.
 	Stations = table.freeze({
 		{
 			Id = "MissionBoard",
 			Name = "Mission Board",
-			Offset = Vector3.new(-24, 0, -10),
-			Yaw = 38.66,
+			Offset = Vector3.new(-44.1, 0, -34.5),
+			Yaw = 52,
 			Milestone = "L5",
 		},
 		{
 			Id = "Locker",
 			Name = "Locker",
-			Offset = Vector3.new(-38, 0, 20),
-			Yaw = 90,
+			Offset = Vector3.new(-55.5, 0, 7.8),
+			Yaw = 98,
 			Milestone = "L7",
 		},
 		{
 			Id = "ShopKiosk",
 			Name = "Shop",
-			Offset = Vector3.new(38, 0, 20),
-			Yaw = -90,
+			Offset = Vector3.new(55.5, 0, 7.8),
+			Yaw = -98,
 			Milestone = "L8",
 		},
 		{
 			Id = "TutorialPortal",
 			Name = "Tutorial",
-			Offset = Vector3.new(-24, 0, 50),
-			Yaw = 141.34,
+			Offset = Vector3.new(-38.8, 0, 43.1),
+			Yaw = 138,
 			Milestone = "L9",
 		},
 		{
 			Id = "ClassStation",
 			Name = "Class",
-			Offset = Vector3.new(24, 0, 50),
-			Yaw = -141.34,
+			Offset = Vector3.new(38.8, 0, 43.1),
+			Yaw = -138,
 			Milestone = "L12",
 		},
 	}),
-	-- Grand leaderboard monument (the "Papan Legenda"): a stepped stone wall relic that moved
-	-- back into the pocket where the old LeaderboardWall stall stood (there is no leaderboard
-	-- station any more). It carries the categories listed in GameConfig.Leaderboard.MonumentBoards
-	-- in order (left to right seen from the plaza). Offset is the wall centreline from the
-	-- platform centre (market square centre is local (0, +20)); LookAt is the local point the
-	-- boards face (the market fountain), so the relic is turned as one piece. Scale fits the
-	-- single-row wall into the stall pocket without touching the north avenue, market disc or
-	-- Shop; it is applied to all geometry and to the board GUI pixel density. Built by
-	-- LobbyBuilder.ensureLeaderboardMonument; LeaderboardService writes the rows into the
-	-- boards' SurfaceGuis (parts tagged `LeaderboardBoard`, attribute BoardId). BoardWidth/Height
-	-- are unscaled studs; BoardGap is the pilaster space between boards.
+	-- The "Papan Legenda" wall. Offset = wall centreline, LookAt = what the boards face, Scale = applied to the whole
+	-- wall. LobbyBuilder makes the boards (tag `LeaderboardBoard`), LeaderboardService writes the rows and
+	-- LobbyDresser places the stone wall around them. BoardWidth / Height / Gap are unscaled studs.
 	LeaderboardMonument = table.freeze({
-		Offset = Vector3.new(31, 0, -12),
-		LookAt = Vector3.new(0, 0, 20),
+		Offset = Vector3.new(44.4, 0, -37.3),
+		LookAt = Vector3.new(0, 0, 0),
 		Scale = 0.68,
 		BoardWidth = 11,
 		BoardHeight = 13.5,
@@ -120,120 +100,70 @@ WorldConfig.Lobby = table.freeze({
 	}),
 })
 
--- Initial spawn points: a ring along the beach (GDD Bab 3.2, Beach = initial spawn).
--- The builder drops points that would land in water and pulls them inland instead.
-WorldConfig.SpawnZones = table.freeze({
-	Count = 12,
-	RingRadius = 370,
-	ArcCenterDeg = 90, -- 90 = towards +Z (south)
-	ArcSpanDeg = 90,
-	ZoneRadius = 16,
-})
-
+-- Zones. Everything that decides a match is mirrored around the centre: each district has its own patch of wilds between
+-- itself and the middle, and the middle is equally far from all twelve (docs/DISTRICTS.md).
 local ZONES: { Zone } = {
 	{
-		Id = "GatheringPoint",
-		Kind = "GatheringPoint",
-		Center = Vector2.new(0, 230),
-		Radius = 60,
-		Phase = 1,
-		Safe = true,
-		NoBuild = true,
-		Resources = {},
-		Risk = "None",
-		FlattenHeight = 8,
-		Material = Enum.Material.Concrete,
-		Color = Color3.fromRGB(190, 190, 205),
-	},
-	{
-		Id = "Beach",
-		Kind = "Beach",
-		Center = Vector2.new(0, 360),
+		Id = "Arena",
+		Kind = "Arena",
+		Center = Vector2.zero,
 		Radius = 120,
 		Phase = 1,
 		Safe = false,
-		NoBuild = false,
-		Resources = { "Water", "Fiber", "Scrap" },
-		Risk = "Low",
-		Color = Color3.fromRGB(240, 220, 130),
-	},
-	{
-		Id = "Forest",
-		Kind = "Forest",
-		Center = Vector2.new(-220, -60),
-		Radius = 170,
-		Phase = 1,
-		Safe = false,
-		NoBuild = false,
-		Resources = { "Wood", "Food", "Fiber" },
-		Risk = "Medium",
-		Material = Enum.Material.LeafyGrass,
-		Color = Color3.fromRGB(70, 160, 80),
-	},
-	{
-		Id = "RockyHighlands",
-		Kind = "RockyHighlands",
-		Center = Vector2.new(200, -170),
-		Radius = 150,
-		Phase = 1,
-		Safe = false,
-		NoBuild = false,
-		Resources = { "Stone", "Scrap" },
-		Risk = "Medium",
-		Elevation = 45,
-		Material = Enum.Material.Rock,
-		Color = Color3.fromRGB(140, 140, 150),
-	},
-	{
-		Id = "Ruins",
-		Kind = "Ruins",
-		Center = Vector2.new(230, 100),
-		Radius = 90,
-		Phase = 2,
-		Safe = false,
-		NoBuild = false,
-		Resources = { "RadioParts", "MedicalSupplies" },
-		Risk = "High (PvP hot zone)",
-		Color = Color3.fromRGB(200, 90, 90),
-	},
-	{
-		Id = "Shipwreck",
-		Kind = "Shipwreck",
-		Center = Vector2.new(-230, 290),
-		Radius = 70,
-		Phase = 2,
-		Safe = false,
-		NoBuild = false,
-		Resources = { "Fuel", "Scrap" },
-		Risk = "Medium-High",
-		Color = Color3.fromRGB(230, 150, 70),
-	},
-	{
-		Id = "ExtractionPoint",
-		Kind = "ExtractionPoint",
-		Center = Vector2.new(-60, -330),
-		Radius = 40,
-		Phase = 2,
-		Safe = false,
 		NoBuild = true,
-		Resources = {},
-		Risk = "Main conflict point",
-		FlattenHeight = 6,
-		Color = Color3.fromRGB(200, 80, 220),
-	},
-	{
-		Id = "CapturePoint1",
-		Kind = "CapturePoint",
-		Center = Vector2.new(0, 0),
-		Radius = 28,
-		Phase = 2,
-		Safe = false,
-		NoBuild = true,
-		Resources = {},
-		Risk = "Neutral flag drop-off",
 		Color = Color3.fromRGB(240, 170, 50),
 	},
+	-- Scenery only for now; meant for legendary loot later.
+	{
+		Id = "Castle",
+		Kind = "Castle",
+		Center = Vector2.new(0, -560),
+		Radius = 120,
+		Phase = 1,
+		Safe = false,
+		NoBuild = true,
+		Color = Color3.fromRGB(190, 60, 60),
+	},
+	-- Where the last team builds its boat.
+	{
+		Id = "Dock",
+		Kind = "Dock",
+		Center = Vector2.new(0, 610),
+		Radius = 62,
+		Phase = 1,
+		Safe = false,
+		NoBuild = true,
+		Color = Color3.fromRGB(80, 170, 220),
+	},
 }
+
+local WILD_RING = 335
+for _, district in DistrictConfig.List do
+	local color = Color3.fromRGB(district.Color[1], district.Color[2], district.Color[3])
+	table.insert(ZONES, {
+		Id = district.Id,
+		Kind = "District",
+		Center = Vector2.new(DistrictConfig.Point(district.Angle, DistrictConfig.Ring)),
+		Radius = DistrictConfig.Radius,
+		Inner = DistrictConfig.Core,
+		Phase = 1,
+		Safe = false,
+		NoBuild = false,
+		Color = color,
+		District = district.Index,
+	})
+	table.insert(ZONES, {
+		Id = `Wild{district.Index}`,
+		Kind = "Wild",
+		Center = Vector2.new(DistrictConfig.Point(district.Angle, WILD_RING)),
+		Radius = 64,
+		Phase = 1,
+		Safe = false,
+		NoBuild = false,
+		Color = color,
+		District = district.Index,
+	})
+end
 
 for _, zone in ZONES do
 	table.freeze(zone)

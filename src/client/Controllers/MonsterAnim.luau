@@ -3,8 +3,9 @@
 --
 -- Two modes, decided per monster:
 --
---  * AnimationTracks: the body has real joints (Motor6D) AND MonsterConfig lists AnimationIds
---    for it. The tracks are played on the real body, so the skeleton animates. Nothing is hidden.
+--  * AnimationTracks: the body has real joints (Motor6D or Bone) AND MonsterConfig lists AnimationIds
+--    for it. The tracks are played on the real body, so the skeleton animates. Nothing is hidden,
+--    except when there is no Death clip: the dying body is then swapped for a clone that falls.
 --  * Procedural clone: everything else (the graybox, a static mesh). The server owns the body
 --    (MonsterService sets SetNetworkOwner(nil)), so a CFrame written on the replicated model is
 --    overwritten on the next replication tick. Instead the monster gets a LOCAL clone - anchored,
@@ -17,9 +18,12 @@
 -- gameplay: this module never changes damage, cooldown, position or state.
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local MonsterConfig = require(ReplicatedStorage.Shared.MonsterConfig)
 
 local TAG = "Monster"
@@ -41,17 +45,28 @@ local LUNGE_DISTANCE = 0.7
 local LUNGE_PITCH = 0.22
 local FLINCH_DURATION = 0.16
 local FLINCH_PITCH = 0.18
-local DEATH_DURATION = 0.65 -- the server keeps the body for 0.75 s, so the fall always finishes
+local DEATH_DURATION = 0.65 -- the server keeps the body for GameConfig.Monsters.CorpseSeconds, so the fall always finishes
 local TRACK_FADE = 0.15
+local RUN_FRACTION = 0.65 -- share of MonsterDef.Speed above which the run clip replaces the walk clip
+local LEAP_WINDOW = 0.6 -- an attack this soon after running is a leap
+local MIN_RATE, MAX_RATE = 0.6, 1.4 -- playback speed limits when matching the ground speed
 
 type Hidden = { part: BasePart, ltm: number, castShadow: boolean }
 
 type Tracks = {
 	idle: AnimationTrack?,
 	walk: AnimationTrack?,
+	run: AnimationTrack?,
+	charge: AnimationTrack?,
+	leap: AnimationTrack?,
+	slam: AnimationTrack?,
 	attack: AnimationTrack?,
 	hurt: AnimationTrack?,
 	death: AnimationTrack?,
+	topSpeed: number, -- MonsterDef.Speed
+	rate: number, -- playback speed set last
+	ranAt: number, -- os.clock() of the last running frame
+	deathShown: boolean,
 	anims: { Animation }, -- kept alive on purpose: a collected Animation stops its track
 }
 
@@ -126,7 +141,7 @@ end
 
 local function hasJoints(instance: Instance): boolean
 	for _, descendant in instance:GetDescendants() do
-		if descendant:IsA("Motor6D") then
+		if descendant:IsA("Motor6D") or descendant:IsA("Bone") then
 			return true
 		end
 	end
@@ -163,10 +178,10 @@ end
 
 local function loadTrack(
 	animator: Animator,
-	animationId: number,
+	animationId: number?,
 	anims: { Animation }
 ): AnimationTrack?
-	if animationId <= 0 then
+	if not animationId or animationId <= 0 then
 		return nil
 	end
 	local animation = Instance.new("Animation")
@@ -175,14 +190,15 @@ local function loadTrack(
 	local ok, track = pcall(function(): AnimationTrack
 		return animator:LoadAnimation(animation)
 	end)
-	if not ok or typeof(track) ~= "AnimationTrack" then
+	-- typeof() of any Instance is "Instance", so the class has to be checked with IsA.
+	if not ok or typeof(track) ~= "Instance" or not track:IsA("AnimationTrack") then
 		warn(`[RAX] cannot load monster animation {animationId}: {track}`)
 		return nil
 	end
 	return track
 end
 
--- AnimationTracks only when the body really has joints and at least a walk or idle clip is
+-- AnimationTracks only when the body really has joints and at least an idle, walk or run clip is
 -- configured; otherwise the caller falls back to the procedural clone.
 local function loadTracks(source: Model): Tracks?
 	local defId = source:GetAttribute("DefId")
@@ -191,7 +207,8 @@ local function loadTracks(source: Model): Tracks?
 	end
 	local def = MonsterConfig.Defs[defId]
 	local ids = if def then def.Animations else nil
-	if not ids or (ids.Walk <= 0 and ids.Idle <= 0) or not hasJoints(source) then
+	local canMove = ids and (ids.Idle > 0 or ids.Walk > 0 or (ids.Run or 0) > 0)
+	if not ids or not canMove or not hasJoints(source) then
 		return nil
 	end
 	local animator = animatorOf(source)
@@ -202,12 +219,20 @@ local function loadTracks(source: Model): Tracks?
 	local tracks: Tracks = {
 		idle = loadTrack(animator, ids.Idle, anims),
 		walk = loadTrack(animator, ids.Walk, anims),
+		run = loadTrack(animator, ids.Run, anims),
+		charge = loadTrack(animator, ids.Charge, anims),
+		leap = loadTrack(animator, ids.Leap, anims),
+		slam = loadTrack(animator, ids.Slam, anims),
 		attack = loadTrack(animator, ids.Attack, anims),
 		hurt = loadTrack(animator, ids.Hurt, anims),
 		death = loadTrack(animator, ids.Death, anims),
+		topSpeed = def.Speed,
+		rate = 1,
+		ranAt = 0,
+		deathShown = false,
 		anims = anims,
 	}
-	if tracks.idle == nil and tracks.walk == nil then
+	if tracks.idle == nil and tracks.walk == nil and tracks.run == nil then
 		return nil
 	end
 	return tracks
@@ -233,13 +258,71 @@ local function showOnly(visual: Visual, wanted: AnimationTrack?)
 	if tracks == nil then
 		return
 	end
-	for _, track in { tracks.idle, tracks.walk } do
-		if track and track ~= wanted then
+	-- One by one: a table constructor with a missing clip has holes.
+	local function hide(track: AnimationTrack?)
+		if track and track ~= wanted and track.IsPlaying then
 			track:Stop(TRACK_FADE)
 		end
 	end
+	hide(tracks.idle)
+	hide(tracks.walk)
+	hide(tracks.run)
+	hide(tracks.charge)
 	if wanted and not wanted.IsPlaying then
 		wanted:Play(TRACK_FADE)
+		tracks.rate = 1
+	end
+end
+
+-- Moving clip for the current pace, played at the speed the feet actually travel.
+local function showGait(visual: Visual, tracks: Tracks)
+	local running = visual.speed > tracks.topSpeed * RUN_FRACTION
+	local wanted = tracks.walk or tracks.run
+	local pace = tracks.topSpeed
+	if running then
+		tracks.ranAt = os.clock()
+		wanted = tracks.run or tracks.walk
+		if tracks.charge and visual.source:GetAttribute("State") == "Chase" then
+			wanted = tracks.charge
+		end
+	elseif tracks.walk and tracks.run then
+		pace *= GameConfig.Monsters.PatrolSpeedFactor
+	end
+	showOnly(visual, wanted or tracks.idle)
+	if wanted then
+		local rate = math.clamp(visual.speed / math.max(pace, 1), MIN_RATE, MAX_RATE)
+		if math.abs(rate - tracks.rate) > 0.05 then
+			tracks.rate = rate
+			wanted:AdjustSpeed(rate)
+		end
+	end
+end
+
+-- Plays the Death clip once and freezes it on its last pose: a finished track would let the body
+-- stand up again before the server removes it.
+local function showDeath(tracks: Tracks)
+	local track = tracks.death
+	if not track then
+		return
+	end
+	if not tracks.deathShown then
+		tracks.deathShown = true
+		for _, name in { "attack", "leap", "slam", "hurt" } do
+			local other = (tracks :: any)[name] :: AnimationTrack?
+			if other and other.IsPlaying then
+				other:Stop(0.05)
+			end
+		end
+		track:Play(0.05)
+	elseif track.Length > 0 then
+		local last = track.Length - 0.1
+		if not track.IsPlaying then
+			track:Play(0)
+			track.TimePosition = last
+			track:AdjustSpeed(0)
+		elseif track.Speed > 0 and track.TimePosition >= last then
+			track:AdjustSpeed(0)
+		end
 	end
 end
 
@@ -249,15 +332,13 @@ local function updateTracks(visual: Visual)
 		return
 	end
 	if visual.death then
-		-- Never stopped: stopping would snap the body back to its rest pose before it is removed.
 		showOnly(visual, nil)
-		if tracks.death and not tracks.death.IsPlaying then
-			tracks.death:Play(0.05)
-		end
+		showDeath(tracks)
 	elseif visual.speed > WALK_SPEED then
-		showOnly(visual, tracks.walk or tracks.idle)
+		showGait(visual, tracks)
 	else
-		showOnly(visual, tracks.idle or tracks.walk)
+		-- No idle clip: hold the rest pose rather than running on the spot.
+		showOnly(visual, tracks.idle)
 	end
 end
 
@@ -295,11 +376,47 @@ local function destroyVisual(visual: Visual)
 		return
 	end
 	visual.disposed = true
+	-- The body may come back (pooled by the server, or streamed in again) with a new visual: a clip
+	-- left running here would keep playing under the new ones.
+	if visual.tracks then
+		for _, track in visual.tracks :: any do
+			if typeof(track) == "Instance" then
+				track:Stop(0)
+				track:Destroy()
+			end
+		end
+	end
 	if visual.ownsModel and visual.model.Parent then
 		visual.model:Destroy()
 	end
 	showSource(visual)
 	visuals[visual.source] = nil
+end
+
+-- Anchored, scriptless copy of the body for this client to move.
+local function cloneBody(source: Model): Model
+	local clone = source:Clone()
+	-- The clone must never be mistaken for the real monster: no tags, no Humanoid, and it
+	-- lives outside Workspace/Runtime so no other controller finds it twice.
+	for _, tag in CollectionService:GetTags(clone) do
+		CollectionService:RemoveTag(clone, tag)
+	end
+	local humanoid = clone:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid:Destroy()
+	end
+	clone.Name = source.Name .. "_Visual"
+	for _, descendant in clone:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			descendant.Anchored = true
+			descendant.CanCollide = false
+			descendant.CanQuery = false
+			descendant.CanTouch = false
+			descendant.Massless = true
+		end
+	end
+	clone.Parent = getFolder()
+	return clone
 end
 
 -- Returns nil when the body cannot be mirrored; the model is then remembered as failed so we do
@@ -325,28 +442,7 @@ local function makeVisual(source: Model): Visual?
 			return base
 		end
 
-		local clone = source:Clone()
-		-- The clone must never be mistaken for the real monster: no tags, no Humanoid, and it
-		-- lives outside Workspace/Runtime so no other controller finds it twice.
-		for _, tag in CollectionService:GetTags(clone) do
-			CollectionService:RemoveTag(clone, tag)
-		end
-		local humanoid = clone:FindFirstChildOfClass("Humanoid")
-		if humanoid then
-			humanoid:Destroy()
-		end
-		clone.Name = source.Name .. "_Visual"
-		for _, descendant in clone:GetDescendants() do
-			if descendant:IsA("BasePart") then
-				descendant.Anchored = true
-				descendant.CanCollide = false
-				descendant.CanQuery = false
-				descendant.CanTouch = false
-				descendant.Massless = true
-			end
-		end
-		clone.Parent = getFolder()
-		base.model = clone
+		base.model = cloneBody(source)
 		base.hidden = hideSource(source)
 		return base
 	end)
@@ -414,9 +510,94 @@ local function attackEffect(visual: Visual)
 	end)
 end
 
+local function groundRing(position: Vector3, color: Color3): Part
+	local ring = Instance.new("Part")
+	ring.Name = "SlamFx"
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.Material = Enum.Material.Neon
+	ring.Color = color
+	ring.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.pi / 2)
+	ring.Parent = workspace
+	return ring
+end
+
+-- Area attack: a red disc fills up to the edge of the danger zone while the monster rears up; when it
+-- lands a shock wave runs outwards and players still inside are thrown back (each client moves only itself).
+local function slamEffect(visual: Visual)
+	local def = MonsterConfig.Defs[visual.source:GetAttribute("DefId") :: string]
+	local slam = if def then def.Slam else nil
+	local root = rootOf(visual.source)
+	if not slam or not root then
+		return
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances =
+		{ workspace.Terrain, workspace:FindFirstChild("World") or workspace.Terrain }
+	local down = workspace:Raycast(root.Position, Vector3.new(0, -60, 0), params)
+	local floor = (
+		if down then down.Position else root.Position - Vector3.new(0, root.Size.Y / 2, 0)
+	) + Vector3.new(0, 0.3, 0)
+	local wide = slam.Radius * 2
+	local edge = groundRing(floor, Color3.fromRGB(255, 70, 50))
+	edge.Size = Vector3.new(6, wide, wide) -- tall enough to show on a slope
+	edge.Transparency = 0.82
+	local fill = groundRing(floor + Vector3.new(0, 0.1, 0), Color3.fromRGB(255, 96, 40))
+	fill.Size = Vector3.new(0.3, 1, 1)
+	fill.Transparency = 0.65
+	TweenService:Create(
+		fill,
+		TweenInfo.new(slam.Windup, Enum.EasingStyle.Linear),
+		{ Size = Vector3.new(0.3, wide, wide) }
+	):Play()
+	task.delay(slam.Windup, function()
+		edge:Destroy()
+		fill:Destroy()
+		if visual.disposed or visual.death then
+			return
+		end
+		local wave = groundRing(floor, Color3.fromRGB(255, 226, 190))
+		wave.Size = Vector3.new(1.2, wide * 0.3, wide * 0.3)
+		wave.Transparency = 0.35
+		local spread = TweenService:Create(
+			wave,
+			TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = Vector3.new(0.2, wide * 1.1, wide * 1.1), Transparency = 1 }
+		)
+		spread:Play()
+		spread.Completed:Once(function()
+			wave:Destroy()
+		end)
+		local character = Players.LocalPlayer.Character
+		local own = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+		if own and own:IsA("BasePart") and humanoid and humanoid.Health > 0 then
+			local away = (own.Position - floor) * Vector3.new(1, 0, 1)
+			if away.Magnitude <= slam.Radius and away.Magnitude > 0.1 then
+				own.AssemblyLinearVelocity = away.Unit * slam.Push
+					+ Vector3.new(0, slam.Push * 0.5, 0)
+			end
+		end
+	end)
+end
+
 local function startDeath(visual: Visual)
 	if visual.death then
 		return
+	end
+	local tracks = visual.tracks
+	if tracks and tracks.death == nil then
+		-- Skinned body without a Death clip: finish on a clone with the procedural fall.
+		showOnly(visual, nil)
+		visual.model = cloneBody(visual.source)
+		visual.ownsModel = true
+		visual.tracks = nil
+		visual.hidden = hideSource(visual.source)
 	end
 	local root = rootOf(visual.model)
 	local height = if root then root.Size.Y else 3
@@ -478,7 +659,7 @@ local function updateVisual(visual: Visual, dt: number)
 	end
 	visual.yaw += wrapAngle(targetYaw - visual.yaw) * math.min(dt * TURN_RATE, 1)
 
-	-- Death keeps the pose it had when the server announced it and finishes inside the 0.75 s the
+	-- Death keeps the pose it had when the server announced it and finishes inside the time the
 	-- server keeps the body around.
 	local death = visual.death
 	if death then
@@ -587,14 +768,28 @@ function MonsterAnim.OnAction(monsterId: number, action: string)
 	local tracks = visual.tracks
 	if action == "MonsterAttack" then
 		visual.lungeAt = os.clock()
-		attackEffect(visual)
+		if tracks and tracks.attack then
+			local leaping = tracks.leap ~= nil and os.clock() - tracks.ranAt < LEAP_WINDOW
+			playOnce(if leaping then tracks.leap else tracks.attack)
+		else
+			attackEffect(visual)
+		end
+	elseif action == "MonsterSlam" then
+		slamEffect(visual)
 		if tracks then
-			playOnce(tracks.attack)
+			playOnce(tracks.slam)
 		end
 	elseif action == "MonsterHurt" then
 		visual.flinchAt = os.clock()
 		flash(visual, Color3.fromRGB(255, 235, 235), 0.12)
-		if tracks then
+		-- A swing that is already under way stays readable: the hit lands either way.
+		local swinging = tracks
+			and (
+				(tracks.attack and tracks.attack.IsPlaying)
+				or (tracks.leap and tracks.leap.IsPlaying)
+				or (tracks.slam and tracks.slam.IsPlaying)
+			)
+		if tracks and not swinging then
 			playOnce(tracks.hurt)
 		end
 	elseif action == "MonsterDeath" then

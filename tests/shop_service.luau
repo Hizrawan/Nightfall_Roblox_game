@@ -132,6 +132,7 @@ local function newServer(jobId: string, backend, options)
 		},
 		gameServices = { MarketplaceService = marketplace },
 		services = { "ProgressionService", "CosmeticService", "ShopService" },
+		now = NOW, -- the service reads the clock while it starts
 	})
 	server.control = control
 	server.marketplace = marketplace
@@ -837,7 +838,9 @@ do
 	)
 	check(
 		"second receipt: Coins refunded by RefundCoins",
-		refundCoins > 0 and a.coins(p) == 321 + refundCoins and storedCoins(backend, 1) == 321 + refundCoins
+		refundCoins > 0
+			and a.coins(p) == 321 + refundCoins
+			and storedCoins(backend, 1) == 321 + refundCoins
 	)
 	check(
 		"second receipt: refund idempotency key saved",
@@ -966,7 +969,10 @@ do
 	local p = a.joinPlayer(1)
 	a.ready(p)
 	a.setCoins(p, 500)
-	check("refund save: first purchase", a.receipt(receiptFor("dupe-1", PRODUCT_MOON, 1)) == "PurchaseGranted")
+	check(
+		"refund save: first purchase",
+		a.receipt(receiptFor("dupe-1", PRODUCT_MOON, 1)) == "PurchaseGranted"
+	)
 	local refundCoins = RealShopConfig.ByItem["TrailMoon"].RefundCoins or 0
 	backend.failNext = 50
 	local first = a.receipt(receiptFor("dupe-2", PRODUCT_MOON, 1))
@@ -1009,7 +1015,10 @@ do
 	local p = a.joinPlayer(1)
 	a.ready(p)
 	a.setCoins(p, 700)
-	check("refund flush: first purchase", a.receipt(receiptFor("flush-1", PRODUCT_MOON, 1)) == "PurchaseGranted")
+	check(
+		"refund flush: first purchase",
+		a.receipt(receiptFor("flush-1", PRODUCT_MOON, 1)) == "PurchaseGranted"
+	)
 	local refundCoins = RealShopConfig.ByItem["TrailMoon"].RefundCoins or 0
 	local armed = true
 	backend.beforeUpdate = function(name, _key)

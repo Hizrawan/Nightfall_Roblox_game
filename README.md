@@ -21,7 +21,7 @@ Or install tools first with
 Set these once in the place (they are not scriptable properties):
 
 - `Workspace.StreamingEnabled = true` (GDD Bab 3.3)
-- Max players per server: 16-24 for MVP (GDD Bab 2, PROPOSED)
+- Max players per server: 24 (12 districts, `docs/DISTRICTS.md`)
 
 ## World graybox (M1)
 
@@ -29,62 +29,17 @@ Zone layout lives in `src/shared/WorldConfig.luau`. To generate the island, conn
 **edit mode**, open View > Command Bar and run:
 
 ```lua
-require(game.ServerStorage.Tools.WorldBuilder).build()
+require(game.ServerStorage.Tools.IslandBuilder).build()
 ```
 
-It writes terrain plus zone markers, 12 beach `SpawnZone` parts and a `GatheringSpawn` under
-`Workspace/World/Island01`, then save the place. Re-run with `build({ rebuild = true })` after
-editing `WorldConfig` (this clears ALL terrain). Pass `maxPhase = 2` to also build Ruins, Shipwreck
-and Extraction Point. The generated geometry is stored in the place file, not synced by Rojo.
+It writes the terrain, water, roads and scenery of the 12 districts; then save the place. Details, including how the
+models are installed: `docs/DISTRICTS.md`. The geometry is stored in the place file, not synced by Rojo.
 
 ## Pre-game lobby (separate from the island)
 
-Players spawn on a walled platform far from the island (`WorldConfig.Lobby`) and pick Solo/Team.
-Players inside the Gathering Point box can choose **Start now** (10 s countdown) or **Wait for 4**;
-the latter begins the normal 30 s countdown as soon as four players are in the box. When anyone
-enters the box, everyone in the lobby sees a prompt to join. The server counts characters in the
-box; client-reported counts are never trusted. When the countdown ends, every server player is
-teleported to the Gathering Point zone inside the world (`GameConfig.Spawn.InitialMode`, set it to
-`"Beach"` for the old beach spawns). The platform is created at server start if missing. To save it
-in the place file and remove the old in-world lobby spawn from an existing graybox, run in edit mode:
-
-```lua
-require(game.ServerStorage.Tools.WorldBuilder).buildLobby()
-```
-
-### Guild Plaza layout (180x180, up to 30 players)
-
-The lobby is dressed as the **Guild Plaza** fantasy guild-town square (map method and build script
-by fwjelaa (FWJ STUDIOS), make-map kit `guild-plaza`; the build script lives outside the repo in
-`~/.config/opencode/skills/make-map/maps/guild-plaza/`). Lobby-local +Z points south toward the
-16x16 `LobbySpawn` pad at z +74. A 20-wide path crosses lawn beds to the round market plaza and
-its central fountain at (0, +20); six distinct station buildings ring the plaza at radius ~38:
-
-| Station | Offset (x, z) | Yaw | Signboard |
-|---|---|---|---|
-| `ShopKiosk` | (38, 20) | -90 | SHOP |
-| `Locker` | (-38, 20) | 90 | LOCKER |
-| `MissionBoard` | (-24, -10) | 38.66 | MISSION BOARD |
-| `LeaderboardWall` | (24, -10) | -38.66 | LEADERBOARD |
-| `TutorialPortal` | (-24, 50) | 141.34 | TUTORIAL |
-| `ClassStation` | (24, 50) | -141.34 | CLASS |
-
-A 20-wide north avenue leads to the Gathering Court and the 34x34 `LobbyZone` box at z -58, backed
-by the keep gate and two watchtowers; the Guild Hall (north-west) and open forge (north-east) frame
-the court. 16-high glass walls close the platform at +/-90. Station sensor parts stay 8x6x2 at
-`WorldConfig.Lobby.Stations`; each name is painted on a physical gold-framed wooden signboard built
-into its station building (title only, no subtitle and no floating BillboardGui label). The map
-only dresses the platform and never moves a contract: `WorldConfig.Lobby` / `LobbyBuilder` own the
-platform, walls, `LobbySpawn`, `LobbyZone` and station parts/prompts. Outside sessions Lighting is
-golden hour (`GameConfig.Visual.LobbyClockTime = 17.6`); the map adds local warm lights only (no
-Lighting preset, no shadow lights).
-
-The map is saved in the place file (Rojo does not sync it). After changing `WorldConfig.Lobby` or
-`LobbyBuilder`, run `require(game.ServerStorage.Tools.WorldBuilder).buildLobby()` in edit mode and
-save (it re-syncs platform, walls, spawn, zone and stations and removes legacy station BillboardGui
-labels). To rebuild the Guild Plaza dressing, re-run the `guild-plaza` map build in edit mode
-against the same layout contract, then save (Ctrl+S). `LobbyBuilder.ensure()` skips its old graybox
-decor while `Workspace/Map_guild-plaza` exists.
+Players spawn on a floating plaza far from the island (`WorldConfig.Lobby`), walk into the magic circle at the dragon gate and pick
+Solo or a team. **Start now** counts down 10 s; **Wait until full** starts when 24 players stand in the circle. The server counts
+characters in the circle; client-reported counts are never trusted. Layout, models, music and how to change them: `docs/LOBBY.md`.
 
 ## Testing the lobby (M3)
 

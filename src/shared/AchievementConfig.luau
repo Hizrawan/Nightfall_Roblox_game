@@ -42,8 +42,8 @@ local LIST: { Def } = {
 	},
 	{
 		Id = "AllWays",
-		Name = "Tiga Jalan",
-		Text = "Menang lewat Flee, CTF, dan Surrender",
+		Name = "Dua Jalan",
+		Text = "Rebut bendera tim lain dan kabur dengan perahu",
 		Coins = 300,
 		BadgeId = 0,
 		Event = "AllWays",
@@ -61,7 +61,7 @@ local LIST: { Def } = {
 	{
 		Id = "Explorer",
 		Name = "Penjelajah",
-		Text = "Kunjungi semua zona utama",
+		Text = "Kunjungi 12 district dalam satu pertandingan",
 		Coins = 100,
 		BadgeId = 0,
 		Event = "Explored",
@@ -70,7 +70,7 @@ local LIST: { Def } = {
 	{
 		Id = "Social",
 		Name = "Setia Kawan",
-		Text = "Beraliansi lalu Group Extraction",
+		Text = "Beraliansi melawan boss, lalu kabur bersama tim",
 		Coins = 200,
 		BadgeId = 0,
 		Event = "Social",

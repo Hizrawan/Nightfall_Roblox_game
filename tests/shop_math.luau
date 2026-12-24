@@ -191,10 +191,13 @@ do
 			"ProductId"
 		)
 	)
-	check(
-		"a Robux offer with a valid RefundCoins passes",
-		#withB({ ItemId = "B", Currency = "Robux", Price = 99, ProductId = 5, RefundCoins = 600 }) == 0
-	)
+	check("a Robux offer with a valid RefundCoins passes", #withB({
+		ItemId = "B",
+		Currency = "Robux",
+		Price = 99,
+		ProductId = 5,
+		RefundCoins = 600,
+	}) == 0)
 	check(
 		"negative RefundCoins is caught",
 		contains(

@@ -801,3 +801,51 @@ Studio Play: Shop, Locker, Mission, Class, Badges, Report, Admin, Alliance, Dail
 Legenda all open centered with working X, toggles remain clickable behind panels, Locker/Shop preview,
 cards, COBA and PAKAI/LEPAS work, closed state returns true; no client log errors. Not in this pass:
 new art/icons, English Locale strings, mobile/portrait playtest beyond the compact layout branch.
+
+Boss monsters + Alpha Beast (23 Dec 2026): `GameConfig.Monsters.Boss` (every `NightInterval` = 4 nights the next `Roster` entry;
+`TestNights = { [2] = "AlphaBeast" }` is TEST ONLY, empty it for release), `MonsterMath.BossForNight/BossHealth`, `updateBoss` in
+MonsterService (own spawn, outside population / budget / far cull, leaves at Night Ending), `MonsterDef.Boss/SeeksUnseen/StaggerImmune`,
+signal `MonsterService.BossEvent` -> RaidService -> remote `BossAlert` -> RaidUI banner. MonsterAnim plays tracks on Bone rigs too;
+missing Idle = rest pose, missing Death = procedural fall on a clone. Monster template roots now get CanQuery = true at spawn (arrows
+are raycasts and passed through them before). How to add a boss, asset ids, clip conversion: `docs/BOSS_MONSTERS.md`.
+
+Monster rigs (23 Dec 2026, verified in Studio Play): Wild Boar, Feral Lynx (replaced NightStalker everywhere, same numbers) and the new Goblin
+are low-poly Bone rigs made in Blender, plus Idle / Hurt / Death for Alpha Beast (HP 2000). Night mix = `Monsters.Population.HostileMix` via
+`MonsterMath.PickMix` (fills the most under-represented kind). `MonsterDef.Animations` gained optional Run / Charge / Leap; patrols walk at
+`PatrolSpeedFactor`; bodies stay `CorpseSeconds`. Hunter's detection bonus covers every non-boss night monster. Pipeline: `docs/MONSTER_RIGS.md`.
+
+Combat, group AI and loot (23 Dec 2026, verified in Studio Play with ONE player; several players not tested): IK poses (`WeaponPoses`),
+real arrow projectiles (`Systems/Projectiles`, remotes `RangedShot` / `RangedHit`), new tool / weapon / chest meshes (`PropMeshBuilder`),
+`HeldItem` player attribute, `ChestService` + `LootConfig` + `LootMath`, tools as monster loot. Monsters reconsider their target
+(`MonsterMath.AggroScore`: distance, decaying damage threat, crowding), at most `Group.MaxAttackers` strike one player while the rest circle,
+lynx hits and runs. Alpha Beast: Scale 1.5, cleave, Slam, 2500 HP +75% per extra player. Guide: `docs/COMBAT_AND_LOOT.md`, `docs/BOSS_MONSTERS.md`.
+
+Gathering and resource models (23 Dec 2026, verified in Studio Play with ONE player): trees / rocks = normal swing with the matching tool held,
+hits per tier 8/4/2 and 10/5/3 (`ResourceConfig.HitsFor`), same yield for every tier; other nodes = one E / touch prompt (`GatherRequest` has no
+client caller any more). Node effects in `ResourceController`, sounds in `WorldSound`, fantasy meshes via `PropMeshBuilder.installResource`.
+World billboards: `AlwaysOnTop = true` did not draw in the Studio playtest captures; node bars use a camera-facing `StudsOffset` instead. Guide:
+`docs/COMBAT_AND_LOOT.md`.
+
+Armor, recipes, HUD (23 Dec 2026, verified in Studio Play with ONE player, desktop + simulated iPhone 14): `ArmorConfig` (wood / stone / iron), `ArmorService`,
+`RecipeConfig` rewritten (20 recipes, `Hide`, `IronSpear`), `tests/recipe_config`, remote `EquipFromBag`, all scenery trees choppable, prompts above models
+(`Systems/PromptAnchor`). New HUD / bag / crafting / build UI on `HudKit` + `ItemIcon` + `IconService`; the per-panel toasts and `UIKit.actionButtonPos` are gone.
+`UIKit.FONT_TITLE` is Merriweather now (the gothic font only for big titles). Guide: `docs/COMBAT_AND_LOOT.md`.
+
+District mode and new island (23 Dec 2026): 24 players, 12 themed districts, teams of 1-4, map 1500 x 1500. Rules, files, how to rebuild the map and the release
+list: `docs/DISTRICTS.md`. This REPLACES earlier notes on: spawning at the Gathering Point, Claim Flag / claiming a base, respawn and DeathScreenUI, invited alliances,
+Capture Points, Flee for any group, Recruitment and Surrender (code kept, `Enabled = false`), and the island part of `WorldBuilder` (now `IslandBuilder`;
+`WorldBuilder` only has `buildLobby`). HP 0 = `DownService`, never a Roblox death. Base damage by players or monsters only in Raid Active.
+
+Simpler HUD, compass faces, new guide (23 Dec 2026, played in Studio: PC, simulated iPhone 14, 3-player test): `MenuHUD` places every menu button (replaces the
+`RAXMenu` / `menuPos` notes above), `TeamTrackService` + `CompassHUD` teammate faces, `GuidePointer` + rewritten `TutorialUI`, remote `TutorialReplay` (practice, never
+pays). `UIKit.isTouch()` is fixed at start. Guide: `docs/HUD_AND_GUIDE.md`.
+
+Easy building, crafting table only (24 Dec 2026, played in Studio: PC + simulated iPhone 14, ONE player): `BuildController` / `BuildUI` rewritten (self-snapping ghost, hold to
+place, 11-tile bar, R / X / V; replaces the tabs and Q / E notes above), looser floor / stairs rules, wood-only basic costs, crafting only through the E prompt of a Crafting Table
+(every team gets one; no Craft button or C key; no "Hand" recipes), scrap by hand, iron tools need the stone tool, lobby counts to 24. Pointer rays must NOT subtract the GUI inset
+(earlier notes above are wrong). Guide: `docs/HUD_AND_GUIDE.md` (Build mode).
+
+New lobby and lobby UI (24 Dec 2026, played in Studio: PC + simulated iPhone 14, ONE player): Blender-made plaza with dragon gate, `LobbyDresser` / `LobbyKitBuilder` (tools),
+`LobbyBuilder` reduced to the working parts, `LobbyAmbience` (light, motion, signs, music), dock of 3D menu pictures, `LobbyUI` / `RankHUD` / `DailyRewardUI` rewritten, one font
+(Builder Sans, sentence case). REPLACES every earlier note on guild-plaza, the graybox lobby, the gothic / Merriweather fonts, corner ornaments and the rune seal of `menuButton`.
+Guide: `docs/LOBBY.md`.

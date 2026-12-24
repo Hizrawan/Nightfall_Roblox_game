@@ -32,17 +32,17 @@ local COLOR_ROBUX = Color3.fromRGB(176, 42, 58)
 local COLOR_ROBUX_HOVER = Color3.fromRGB(198, 62, 78)
 local RARITY_ORDER: { [string]: number } = { Common = 1, Rare = 2, Epic = 3 }
 local TAB_NAMES: { [string]: string } = {
-	[FEATURED_TAB] = "PILIHAN",
-	Skin = "SKIN",
-	Nametag = "GELAR",
-	Effect = "EFEK",
-	Emote = "EMOTE",
+	[FEATURED_TAB] = "Pilihan",
+	Skin = "Skin",
+	Nametag = "Gelar",
+	Effect = "Efek",
+	Emote = "Emote",
 }
 local CATEGORY_NAMES: { [string]: string } = {
-	Skin = "SKIN",
-	Nametag = "GELAR",
-	Effect = "EFEK",
-	Emote = "EMOTE",
+	Skin = "Skin",
+	Nametag = "Gelar",
+	Effect = "Efek",
+	Emote = "Emote",
 }
 local TABS: { string } = { FEATURED_TAB, "Skin", "Nametag", "Effect", "Emote" }
 local REASONS: { [string]: string } = {
@@ -85,7 +85,8 @@ function ShopUI.Start()
 	-- Soft dim over the whole world behind the centered panel.
 	local dim = UIKit.make("Frame", {
 		Name = "Dim",
-		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, -100), -- also behind the top bar
+		Size = UDim2.new(1, 0, 1, 200),
 		BackgroundColor3 = Color3.new(0, 0, 0),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -114,8 +115,8 @@ function ShopUI.Start()
 	UIKit.panelChrome(panel, 12)
 	local panelScale = UIKit.make("UIScale", { Scale = 1 }, panel)
 
-	UIKit.flourishTitle(panel, "SHOP", {
-		Position = UDim2.fromOffset(36, 2),
+	UIKit.flourishTitle(panel, Locale.get("menu.shop"), {
+		Position = UDim2.fromOffset(2, 2),
 		Size = UDim2.new(1, -72, 0, 32),
 	})
 
@@ -216,8 +217,7 @@ function ShopUI.Start()
 	}, panel)
 
 	-- Created last and above the dim/panel.
-	local toggle = UIKit.menuButton(gui, Locale.get("menu.shop"), "left", 1, 1)
-	toggle.ZIndex = 10
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.shop"), "Shop")
 
 	local selectedTab = FEATURED_TAB
 	local tabButtons: { [string]: any } = {}
@@ -243,7 +243,7 @@ function ShopUI.Start()
 		if not item then
 			stageName.Text = localPlayer.DisplayName
 			stageName.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
-			stageInfo.Text = "Klik COBA pada kartu untuk mencoba item pada karaktermu."
+			stageInfo.Text = "Klik Coba pada kartu untuk mencoba item pada karaktermu."
 			return
 		end
 		stageName.Text = item.Name
@@ -381,10 +381,10 @@ function ShopUI.Start()
 				}, group)
 				UIKit.corner(ribbon, UIKit.RADIUS_SM)
 				UIKit.goldGradient(ribbon, 90)
-				smallLabel("FEATURED", ribbon, {
+				smallLabel("Featured", ribbon, {
 					Size = UDim2.fromScale(1, 1),
 					Font = UIKit.FONT_STRONG,
-					TextSize = 11,
+					TextSize = 13,
 					TextColor3 = UIKit.COLOR_TEXT_DARK,
 					TextXAlignment = Enum.TextXAlignment.Center,
 					TextYAlignment = Enum.TextYAlignment.Center,
@@ -417,39 +417,35 @@ function ShopUI.Start()
 				TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 				TextSize = 13,
 				Font = UIKit.FONT_STRONG,
-				Text = "COBA",
+				Text = "Coba",
 				AutoButtonColor = false,
 				ZIndex = 4,
 			}, group)
-			UIKit.corner(try, UIKit.RADIUS_PILL)
+			UIKit.corner(try, UIKit.RADIUS_MD)
 			UIKit.stroke(try, UIKit.COLOR_TRIM, 1, 0.35)
 			try.Activated:Connect(function()
 				showPreview(item)
 			end)
 
-			UIKit.makeLabel(string.upper(item.Name), group, {
+			UIKit.makeLabel(item.Name, group, {
 				Position = UDim2.fromOffset(8, artTop + artH + 4),
 				Size = UDim2.new(1, -16, 0, 26),
 				Font = UIKit.FONT_TITLE,
 				TextColor3 = UIKit.COLOR_TEXT,
 				TextXAlignment = Enum.TextXAlignment.Center,
 			})
-			smallLabel(
-				`{CATEGORY_NAMES[item.Category] or item.Category} · {string.upper(item.Rarity)}`,
-				group,
-				{
-					Position = UDim2.fromOffset(8, artTop + artH + 30),
-					Size = UDim2.new(1, -16, 0, 16),
-					TextColor3 = rarity,
-					TextXAlignment = Enum.TextXAlignment.Center,
-				}
-			)
+			smallLabel(`{CATEGORY_NAMES[item.Category] or item.Category} · {item.Rarity}`, group, {
+				Position = UDim2.fromOffset(8, artTop + artH + 30),
+				Size = UDim2.new(1, -16, 0, 16),
+				TextColor3 = rarity,
+				TextXAlignment = Enum.TextXAlignment.Center,
+			})
 			local discounted = offer.featured and offer.price < offer.basePrice
 			if discounted then
 				smallLabel(`dari {offer.basePrice} Coins`, group, {
 					Position = UDim2.fromOffset(8, artTop + artH + 44),
 					Size = UDim2.new(1, -16, 0, 11),
-					TextSize = 11,
+					TextSize = 13,
 					TextXAlignment = Enum.TextXAlignment.Center,
 				})
 			end
@@ -469,12 +465,12 @@ function ShopUI.Start()
 					UIKit.with(pillProps, {
 						BackgroundColor3 = COLOR_OWNED,
 						TextColor3 = UIKit.COLOR_SUCCESS,
-						Text = "DIMILIKI",
+						Text = "Dimiliki",
 						Active = false,
 					}),
 					group
 				)
-				UIKit.corner(pill, UIKit.RADIUS_PILL)
+				UIKit.corner(pill, UIKit.RADIUS_MD)
 				UIKit.stroke(pill, UIKit.COLOR_SUCCESS, 1, 0.5)
 			elseif not offer.forSale then
 				local pill = UIKit.make(
@@ -482,12 +478,12 @@ function ShopUI.Start()
 					UIKit.with(pillProps, {
 						BackgroundColor3 = COLOR_OFF,
 						TextColor3 = UIKit.COLOR_MUTED,
-						Text = "SEGERA HADIR",
+						Text = "Segera hadir",
 						Active = false,
 					}),
 					group
 				)
-				UIKit.corner(pill, UIKit.RADIUS_PILL)
+				UIKit.corner(pill, UIKit.RADIUS_MD)
 			else
 				local armed = armedItem == item.Id and os.clock() - armedAt < CONFIRM_SECONDS
 				local isRobux = offer.currency == "Robux"
@@ -502,12 +498,12 @@ function ShopUI.Start()
 						AutoButtonColor = false,
 						Text = if isRobux
 							then `R$ {offer.price}`
-							elseif armed then `YAKIN? {offer.price}`
-							else `{offer.price} COINS`,
+							elseif armed then `Yakin? {offer.price}`
+							else `{offer.price} coins`,
 					}),
 					group
 				)
-				UIKit.corner(pill, UIKit.RADIUS_PILL)
+				UIKit.corner(pill, UIKit.RADIUS_MD)
 				if isRobux then
 					UIKit.stroke(pill, Color3.new(1, 1, 1), 1, 0.55)
 					UIKit.hover(pill, COLOR_ROBUX, COLOR_ROBUX_HOVER, COLOR_ROBUX)
@@ -779,7 +775,6 @@ function ShopUI.Start()
 	end)
 	local function updateLobby()
 		local inLobby = PhaseController.IsLobby()
-		toggle.Visible = inLobby
 		if not inLobby and isOpen then
 			close()
 		end

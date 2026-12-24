@@ -126,6 +126,9 @@ function RankService.Start()
 			end
 		end
 	end)
+	SessionService.Eliminated:Connect(function(player: Player)
+		grant(player, "XpSession", CONFIG.Xp.Session)
+	end)
 	SessionService.Ended:Connect(function()
 		for _, player in Players:GetPlayers() do
 			if GroupService.GetGroupOf(player) then

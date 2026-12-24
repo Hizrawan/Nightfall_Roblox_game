@@ -3,7 +3,8 @@
 -- the server and respawns depleted nodes. Nodes are Models tagged `ResourceNode` with the
 -- attributes NodeId, NodeType, Health, MaxHealth, Depleted, ZoneId and IslandId, parented under
 -- Workspace/Runtime/Resources (cleared on Wipe).
--- Gathering is an aimed swing (GatherRequest with the world point the cursor was on): the server
+-- Trees and rocks are gathered with a normal weapon swing (CombatService -> AttackNode); every other
+-- node is taken whole with its ProximityPrompt (E / on-screen button). Either way the server
 -- checks range, cone, the held tool + tier, cooldown, bag space and yield, applies tool power to
 -- the node and broadcasts NodeHit so every client shakes / chips / cracks / falls the node the
 -- same way. The client never sends a quantity or a node health.
@@ -17,6 +18,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local ClassMath = require(ReplicatedStorage.Shared.ClassMath)
 local CombatMath = require(ReplicatedStorage.Shared.CombatMath)
+local DistrictConfig = require(ReplicatedStorage.Shared.DistrictConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -24,6 +26,7 @@ local ResourceConfig = require(ReplicatedStorage.Shared.ResourceConfig)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
+local PromptAnchor = require(ServerScriptService.Systems.PromptAnchor)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local ClassModifiers = require(ServerScriptService.Systems.ClassModifiers)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
@@ -128,38 +131,62 @@ end
 -- Builds the node model standing on `ground`. Returns the model and its prompt anchor part.
 -- A template in ServerStorage.ResourceModels (PropModelInstaller, pivot at the bottom-centre)
 -- wins over the graybox; its parts carry the `Solid` attribute setDepletedVisual restores.
+local function dressTemplate(
+	template: Model,
+	nodeType: string,
+	scale: number,
+	pivot: CFrame
+): (Model, BasePart)
+	local clone = template:Clone()
+	clone.Name = nodeType
+	for _, descendant in clone:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			descendant.Anchored = true
+			descendant.CanTouch = false
+			if descendant:GetAttribute("Solid") == nil then
+				descendant:SetAttribute("Solid", descendant == clone.PrimaryPart)
+			end
+			descendant.CanCollide = descendant:GetAttribute("Solid") == true
+			descendant:SetAttribute("Alpha", descendant.Transparency)
+		end
+	end
+	if scale ~= 1 then
+		clone:ScaleTo(scale)
+	end
+	clone:PivotTo(pivot)
+	local main = clone.PrimaryPart
+	if not main then
+		main = clone:FindFirstChildWhichIsA("BasePart", true)
+		clone.PrimaryPart = main
+	end
+	return clone, main :: BasePart
+end
+
+-- The theme of the district the ground belongs to ("" outside).
+local function themeAt(position: Vector3): string
+	local zone = WorldConfig.ZoneAt(position.X, position.Z)
+	local district = if zone then DistrictConfig.Get(zone.District) else nil
+	return if district then district.Theme else ""
+end
+
 local function buildModel(nodeType: string, ground: Vector3, yaw: number): (Model, BasePart)
 	local base = CFrame.new(ground) * CFrame.Angles(0, yaw, 0)
 	local folder = ServerStorage:FindFirstChild("ResourceModels")
 	local template = folder and folder:FindFirstChild(nodeType)
+	-- A second look, "<NodeType>2", is mixed in evenly when it exists.
+	local other = folder and folder:FindFirstChild(nodeType .. "2")
+	if other and rng:NextNumber() < 0.5 then
+		template = other
+	end
+	-- Trees wear the look of their district ("Tree_Snow").
+	local themed = folder and folder:FindFirstChild(`{nodeType}_{themeAt(ground)}`)
+	if themed then
+		template = themed
+	end
 	if template and template:IsA("Model") then
-		local clone = template:Clone()
-		clone.Name = nodeType
-		for _, descendant in clone:GetDescendants() do
-			if descendant:IsA("BasePart") then
-				descendant.Anchored = true
-				descendant.CanTouch = false
-				if descendant:GetAttribute("Solid") == nil then
-					descendant:SetAttribute("Solid", descendant == clone.PrimaryPart)
-				end
-				descendant.CanCollide = descendant:GetAttribute("Solid") == true
-			end
-		end
-		if nodeType == "Tree" or nodeType == "PineTree" then
-			clone:ScaleTo(rng:NextNumber(0.88, 1.05)) -- the graybox randomizes trunk height too
-		end
-		clone:PivotTo(base)
-		local main = clone.PrimaryPart
-		if not main then
-			for _, descendant in clone:GetDescendants() do
-				if descendant:IsA("BasePart") then
-					main = descendant
-					break
-				end
-			end
-		end
-		clone.PrimaryPart = main
-		return clone, main :: BasePart
+		-- The graybox randomizes trunk height too.
+		local scale = if PHYSICAL_DROP_TYPES[nodeType] then rng:NextNumber(0.88, 1.12) else 1
+		return dressTemplate(template, nodeType, scale, base)
 	end
 	local model = Instance.new("Model")
 	model.Name = nodeType
@@ -282,13 +309,22 @@ local function buildModel(nodeType: string, ground: Vector3, yaw: number): (Mode
 	return model, main
 end
 
+-- Parts marked Remains (stump, rubble) stay until the node grows back.
 local function setDepletedVisual(model: Model, depleted: boolean)
 	for _, descendant in model:GetDescendants() do
 		if descendant:IsA("BasePart") then
-			descendant.Transparency = if depleted then config.DepletedTransparency else 0
-			descendant.CanCollide = not depleted and descendant:GetAttribute("Solid") == true
-		elseif descendant:IsA("ProximityPrompt") then
-			descendant.Enabled = not depleted
+			local solid = descendant:GetAttribute("Solid") == true
+			if descendant:GetAttribute("Remains") ~= true then
+				descendant.Transparency = if depleted
+					then config.DepletedTransparency
+					else (descendant:GetAttribute("Alpha") :: number?) or 0
+			end
+			descendant.CanCollide = not depleted and solid
+			if solid then
+				descendant.CanQuery = not depleted
+			end
+		elseif descendant:IsA("ProximityPrompt") or descendant:IsA("Light") then
+			(descendant :: any).Enabled = not depleted
 		end
 	end
 end
@@ -361,6 +397,13 @@ local function buildDropModel(
 	qty: number,
 	base: CFrame
 ): (Model, BasePart)
+	local folder = ServerStorage:FindFirstChild("ResourceModels")
+	local template = folder and folder:FindFirstChild("Drop" .. itemId)
+	if template and template:IsA("Model") and template.PrimaryPart then
+		local clone = template:Clone()
+		clone:PivotTo(base)
+		return clone, clone.PrimaryPart :: BasePart
+	end
 	local model = Instance.new("Model")
 	model.Name = "Drop_" .. itemId
 	local block = Enum.PartType.Block
@@ -610,8 +653,13 @@ local function pickupDrop(player: Player, drop: DropState)
 		return
 	end
 	ActionAnim.Player(player, "Interact")
-	local payload: Types.GatherFeedbackPayload =
-		{ ok = true, nodeType = drop.nodeType, itemId = drop.itemId, qty = added }
+	local payload: Types.GatherFeedbackPayload = {
+		ok = true,
+		nodeType = drop.nodeType,
+		itemId = drop.itemId,
+		qty = added,
+		point = drop.part.Position,
+	}
 	feedbackRemote:FireClient(player, payload)
 	ResourceService.Gathered:Fire(player, drop.nodeType, drop.itemId, added)
 	if added < drop.qty then
@@ -622,16 +670,13 @@ local function pickupDrop(player: Player, drop: DropState)
 	end
 end
 
-local function spawnDrop(nodeModel: Model, state: NodeState, pending: PendingYield)
-	-- The node's pivot is its centre (trunk / boulder centre), not the ground, so the drop
-	-- is placed on the ground just outside the node's footprint via a downward raycast.
-	local box, size = nodeModel:GetBoundingBox()
-	local centre = box.Position
-	local angle = rng:NextNumber(0, math.pi * 2)
-	-- Trees: just outside the trunk (their box is mostly canopy). Rock: just outside the boulder.
-	local radius = if state.spec.NodeType == "Tree" or state.spec.NodeType == "PineTree"
-		then 2.6
-		else math.clamp(math.max(size.X, size.Z) * 0.5 + 0.8, 2.6, 4.2)
+-- `blow` = flat direction of the last hit. Logs lie where the trunk came down, stones roll out toward the
+-- player who broke the rock.
+local function spawnDrop(nodeModel: Model, state: NodeState, pending: PendingYield, blow: Vector3)
+	local centre = nodeModel:GetPivot().Position
+	local tree = state.spec.NodeType ~= "Rock"
+	local angle = math.atan2(blow.Z, blow.X) + (if tree then 0 else math.pi)
+	local radius = if tree then 5 else 3.2
 	local x = centre.X + math.cos(angle) * radius
 	local z = centre.Z + math.sin(angle) * radius
 	local groundParams = RaycastParams.new()
@@ -641,22 +686,23 @@ local function spawnDrop(nodeModel: Model, state: NodeState, pending: PendingYie
 	-- Terrain only (never a world prop): the bundle must land on walkable ground at the node.
 	local position = if hit and hit.Material ~= Enum.Material.Water
 		then hit.Position
-		else Vector3.new(x, centre.Y - size.Y * 0.5, z)
+		else Vector3.new(x, centre.Y, z)
 	local direction = Vector3.new(-math.cos(angle), 0, -math.sin(angle))
 	local frame = CFrame.lookAt(position, position + direction)
 	dropCounter += 1
 	local dropId = `drop_{dropCounter}`
-	local model, main = buildDropModel(state.spec.NodeType, pending.itemId, pending.qty, frame)
+	local qty = math.max(1, ClassMath.RoundChance(pending.qty + 1e-6, rng:NextNumber()))
+	local model, main = buildDropModel(state.spec.NodeType, pending.itemId, qty, frame)
 	model.Name = `Drop_{pending.itemId}_{dropCounter}`
 	model:SetAttribute("DropId", dropId)
 	model:SetAttribute("NodeType", state.spec.NodeType)
 	model:SetAttribute("ItemId", pending.itemId)
-	model:SetAttribute("Qty", pending.qty)
+	model:SetAttribute("Qty", qty)
 	model:SetAttribute("IslandId", WorldConfig.IslandId)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Collect"
-	prompt.ObjectText = `{pending.itemId} x{pending.qty}`
+	prompt.ObjectText = `{pending.itemId} x{qty}`
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
 	prompt.HoldDuration = 0
@@ -664,8 +710,8 @@ local function spawnDrop(nodeModel: Model, state: NodeState, pending: PendingYie
 	prompt.RequiresLineOfSight = false
 	prompt:SetAttribute("ActionKey", "drop.collect")
 	prompt:SetAttribute("NameKey", "item." .. pending.itemId)
-	prompt:SetAttribute("Count", pending.qty)
-	prompt.Parent = main
+	prompt:SetAttribute("Count", qty)
+	PromptAnchor.Above(prompt, model, main)
 
 	local drop: DropState = {
 		dropId = dropId,
@@ -673,7 +719,7 @@ local function spawnDrop(nodeModel: Model, state: NodeState, pending: PendingYie
 		part = main,
 		prompt = prompt,
 		itemId = pending.itemId,
-		qty = pending.qty,
+		qty = qty,
 		nodeType = state.spec.NodeType,
 		expiresAt = os.clock() + config.DropLifetime,
 	}
@@ -706,7 +752,9 @@ local function nodePayload(
 	health: number,
 	depleted: boolean,
 	respawned: boolean?,
-	point: Vector3?
+	point: Vector3?,
+	attackerId: number?,
+	direction: Vector3?
 ): Types.NodeHitPayload
 	return {
 		nodeId = state.nodeId,
@@ -716,12 +764,15 @@ local function nodePayload(
 		depleted = depleted,
 		respawned = respawned,
 		point = point,
+		attackerId = attackerId,
+		direction = direction,
 	}
 end
 
--- Breaks a node: it stops being gatherable and loses collision at once, stays visible for
--- BreakHideDelay while clients play the fall / shatter, then the server hides it until respawn.
-local function deplete(model: Model, state: NodeState)
+-- Breaks a node: it stops being gatherable and loses collision at once, stays visible for its
+-- BreakSeconds while clients play the fall / burst, then the server hides it until respawn and puts the
+-- loot (wood / stone) on the ground.
+local function deplete(model: Model, state: NodeState, pending: PendingYield?, blow: Vector3)
 	local spec = state.spec
 	pendingYield[state.nodeId] = nil
 	model:SetAttribute("Health", 0)
@@ -729,18 +780,22 @@ local function deplete(model: Model, state: NodeState)
 	for _, descendant in model:GetDescendants() do
 		if descendant:IsA("BasePart") then
 			descendant.CanCollide = false
+			descendant.CanQuery = false
 		elseif descendant:IsA("ProximityPrompt") then
 			descendant.Enabled = false
 		end
 	end
 
 	local brkToken = generation
-	task.delay(config.BreakHideDelay, function()
+	task.delay(spec.BreakSeconds, function()
 		if brkToken ~= generation or model.Parent == nil then
 			return
 		end
 		if model:GetAttribute("Depleted") == true then
 			setDepletedVisual(model, true)
+		end
+		if pending then
+			spawnDrop(model, state, pending, blow)
 		end
 	end)
 
@@ -758,8 +813,9 @@ local function deplete(model: Model, state: NodeState)
 	end)
 end
 
-local function yieldFor(player: Player, spec: ResourceConfig.NodeSpec, multiplier: number): number
-	local qty = math.max(1, math.floor(spec.BaseYield * multiplier + 0.5))
+-- Items for a `share` (0..1) of a node, unrounded, after the anti-farm cap and the class bonus.
+local function yieldFor(player: Player, spec: ResourceConfig.NodeSpec, share: number): number
+	local qty = spec.Yield * share
 	local now = os.clock()
 	local entry = softCap[player]
 	if entry == nil or now >= entry.resetAt then
@@ -768,15 +824,16 @@ local function yieldFor(player: Player, spec: ResourceConfig.NodeSpec, multiplie
 		entry = fresh
 	end
 	if entry.count >= config.SoftCap.PerMinute then
-		qty = math.max(1, math.floor(qty * config.SoftCap.OverCapMultiplier))
+		qty *= config.SoftCap.OverCapMultiplier
 	end
 	-- L12: Forager yield, on Wood / Stone / Fiber only.
 	local bonus = ClassModifiers.Get(player, "GatherYield")
 	if
 		bonus > 0 and (spec.ItemId == "Wood" or spec.ItemId == "Stone" or spec.ItemId == "Fiber")
 	then
-		qty = ClassMath.RoundChance(qty * (1 + bonus), rng:NextNumber())
+		qty *= 1 + bonus
 	end
+	entry.count += qty
 	return qty
 end
 
@@ -846,18 +903,6 @@ local function findTargetNode(root: BasePart, aim: unknown): (Model?, NodeState?
 	return bestModel, bestState
 end
 
--- True when the client aim point is a sane world position close to the node (for particles).
-local function aimPointNear(aim: unknown, centre: Vector3): boolean
-	if typeof(aim) ~= "Vector3" then
-		return false
-	end
-	local p = aim :: Vector3
-	if p.X ~= p.X or p.Y ~= p.Y or p.Z ~= p.Z then
-		return false
-	end
-	return (p - centre).Magnitude <= 16
-end
-
 -- Validates the tool HELD for a node. Returns ok, tier and the held item id; on failure sends
 -- the GatherFeedback reason (NeedAxe / NeedPickaxe / HoldTool) and returns false.
 local function nodeTool(player: Player, spec: ResourceConfig.NodeSpec): (boolean, number, string?)
@@ -883,80 +928,70 @@ local function nodeTool(player: Player, spec: ResourceConfig.NodeSpec): (boolean
 end
 
 -- Applies one accepted hit to a node. The tool has already been validated and the cooldown
--- checked. Wood / stone only accumulate a physical drop (collected later); every other node
--- puts its yield straight into the bag. Returns the amount that entered the bag (0 for wood /
--- stone). `aimPoint` is only for the chip / shake focus.
+-- checked. Trees and rocks lose the tool's power and collect their yield for the drop; every other node
+-- is taken whole, straight into the bag.
 local function applyNodeHit(
 	player: Player,
+	root: BasePart,
 	model: Model,
 	nodeState: NodeState,
-	aimPoint: Vector3?,
 	tierSpec: ResourceConfig.TierSpec
-): number
+)
 	local spec = nodeState.spec
 	local physical = PHYSICAL_DROP_TYPES[spec.NodeType] == true
-	local qty = yieldFor(player, spec, tierSpec.YieldMultiplier)
-	local added = 0
-	if not physical then
-		if not InventoryService.CanAdd(player, spec.ItemId, qty) then
-			sendFailure(player, spec.NodeType, "InventoryFull")
-			return 0
-		end
-		added = InventoryService.AddItem(player, spec.ItemId, qty)
+	local centre = model:GetPivot().Position
+	local blow = flatUnit(centre - root.Position) or Vector3.new(0, 0, -1)
+	local current = model:GetAttribute("Health")
+	local before = if typeof(current) == "number" then current else spec.MaxHealth
+	local health = if physical then before - tierSpec.Power else 0
+	local depleted = health <= 0
+	local point = centre - blow * spec.HitRadius
+	point = Vector3.new(
+		point.X,
+		if physical then math.max(root.Position.Y + 0.1, centre.Y + 0.6) else centre.Y + 1.2,
+		point.Z
+	)
+
+	local pending: PendingYield? = nil
+	if physical then
+		local qty = yieldFor(player, spec, (before - math.max(health, 0)) / spec.MaxHealth)
+		local entry = pendingYield[nodeState.nodeId]
+			or { itemId = spec.ItemId, qty = 0, nodeType = spec.NodeType }
+		entry.qty += qty
+		pendingYield[nodeState.nodeId] = entry
+		pending = entry
+	else
+		local qty = yieldFor(player, spec, 1)
+		qty = math.max(1, ClassMath.RoundChance(qty + 1e-6, rng:NextNumber()))
+		local added = if InventoryService.CanAdd(player, spec.ItemId, qty)
+			then InventoryService.AddItem(player, spec.ItemId, qty)
+			else 0
 		if added <= 0 then
 			sendFailure(player, spec.NodeType, "InventoryFull")
-			return 0
+			return
 		end
-	end
-	local entry = softCap[player]
-	if entry then
-		entry.count += if physical then qty else added
+		feedbackRemote:FireClient(
+			player,
+			{
+				ok = true,
+				nodeType = spec.NodeType,
+				itemId = spec.ItemId,
+				qty = added,
+				point = point,
+			} :: Types.GatherFeedbackPayload
+		)
+		ResourceService.Gathered:Fire(player, spec.NodeType, spec.ItemId, added)
 	end
 	lastGather[player] = os.clock()
 
-	local currentHealth = model:GetAttribute("Health")
-	local health = (if typeof(currentHealth) == "number" then currentHealth else spec.MaxHealth)
-		- tierSpec.Power
-	local depleted = health <= 0
-
-	if physical then
-		local pending = pendingYield[nodeState.nodeId]
-		if pending then
-			pending.qty += qty
-		else
-			pending = { itemId = spec.ItemId, qty = qty, nodeType = spec.NodeType }
-			pendingYield[nodeState.nodeId] = pending
-		end
-		if depleted then
-			spawnDrop(model, nodeState, pending)
-			pendingYield[nodeState.nodeId] = nil
-			deplete(model, nodeState)
-		else
-			model:SetAttribute("Health", health)
-		end
+	if depleted then
+		deplete(model, nodeState, pending, blow)
 	else
-		if depleted then
-			deplete(model, nodeState)
-		else
-			model:SetAttribute("Health", health)
-		end
-		local payload: Types.GatherFeedbackPayload =
-			{ ok = true, nodeType = spec.NodeType, itemId = spec.ItemId, qty = added }
-		feedbackRemote:FireClient(player, payload)
+		model:SetAttribute("Health", health)
 	end
-
-	-- Where the blow landed, for chips / shake focus: the aimed point when it is near the node,
-	-- otherwise the node centre.
-	local centre = model:GetBoundingBox().Position
-	local point: Vector3 = centre
-	if aimPoint and aimPointNear(aimPoint, centre) then
-		point = aimPoint
-	end
-	nodeRemote:FireAllClients(nodePayload(nodeState, health, depleted, nil, point))
-	if not physical then
-		ResourceService.Gathered:Fire(player, spec.NodeType, spec.ItemId, added)
-	end
-	return added
+	nodeRemote:FireAllClients(
+		nodePayload(nodeState, health, depleted, nil, point, player.UserId, blow)
+	)
 end
 
 -- Nearest tree / rock in front of the character (used by a normal weapon swing, not the cursor
@@ -976,10 +1011,9 @@ local function findAttackNode(
 			and model:GetAttribute("Depleted") ~= true
 			and PHYSICAL_DROP_TYPES[state.spec.NodeType] == true
 		then
-			local centre = model:GetBoundingBox().Position
 			local pivot = model:GetPivot().Position
-			local dx = centre.X - root.Position.X
-			local dz = centre.Z - root.Position.Z
+			local dx = pivot.X - root.Position.X
+			local dz = pivot.Z - root.Position.Z
 			local flatDistance = math.sqrt(dx * dx + dz * dz)
 			if
 				flatDistance <= range
@@ -1031,15 +1065,15 @@ function ResourceService.AttackNode(
 	if not tierSpec then
 		return true
 	end
-	applyNodeHit(player, model, nodeState, nil, tierSpec)
+	applyNodeHit(player, root, model, nodeState, tierSpec)
 	return true
 end
 
 -- One aimed gather swing (GatherRequest). Validation ladder: session open -> rate limit ->
 -- roster -> living character -> node in reach / cone -> node not depleted -> cooldown -> tool
--- held + tier -> bag space. Only then is anything granted or the node damaged. This path stays
--- for the non-tree / non-rock nodes (bushes, water, crates, scrap); trees and rocks are attacked
--- through CombatService.AttackRequest -> ResourceService.AttackNode.
+-- held + tier -> bag space. Only then is anything granted or the node damaged. The prompts of the
+-- non-tree / non-rock nodes (bushes, water, crates, scrap) come through here with `chosen` set; trees
+-- and rocks are attacked through CombatService.AttackRequest -> ResourceService.AttackNode.
 local function gatherAttempt(player: Player, aim: unknown, chosen: Model?)
 	if not gatheringOpen then
 		return
@@ -1067,7 +1101,8 @@ local function gatherAttempt(player: Player, aim: unknown, chosen: Model?)
 			local flat = Vector3.new(offset.X, 0, offset.Z).Magnitude
 			if
 				flat <= config.MaxGatherDistance + 3
-				and math.abs(chosen:GetPivot().Position.Y - root.Position.Y) <= config.MaxGatherHeight
+				and math.abs(chosen:GetPivot().Position.Y - root.Position.Y)
+					<= config.MaxGatherHeight
 			then
 				model, nodeState = chosen, state
 			end
@@ -1110,21 +1145,7 @@ local function gatherAttempt(player: Player, aim: unknown, chosen: Model?)
 	end
 
 	ActionAnim.Player(player, "Gather", { nodeType = spec.NodeType, weaponId = heldItemId })
-	local centre = model:GetBoundingBox().Position
-	local point: Vector3 = if aimPointNear(aim, centre) then aim :: Vector3 else centre
-	if not chosen then
-		applyNodeHit(player, model, nodeState, point, tierSpec)
-		return
-	end
-	-- Prompt gather takes the whole node at once (stops early when the bag is full).
-	for _ = 1, 20 do
-		if applyNodeHit(player, model, nodeState, point, tierSpec) <= 0 then
-			break
-		end
-		if model:GetAttribute("Depleted") == true then
-			break
-		end
-	end
+	applyNodeHit(player, root, model, nodeState, tierSpec)
 end
 
 -- ---------------------------------------------------------------------------
@@ -1164,30 +1185,26 @@ end
 
 -- Random dry-land point inside the zone, outside safe/no-build zones, away from beach spawns
 -- and other nodes. Returns nil if no valid spot was found in a few attempts.
-local function findSpot(
-	zone: WorldConfig.Zone,
-	placed: { Vector3 },
-	spawnPoints: { Vector3 }
-): Vector3?
+local function findSpot(zone: WorldConfig.Zone, placed: { Vector3 }): Vector3?
 	for _ = 1, PLACEMENT_ATTEMPTS do
-		local radius = zone.Radius * math.sqrt(rng:NextNumber())
+		-- Evenly over the ring between Inner (kept free for building) and Radius.
+		local inner = ((zone.Inner or 0) / zone.Radius) ^ 2
+		local radius = zone.Radius * math.sqrt(rng:NextNumber(inner, 1))
 		local angle = rng:NextNumber(0, math.pi * 2)
 		local x = zone.Center.X + math.cos(angle) * radius
 		local z = zone.Center.Y + math.sin(angle) * radius
 
 		local owner = WorldConfig.ZoneAt(x, z)
-		if owner and (owner.Safe or owner.NoBuild) then
+		if owner and owner.Safe then
 			continue
 		end
 		if tooClose(placed, x, z, config.MinNodeSpacing) then
 			continue
 		end
-		if tooClose(spawnPoints, x, z, config.SpawnZoneClearance) then
-			continue
-		end
 		local hit = groundRaycast(x, z)
 		if
 			hit
+			and hit.Instance == workspace.Terrain -- not on top of a rock, a wall or a bridge
 			and hit.Material ~= Enum.Material.Water
 			and hit.Position.Y > WorldConfig.SeaLevel + 1
 		then
@@ -1197,8 +1214,12 @@ local function findSpot(
 	return nil
 end
 
-local function spawnNode(spec: ResourceConfig.NodeSpec, zone: WorldConfig.Zone, ground: Vector3)
-	local model, anchor = buildModel(spec.NodeType, ground, rng:NextNumber(0, math.pi * 2))
+local function register(
+	model: Model,
+	anchor: BasePart,
+	spec: ResourceConfig.NodeSpec,
+	zoneId: string
+)
 	nodeCounter += 1
 	local nodeId = `{spec.NodeType}_{nodeCounter}`
 	model:SetAttribute("NodeId", nodeId)
@@ -1206,10 +1227,10 @@ local function spawnNode(spec: ResourceConfig.NodeSpec, zone: WorldConfig.Zone, 
 	model:SetAttribute("Health", spec.MaxHealth)
 	model:SetAttribute("MaxHealth", spec.MaxHealth)
 	model:SetAttribute("Depleted", false)
-	model:SetAttribute("ZoneId", zone.Id)
+	model:SetAttribute("ZoneId", zoneId)
 	model:SetAttribute("IslandId", WorldConfig.IslandId)
 
-	nodes[model] = { spec = spec, zoneId = zone.Id, nodeId = nodeId }
+	nodes[model] = { spec = spec, zoneId = zoneId, nodeId = nodeId }
 	-- Trees and rocks are hit with the held tool. Every other node is gathered with a prompt:
 	-- E on keyboard, X on gamepad, the on-screen prompt button on touch.
 	if not PHYSICAL_DROP_TYPES[spec.NodeType] then
@@ -1223,7 +1244,7 @@ local function spawnNode(spec: ResourceConfig.NodeSpec, zone: WorldConfig.Zone, 
 		prompt.RequiresLineOfSight = false
 		prompt:SetAttribute("ActionKey", "gather.action." .. spec.NodeType)
 		prompt:SetAttribute("NameKey", "item." .. spec.ItemId)
-		prompt.Parent = anchor
+		PromptAnchor.Above(prompt, model, anchor)
 		prompt.Triggered:Connect(function(player: Player)
 			local ok, err = pcall(gatherAttempt, player, nil, model)
 			if not ok then
@@ -1256,41 +1277,125 @@ function ResourceService.Start()
 	end)
 end
 
--- Spawns every zone's nodes (counts from ResourceConfig.ZoneNodes) and opens gathering.
--- Needs the graybox from WorldBuilder: zones come from the tagged ResourceZone markers.
-function ResourceService.SpawnNodes(): number
-	ResourceService.Reset()
+local function spawnNode(spec: ResourceConfig.NodeSpec, zone: WorldConfig.Zone, ground: Vector3)
+	local model, anchor = buildModel(spec.NodeType, ground, rng:NextNumber(0, math.pi * 2))
+	register(model, anchor, spec, zone.Id)
+end
 
-	local spawnPoints: { Vector3 } = {}
-	for _, instance in CollectionService:GetTagged("SpawnZone") do
-		if instance:IsA("BasePart") then
-			table.insert(spawnPoints, instance.Position)
+-- Scenery trees (World/<Island>/DecorArt "Tree#" with the attribute Template, and an invisible "Tree#Trunk" in Decor)
+-- become real trees for the session: the same look on the same spot, but it can be felled. Reset puts the scenery back.
+local TREE_LOOK: { [string]: boolean } = { Stump = true, Trunk = true, Leaves = true }
+local stashed: { { part: Instance, home: Instance } } = {}
+
+local function stash(part: Instance, store: Instance)
+	local home = part.Parent
+	if home then
+		table.insert(stashed, { part = part, home = home })
+		part.Parent = store
+	end
+end
+
+local function restoreScenery()
+	for _, entry in stashed do
+		entry.part.Parent = entry.home
+	end
+	table.clear(stashed)
+end
+
+local function adoptSceneryTrees(placed: { Vector3 }): number
+	local world = workspace:FindFirstChild("World")
+	local island = if world then world:FindFirstChild(WorldConfig.IslandId) else nil
+	local art = if island then island:FindFirstChild("DecorArt") else nil
+	local decor = if island then island:FindFirstChild("Decor") else nil
+	local templates = ServerStorage:FindFirstChild("ResourceModels")
+	local spec = ResourceConfig.GetNode("Tree")
+	if not art or not decor or not templates or not spec then
+		return 0
+	end
+	local store = ServerStorage:FindFirstChild("SessionScenery") or Instance.new("Folder")
+	store.Name = "SessionScenery"
+	store.Parent = ServerStorage
+
+	local trunks: { BasePart } = {}
+	for _, part in decor:GetChildren() do
+		if part:IsA("BasePart") and string.match(part.Name, "^%a+%d+Trunk$") then
+			table.insert(trunks, part)
 		end
 	end
 
-	local placed: { Vector3 } = {}
-	local total = 0
-	for _, marker in CollectionService:GetTagged("ResourceZone") do
-		local zoneId = marker:GetAttribute("ZoneId")
-		if
-			typeof(zoneId) ~= "string"
-			or marker:GetAttribute("IslandId") ~= WorldConfig.IslandId
-		then
+	local count = 0
+	for _, part in art:GetChildren() do
+		local look = part:GetAttribute("Template")
+		local template = templates:FindFirstChild(if type(look) == "string" then look else "")
+		if not part:IsA("BasePart") or not template or not template:IsA("Model") then
 			continue
 		end
-		local zone = WorldConfig.GetZone(zoneId)
-		local counts = ResourceConfig.ZoneNodes[zoneId]
-		if not zone or not counts then
+		-- The scenery mesh is stump + trunk + leaves in one piece: match its box.
+		local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
+		for _, piece in template:GetChildren() do
+			if piece:IsA("BasePart") and TREE_LOOK[piece.Name] then
+				low = low:Min(piece.Position - piece.Size / 2)
+				high = high:Max(piece.Position + piece.Size / 2)
+			end
+		end
+		if high.Y <= low.Y then
+			continue
+		end
+		local scale = part.Size.Y / (high.Y - low.Y)
+		local pivot = part.CFrame * CFrame.new((low + high) / -2 * scale)
+		local model, anchor = dressTemplate(template, "Tree", scale, pivot)
+		for _, light in model:GetDescendants() do
+			if light:IsA("Light") then
+				light:Destroy() -- over a hundred of them: the glowing fungus is enough
+			end
+		end
+		local foot = pivot.Position
+		for index = #trunks, 1, -1 do
+			local offset = (trunks[index].Position - foot) * Vector3.new(1, 0, 1)
+			if offset.Magnitude < 3 then
+				stash(table.remove(trunks, index) :: BasePart, store)
+			end
+		end
+		stash(part, store)
+		local zone = WorldConfig.ZoneAt(foot.X, foot.Z)
+		register(model, anchor, spec, if zone then zone.Id else "Wild")
+		table.insert(placed, foot)
+		count += 1
+	end
+	return count
+end
+
+-- Clears felled trees and broken rocks out of the way of a new foundation; they do not grow back.
+function ResourceService.ClearDepletedAt(position: Vector3, radius: number)
+	for model, state in nodes do
+		local offset = (model:GetPivot().Position - position) * Vector3.new(1, 0, 1)
+		if model:GetAttribute("Depleted") == true and offset.Magnitude <= radius then
+			nodes[model] = nil
+			pendingYield[state.nodeId] = nil
+			model:Destroy()
+		end
+	end
+end
+
+-- Spawns every zone's nodes (counts per zone kind from ResourceConfig.ZoneNodes) and opens gathering.
+function ResourceService.SpawnNodes(): number
+	ResourceService.Reset()
+
+	local placed: { Vector3 } = {}
+	local total = adoptSceneryTrees(placed)
+	for _, zone in WorldConfig.Zones do
+		local counts = ResourceConfig.ZoneNodes[zone.Kind]
+		if not counts then
 			continue
 		end
 		for nodeType, count in counts do
 			local spec = ResourceConfig.GetNode(nodeType)
 			if not spec then
-				warn(`[ResourceService] unknown node type "{nodeType}" in zone {zoneId}`)
+				warn(`[ResourceService] unknown node type "{nodeType}" in zone {zone.Id}`)
 				continue
 			end
 			for _ = 1, count do
-				local ground = findSpot(zone, placed, spawnPoints)
+				local ground = findSpot(zone, placed)
 				if ground then
 					table.insert(placed, ground)
 					spawnNode(spec, zone, ground)
@@ -1321,6 +1426,7 @@ function ResourceService.Reset()
 		model:Destroy()
 	end
 	table.clear(nodes)
+	restoreScenery()
 	table.clear(pendingYield)
 	for _, drop in drops do
 		drop.model:Destroy()

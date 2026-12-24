@@ -25,8 +25,11 @@ local SERVICE_ORDER: { string } = {
 	"PhaseService",
 	"MovementService", -- sprint + stamina (P3.6); owns WalkSpeed with Systems/MoveSpeed, no other service
 	"GroupService",
+	"DistrictService", -- uses Group; who lives where
 	"SpawnService",
 	"InventoryService",
+	"IconService", -- copies item and building models to the client for the UI icons
+	"ArmorService", -- shows the worn armor on the character; reads the Armor attribute
 	"ResourceService", -- uses Group and Inventory
 	"CraftingService", -- uses Group and Inventory
 	"StationService", -- uses Group and Inventory; creates the stations CraftingService looks for
@@ -34,13 +37,15 @@ local SERVICE_ORDER: { string } = {
 	"BuildingService", -- uses Base, Group, Inventory and Phase; owns every placed piece
 	"SurvivalService", -- uses Inventory; hunger, thirst and eating
 	"LootService", -- uses Inventory
+	"ChestService", -- uses Loot, Group and Phase; loot chests around the island
 	"MonsterService", -- uses Phase, Group, Base and Loot; combat registers itself as its damage bridge
 	"CombatService", -- uses Group, Inventory, Loot, Base, Building, Spawn and Survival
-	"RaidService", -- uses Phase
+	"RaidService", -- uses Monster and Phase
 	"DefenseService", -- P3.5: turrets and spike traps; uses Building, Monster and Phase
-	"AllianceService", -- uses Group; registers the relation resolver
+	"AllianceService", -- uses Group and Monster; the boss alliance, registers the relation resolver
+	"MatchService", -- uses Base, Combat, Group and Spawn; which teams are still in
 	"VictoryService",
-	"ExtractionService", -- uses Group, Inventory, Loot, Spawn and Victory
+	"ExtractionService", -- uses Group, Inventory, Match, Spawn and Victory; the escape boat
 	"CaptureFlagService", -- uses Base, Combat, Group, Inventory, Phase and Victory; flags of active bases
 	"RecruitmentService", -- uses Alliance, Base, Combat, Group and Spawn; PvP defeat choice
 	"SurrenderService", -- uses Group, Recruitment and Victory
@@ -58,6 +63,8 @@ local SERVICE_ORDER: { string } = {
 	"CosmeticService", -- L7: listens only; own DataStore (PlayerCosmetics_v1); uses Progression, Reward, Session; applies loadouts to characters
 	"LeaderboardService", -- L6: listens only; reads PlayerStats and Progression, writes OrderedDataStores; uses Combat, Crafting, Group, Phase, Resource, Reward, Session, Victory, Building
 	"ShopService", -- L8: lobby shop; no DataStore of its own; uses Cosmetic, Progression, Session and Telemetry; owns the game's only ProcessReceipt
+	"DownService", -- down, revive, carry; uses Combat, District, Group, Inventory, Match, Progression, Session, Shop and Spawn
+	"TeamTrackService", -- uses Down, Group and Session; tells a team where its members are (compass)
 	"ClassService", -- L12: classes; uses Inventory, Progression, Session, Shop and Telemetry; core services read it through Systems/ClassModifiers
 	"TutorialService", -- L9: listens only; uses Progression, Reward, Cosmetic, Session, Resource, Crafting, Base, Building, Monster, NightRecord and Telemetry
 	"AnalyticsService", -- L11: listens only; log metrics (retention, sources, shop funnel, level distribution); reads Progression, Reward, Shop, Tutorial, Telemetry

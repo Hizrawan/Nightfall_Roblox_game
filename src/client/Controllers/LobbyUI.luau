@@ -1,14 +1,10 @@
 --!strict
--- LobbyUI: Gathering Point screen (GDD Bab 5.1): mode panel, team list, my group panel and a
--- status bar with the countdown and validation errors. It only renders server state and
--- sends requests through GroupController; the server decides every outcome.
--- The screen is not shown from the start: it opens when the local character walks into the
--- Gathering Point box on the lobby platform (part tagged `LobbyZone`) and goes away when the
--- player walks out, presses Close, or leaves their group (Close and Leave also ask the server to
--- walk the character out of the box). While outside, a small hint banner shows what to do or the
--- running countdown or a prompt to join the box. Start options require a chosen group and a
--- server-confirmed position inside the box.
--- Layout uses Scale + constraints so it holds on phones; rows use a fixed pixel height.
+-- LobbyUI: Gathering Point screen (GDD Bab 5.1). One panel: on the left what the player can do now (play alone or
+-- create a team; with a group: its members), on the right the open teams, at the bottom the status and the two start
+-- buttons. It only renders server state and sends requests through GroupController; the server decides every outcome.
+-- It opens when the local character walks into the magic circle (part tagged `LobbyZone`) and goes away when the
+-- player walks out, presses X, or leaves their group (X and Leave also ask the server to walk the character out).
+-- While it is closed a small pill says what to do next or shows the running countdown.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -21,6 +17,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local GroupController = require(script.Parent.GroupController)
 local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 -- Theme tokens (kept under their local names so the layout code below reads the same).
 local COLOR_PANEL = UIKit.COLOR_PANEL
@@ -30,18 +27,19 @@ local COLOR_DANGER = UIKit.COLOR_DANGER_SOFT -- destructive fills (Leave, Kick, 
 local COLOR_TEXT = UIKit.COLOR_TEXT
 local COLOR_MUTED = UIKit.COLOR_MUTED
 
-local FADE_INFO = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local FADE_INFO = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local PRESS_INFO = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local ERROR_DURATION = 4
 
 local localPlayer = Players.LocalPlayer
 
 local main: any
+local mainScale: any
 local banner: any
 local statusLabel: any
 local teamList: any
 local myTeamContent: any
-local modeButtons: { solo: any, create: any, nameBox: any }
+local modeButtons: { view: any, solo: any, create: any, nameBox: any }
 local startImmediateButton: any
 local waitForPlayersButton: any
 local hint: any
@@ -91,17 +89,15 @@ local function makeButton(text: string, color: Color3, parent: Instance, onActiv
 	end
 	local button = make("TextButton", {
 		Text = text,
-		TextScaled = true,
 		Font = UIKit.FONT_TITLE,
-		TextSize = 15,
+		TextSize = 17,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		TextColor3 = textColor,
 		BackgroundColor3 = color,
 		AutoButtonColor = false,
 		BorderSizePixel = 0,
 	}, parent)
 	UIKit.corner(button, UIKit.RADIUS_MD)
-	UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
-	make("UITextSizeConstraint", { MaxTextSize = 15 }, button)
 	make("UIPadding", {
 		PaddingLeft = UDim.new(0, 6),
 		PaddingRight = UDim.new(0, 6),
@@ -121,7 +117,6 @@ local function makeButton(text: string, color: Color3, parent: Instance, onActiv
 	button.MouseButton1Up:Connect(release)
 	button.MouseLeave:Connect(release)
 	if primary then
-		UIKit.stroke(button, UIKit.COLOR_GOLD_BRIGHT, 1, 0.25)
 		UIKit.hover(button, COLOR_ACCENT, UIKit.COLOR_GOLD_BRIGHT, UIKit.COLOR_ACCENT_DEEP)
 	elseif danger then
 		UIKit.hover(button, COLOR_DANGER, Color3.fromRGB(104, 46, 46), Color3.fromRGB(70, 30, 32))
@@ -137,45 +132,34 @@ local function makeButton(text: string, color: Color3, parent: Instance, onActiv
 end
 
 local function makeLabel(text: string, parent: Instance, props: { [string]: any }?): any
-	local label = make("TextLabel", {
-		Text = text,
-		TextScaled = true,
-		Font = Enum.Font.Gotham,
-		TextColor3 = COLOR_TEXT,
-		BackgroundTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, nil)
-	if props then
-		for key, value in props do
-			label[key] = value
-		end
-	end
-	make("UITextSizeConstraint", { MaxTextSize = 20 }, label)
-	label.Parent = parent
-	return label
+	return make(
+		"TextLabel",
+		UIKit.with({
+			Text = text,
+			Font = UIKit.FONT_BODY,
+			TextSize = 16,
+			TextColor3 = COLOR_TEXT,
+			BackgroundTransparency = 1,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+		}, props),
+		parent
+	)
 end
 
--- A titled panel; returns (panel, contentFrame below the title).
-local function makePanel(parent: Instance, position: UDim2, size: UDim2, title: string): (any, any)
-	local panel = make("Frame", {
+local function makeList(parent: Instance, position: UDim2, size: UDim2): any
+	local list = make("ScrollingFrame", {
 		Position = position,
 		Size = size,
-		BackgroundColor3 = COLOR_PANEL,
-		BorderSizePixel = 0,
-	}, parent)
-	UIKit.panelChrome(panel)
-	makeLabel(string.upper(title), panel, {
-		Size = UDim2.fromScale(0.94, 0.12),
-		Position = UDim2.fromScale(0.03, 0.02),
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-	})
-	local content = make("Frame", {
-		Position = UDim2.fromScale(0.03, 0.15),
-		Size = UDim2.fromScale(0.94, 0.82),
 		BackgroundTransparency = 1,
-	}, panel)
-	return panel, content
+		BorderSizePixel = 0,
+		ScrollBarThickness = 4,
+		ScrollBarImageColor3 = UIKit.COLOR_TRIM,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+	}, parent)
+	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+	return list
 end
 
 local function clearChildren(frame: Instance)
@@ -243,92 +227,68 @@ local function renderMyTeam()
 	clearChildren(myTeamContent)
 	local state = GroupController.GetState()
 	local mine = state.mine
-
+	myTeamContent.Visible = mine ~= nil
 	if not mine then
-		makeLabel(Locale.get("lobby.noGroup"), myTeamContent, {
-			Size = UDim2.fromScale(1, 0.5),
-			TextWrapped = true,
-			TextScaled = true,
-			TextColor3 = COLOR_MUTED,
-			TextYAlignment = Enum.TextYAlignment.Top,
-		})
 		return
 	end
 
 	local isLeader = mine.leaderId == localPlayer.UserId
-	local header = if mine.kind == "Solo" then Locale.get("lobby.soloInfo") else mine.name
-	makeLabel(header, myTeamContent, {
-		Size = UDim2.fromScale(1, 0.14),
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-	})
-
-	local roster = make("ScrollingFrame", {
-		Position = UDim2.fromScale(0, 0.16),
-		Size = UDim2.fromScale(1, 0.56),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 4,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-	}, myTeamContent)
-	make(
-		"UIListLayout",
-		{ Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder },
-		roster
+	makeLabel(
+		if mine.kind == "Solo" then Locale.get("lobby.soloInfo") else mine.name,
+		myTeamContent,
+		{
+			Size = UDim2.new(1, 0, 0, 24),
+			Font = UIKit.FONT_TITLE,
+			TextSize = 18,
+		}
 	)
-
+	local roster = makeList(myTeamContent, UDim2.fromOffset(0, 32), UDim2.new(1, 0, 1, -84))
 	for index, member in mine.members do
 		local row = make("Frame", {
-			Size = UDim2.new(1, -6, 0, 34),
+			Size = UDim2.new(1, -6, 0, 40),
 			BackgroundColor3 = COLOR_CARD,
 			BorderSizePixel = 0,
 			LayoutOrder = index,
 		}, roster)
-		make("UICorner", { CornerRadius = UDim.new(0, 6) }, row)
+		UIKit.corner(row, UIKit.RADIUS_MD)
 		local suffix = if member.userId == mine.leaderId
 			then ` ({Locale.get("lobby.leader")})`
 			else ""
 		makeLabel(member.name .. suffix, row, {
-			Position = UDim2.fromScale(0.03, 0.1),
-			Size = UDim2.fromScale(0.6, 0.8),
+			Position = UDim2.fromOffset(12, 0),
+			Size = UDim2.new(1, -106, 1, 0),
 		})
 		if isLeader and member.userId ~= localPlayer.UserId and state.formationOpen then
 			local kick = makeButton(Locale.get("lobby.kick"), COLOR_DANGER, row, function()
 				GroupController.Kick(member.userId)
 			end)
-			kick.Position = UDim2.fromScale(0.68, 0.12)
-			kick.Size = UDim2.fromScale(0.3, 0.76)
+			kick.AnchorPoint = Vector2.new(1, 0.5)
+			kick.Position = UDim2.new(1, -4, 0.5, 0)
+			kick.Size = UDim2.fromOffset(84, 32)
+			kick.TextSize = 15
 		end
 	end
 
-	local buttons = make("Frame", {
-		Position = UDim2.fromScale(0, 0.76),
-		Size = UDim2.fromScale(1, 0.22),
-		BackgroundTransparency = 1,
-	}, myTeamContent)
-	make("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		Padding = UDim.new(0, 8),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, buttons)
-
-	local leave = makeButton(Locale.get("lobby.leave"), COLOR_DANGER, buttons, function()
+	local lockable = isLeader and mine.kind == "Team"
+	local leave = makeButton(Locale.get("lobby.leave"), COLOR_DANGER, myTeamContent, function()
 		GroupController.Leave()
 	end)
-	leave.Size = UDim2.fromScale(0.45, 1)
-	leave.LayoutOrder = 1
+	leave.AnchorPoint = Vector2.new(0, 1)
+	leave.Position = UDim2.fromScale(0, 1)
+	leave.Size = UDim2.new(if lockable then 0.5 else 1, if lockable then -4 else 0, 0, 44)
 	setEnabled(leave, state.formationOpen)
-
-	if isLeader and mine.kind == "Team" then
-		local lockText = if mine.locked
-			then Locale.get("lobby.unlock")
-			else Locale.get("lobby.lock")
-		local lock = makeButton(lockText, COLOR_CARD, buttons, function()
-			GroupController.SetLock(not mine.locked)
-		end)
-		lock.Size = UDim2.fromScale(0.45, 1)
-		lock.LayoutOrder = 2
+	if lockable then
+		local lock = makeButton(
+			Locale.get(if mine.locked then "lobby.unlock" else "lobby.lock"),
+			COLOR_CARD,
+			myTeamContent,
+			function()
+				GroupController.SetLock(not mine.locked)
+			end
+		)
+		lock.AnchorPoint = Vector2.new(1, 1)
+		lock.Position = UDim2.fromScale(1, 1)
+		lock.Size = UDim2.new(0.5, -4, 0, 44)
 		setEnabled(lock, state.formationOpen)
 	end
 end
@@ -340,58 +300,57 @@ local function renderTeams()
 
 	if #state.teams == 0 then
 		makeLabel(Locale.get("lobby.noTeams"), teamList, {
-			Size = UDim2.new(1, 0, 0, 30),
+			Size = UDim2.new(1, -6, 0, 48),
 			TextColor3 = COLOR_MUTED,
+			TextWrapped = true,
+			TextYAlignment = Enum.TextYAlignment.Top,
 		})
 		return
 	end
 
 	for index, team in state.teams do
 		local full = team.memberCount >= team.capacity
-		local dim = team.locked or full
+		local closed = team.locked or full
 		local card = make("Frame", {
 			Size = UDim2.new(1, -6, 0, 56),
 			BackgroundColor3 = COLOR_CARD,
-			BackgroundTransparency = if dim then 0.5 else 0,
+			BackgroundTransparency = if closed then 0.5 else 0,
 			BorderSizePixel = 0,
 			LayoutOrder = index,
 		}, teamList)
-		make("UICorner", { CornerRadius = UDim.new(0, 8) }, card)
-
+		UIKit.corner(card, UIKit.RADIUS_MD)
 		makeLabel(team.name, card, {
-			Position = UDim2.fromScale(0.03, 0.06),
-			Size = UDim2.fromScale(0.6, 0.48),
+			Position = UDim2.fromOffset(12, 8),
+			Size = UDim2.new(1, -120, 0, 20),
 			Font = UIKit.FONT_TITLE,
-			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+			TextSize = 17,
 		})
-		local slots = string.format("%d/%d", team.memberCount, team.capacity)
-		makeLabel(`{team.leaderName}  -  {slots}`, card, {
-			Position = UDim2.fromScale(0.03, 0.56),
-			Size = UDim2.fromScale(0.6, 0.36),
+		makeLabel(`{team.leaderName}  -  {team.memberCount}/{team.capacity}`, card, {
+			Position = UDim2.fromOffset(12, 30),
+			Size = UDim2.new(1, -120, 0, 18),
+			TextSize = 14,
 			TextColor3 = COLOR_MUTED,
 		})
-
-		local joinText = Locale.get("lobby.join")
-		if team.locked then
-			joinText = Locale.get("lobby.locked")
-		elseif full then
-			joinText = Locale.get("lobby.full")
-		end
-		local join = makeButton(joinText, COLOR_CARD, card, function()
+		local joinKey = if team.locked
+			then "lobby.locked"
+			elseif full then "lobby.full"
+			else "lobby.join"
+		local join = makeButton(Locale.get(joinKey), UIKit.COLOR_CARD_HOVER, card, function()
 			GroupController.Join(team.id)
 		end)
-		join.Position = UDim2.fromScale(0.68, 0.15)
-		join.Size = UDim2.fromScale(0.3, 0.7)
-		setEnabled(join, state.formationOpen and not hasGroup and not dim)
+		join.AnchorPoint = Vector2.new(1, 0.5)
+		join.Position = UDim2.new(1, -8, 0.5, 0)
+		join.Size = UDim2.fromOffset(96, 40)
+		setEnabled(join, state.formationOpen and not hasGroup and not closed)
 	end
 end
 
 local function renderMode()
 	local state = GroupController.GetState()
-	local canChoose = state.formationOpen and state.mine == nil
-	setEnabled(modeButtons.solo, canChoose)
-	setEnabled(modeButtons.create, canChoose)
-	modeButtons.nameBox.TextEditable = canChoose
+	modeButtons.view.Visible = state.mine == nil
+	setEnabled(modeButtons.solo, state.formationOpen)
+	setEnabled(modeButtons.create, state.formationOpen)
+	modeButtons.nameBox.TextEditable = state.formationOpen
 end
 
 local function setVisible(show: boolean)
@@ -400,18 +359,12 @@ local function setVisible(show: boolean)
 	end
 	if show then
 		main.Visible = true
-		local tween = TweenService:Create(main, FADE_INFO, { GroupTransparency = 0 })
-		fadeTween = tween
-		tween:Play()
-	else
-		local tween = TweenService:Create(main, FADE_INFO, { GroupTransparency = 1 })
-		fadeTween = tween
-		tween.Completed:Connect(function(playbackState: Enum.PlaybackState)
-			if playbackState == Enum.PlaybackState.Completed then
-				main.Visible = false
-			end
-		end)
-		tween:Play()
+	end
+	local tween = TweenService:Create(mainScale, FADE_INFO, { Scale = if show then 1 else 0.9 })
+	fadeTween = tween
+	tween:Play()
+	if not show then
+		main.Visible = false
 	end
 end
 
@@ -428,7 +381,11 @@ end
 local function renderHint()
 	local text: string? = nil
 	local key: string? = nil
-	if PhaseController.GetSessionState() == "Lobby" and not isPanelOpen() then
+	if
+		PhaseController.GetSessionState() == "Lobby"
+		and not isPanelOpen()
+		and not UIState.get("panel")
+	then
 		local lobby = GroupController.GetLobbyStatus()
 		local endsAt = lobby.countdownEndsAt
 		if endsAt then
@@ -550,108 +507,101 @@ local function build()
 	}, nil)
 	UIKit.applyScale(gui)
 
-	main = make("CanvasGroup", {
+	main = make("Frame", {
+		Name = "Panel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(0.92, 0.88),
-		BackgroundColor3 = UIKit.COLOR_BACKDROP,
-		BackgroundTransparency = 0.05,
+		Size = UDim2.fromScale(0.94, 0.92),
+		BackgroundColor3 = COLOR_PANEL,
 		BorderSizePixel = 0,
-		GroupTransparency = 1,
+		Active = true,
 		Visible = false,
 	}, gui)
-	UIKit.gilded(main, 14)
-	make(
-		"UISizeConstraint",
-		{ MaxSize = Vector2.new(1000, 620), MinSize = Vector2.new(320, 240) },
-		main
-	)
+	make("UISizeConstraint", { MaxSize = Vector2.new(780, 470) }, main)
+	mainScale = make("UIScale", { Scale = 0.9 }, main)
+	UIKit.panelChrome(main, 18)
+	UIKit.flourishTitle(main, Locale.get("lobby.title"))
+	local closeButton = UIKit.closeButton(main, closeAndExit)
+	closeButton.AnchorPoint = Vector2.new(1, 0)
+	closeButton.Position = UDim2.new(1, 6, 0, -8)
 
-	makeLabel(Locale.get("lobby.title"), main, {
-		Position = UDim2.fromScale(0.03, 0.015),
-		Size = UDim2.fromScale(0.6, 0.08),
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-	})
-
-	local closeButton = makeButton(Locale.get("lobby.close"), COLOR_DANGER, main, closeAndExit)
-	closeButton.Position = UDim2.fromScale(0.84, 0.015)
-	closeButton.Size = UDim2.fromScale(0.14, 0.075)
-
-	-- Left column: mode panel (top) and my group (bottom).
-	local _, modeContent = makePanel(
-		main,
-		UDim2.fromScale(0.02, 0.11),
-		UDim2.fromScale(0.38, 0.30),
-		Locale.get("lobby.playSolo") .. " / " .. Locale.get("lobby.createTeam")
-	)
-	local solo = makeButton(Locale.get("lobby.playSolo"), COLOR_ACCENT, modeContent, function()
+	-- Left: what the player can do now. Two views in the same place, one visible at a time.
+	local left = make("Frame", {
+		Position = UDim2.fromOffset(0, 46),
+		Size = UDim2.new(0.42, -10, 1, -138),
+		BackgroundTransparency = 1,
+	}, main)
+	local view = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, left)
+	local solo = makeButton(Locale.get("lobby.playSolo"), COLOR_ACCENT, view, function()
 		GroupController.PlaySolo()
 	end)
-	solo.Size = UDim2.fromScale(1, 0.32)
-
+	solo.Size = UDim2.new(1, 0, 0, 52)
+	makeLabel(Locale.get("lobby.orTeam"), view, {
+		Position = UDim2.fromOffset(0, 62),
+		Size = UDim2.new(1, 0, 0, 22),
+		TextColor3 = COLOR_MUTED,
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
 	local nameBox = make("TextBox", {
-		Position = UDim2.fromScale(0, 0.38),
-		Size = UDim2.fromScale(1, 0.28),
+		Position = UDim2.fromOffset(0, 94),
+		Size = UDim2.new(1, 0, 0, 46),
 		PlaceholderText = Locale.get("lobby.teamNamePlaceholder"),
 		Text = "",
 		ClearTextOnFocus = false,
-		TextScaled = true,
-		Font = Enum.Font.Gotham,
+		Font = UIKit.FONT_BODY,
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		TextColor3 = COLOR_TEXT,
 		PlaceholderColor3 = COLOR_MUTED,
-		BackgroundColor3 = COLOR_CARD,
+		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
 		BorderSizePixel = 0,
-	}, modeContent)
+	}, view)
 	UIKit.corner(nameBox, UIKit.RADIUS_MD)
 	UIKit.stroke(nameBox, nil, UIKit.STROKE, 0.45)
-	make("UITextSizeConstraint", { MaxTextSize = 20 }, nameBox)
-	make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, nameBox)
-
-	local create = makeButton(Locale.get("lobby.createTeam"), COLOR_ACCENT, modeContent, function()
+	make("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, nameBox)
+	local create = makeButton(Locale.get("lobby.createTeam"), COLOR_CARD, view, function()
 		GroupController.CreateTeam(nameBox.Text)
 	end)
-	create.Position = UDim2.fromScale(0, 0.7)
-	create.Size = UDim2.fromScale(1, 0.3)
-	modeButtons = { solo = solo, create = create, nameBox = nameBox }
-
-	local _, myContent = makePanel(
-		main,
-		UDim2.fromScale(0.02, 0.43),
-		UDim2.fromScale(0.38, 0.36),
-		Locale.get("lobby.myTeam")
-	)
-	myTeamContent = myContent
-
-	-- Right column: team list.
-	local _, teamsContent = makePanel(
-		main,
-		UDim2.fromScale(0.42, 0.11),
-		UDim2.fromScale(0.56, 0.68),
-		Locale.get("lobby.teams")
-	)
-	teamList = make("ScrollingFrame", {
+	create.Position = UDim2.fromOffset(0, 148)
+	create.Size = UDim2.new(1, 0, 0, 52)
+	modeButtons = { view = view, solo = solo, create = create, nameBox = nameBox }
+	myTeamContent = make("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
+		Visible = false,
+	}, left)
+
+	-- Right: open teams.
+	make("Frame", {
+		Position = UDim2.new(0.42, 4, 0, 46),
+		Size = UDim2.new(0, 1, 1, -138),
+		BackgroundColor3 = UIKit.COLOR_TRIM,
+		BackgroundTransparency = 0.7,
 		BorderSizePixel = 0,
-		ScrollBarThickness = 4,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-	}, teamsContent)
-	make(
-		"UIListLayout",
-		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder },
-		teamList
-	)
-
-	statusLabel = makeLabel("", main, {
-		Position = UDim2.fromScale(0.03, 0.805),
-		Size = UDim2.fromScale(0.94, 0.065),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextWrapped = true,
-		Font = Enum.Font.GothamMedium,
+	}, main)
+	makeLabel(Locale.get("lobby.teams"), main, {
+		Position = UDim2.new(0.42, 20, 0, 46),
+		Size = UDim2.new(0.58, -20, 0, 24),
+		Font = UIKit.FONT_TITLE,
+		TextSize = 18,
 	})
+	teamList = makeList(main, UDim2.new(0.42, 20, 0, 78), UDim2.new(0.58, -20, 1, -170))
 
+	-- Bottom: status and start.
+	statusLabel = makeLabel("", main, {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 0, 1, -58),
+		Size = UDim2.new(1, 0, 0, 24),
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	waitForPlayersButton = makeButton("", COLOR_CARD, main, function()
+		GroupController.StartSession("WaitForPlayers")
+	end)
+	waitForPlayersButton.AnchorPoint = Vector2.new(0, 1)
+	waitForPlayersButton.Position = UDim2.fromScale(0, 1)
+	waitForPlayersButton.Size = UDim2.new(0.42, -10, 0, 50)
 	startImmediateButton = makeButton(
 		Locale.format("lobby.startImmediate", GameConfig.Lobby.ImmediateCountdownDuration),
 		COLOR_ACCENT,
@@ -660,19 +610,9 @@ local function build()
 			GroupController.StartSession("Immediate")
 		end
 	)
-	startImmediateButton.Position = UDim2.fromScale(0.03, 0.885)
-	startImmediateButton.Size = UDim2.fromScale(0.455, 0.085)
-
-	waitForPlayersButton = makeButton(
-		Locale.format("lobby.waitForPlayers", GroupController.GetLobbyStatus().waitForPlayers),
-		COLOR_ACCENT,
-		main,
-		function()
-			GroupController.StartSession("WaitForPlayers")
-		end
-	)
-	waitForPlayersButton.Position = UDim2.fromScale(0.515, 0.885)
-	waitForPlayersButton.Size = UDim2.fromScale(0.455, 0.085)
+	startImmediateButton.AnchorPoint = Vector2.new(1, 1)
+	startImmediateButton.Position = UDim2.fromScale(1, 1)
+	startImmediateButton.Size = UDim2.new(0.58, 0, 0, 50)
 
 	-- Shown over the game when the player waits for the next session.
 	banner = make("TextLabel", {
@@ -681,7 +621,7 @@ local function build()
 		Size = UDim2.fromScale(0.6, 0.06),
 		Text = "",
 		TextScaled = true,
-		Font = Enum.Font.GothamMedium,
+		Font = UIKit.FONT_BODY,
 		TextColor3 = COLOR_TEXT,
 		BackgroundColor3 = COLOR_PANEL,
 		BackgroundTransparency = 0.2,
@@ -703,16 +643,15 @@ local function build()
 	UIKit.applyScale(hintGui)
 	hint = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -14), -- bottom centre: clear of the RankHUD and top menu buttons
+		Position = UDim2.new(0.5, 0, 1, -(UIKit.MENU_TILE + UIKit.MENU_EDGE + 10)), -- just above the dock
 		Size = UDim2.new(0.5, 0, 0, 40),
 		BackgroundColor3 = COLOR_PANEL,
 		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
 		Visible = false,
 	}, hintGui)
-	UIKit.glassBody(hint)
-	UIKit.corner(hint, 14)
-	UIKit.goldStroke(hint, 1.2, 0.3)
+	UIKit.corner(hint, UIKit.RADIUS_PILL)
+	UIKit.stroke(hint, UIKit.COLOR_TRIM, 1.2, 0.5)
 	make(
 		"UISizeConstraint",
 		{ MinSize = Vector2.new(280, 38), MaxSize = Vector2.new(600, 44) },
@@ -725,7 +664,7 @@ local function build()
 		TextScaled = true,
 		TextWrapped = true,
 		Font = UIKit.FONT_MEDIUM,
-		TextColor3 = Color3.fromRGB(244, 236, 220),
+		TextColor3 = COLOR_TEXT,
 		BackgroundTransparency = 1,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,

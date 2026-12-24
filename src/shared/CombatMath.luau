@@ -68,6 +68,25 @@ function CombatMath.BowSpeed(charge: number, minSpeed: number, maxSpeed: number)
 	return minSpeed + (maxSpeed - minSpeed) * c
 end
 
+-- Launch angle (radians above the horizon) of the flat arc that passes through a point `distance`
+-- studs away and `height` studs above the bow; nil when the arrow can not reach it.
+function CombatMath.LaunchPitch(
+	distance: number,
+	height: number,
+	speed: number,
+	gravity: number
+): number?
+	if distance < 0.01 or gravity <= 0 or speed <= 0 then
+		return math.atan2(height, math.max(distance, 0.0001))
+	end
+	local v2 = speed * speed
+	local root = v2 * v2 - gravity * (gravity * distance * distance + 2 * height * v2)
+	if root < 0 then
+		return nil
+	end
+	return math.atan2(v2 - math.sqrt(root), gravity * distance)
+end
+
 -- Random aim offset in radians for a bow charge: wide when barely drawn, tight at full draw.
 -- `rollX` / `rollY` are 0..1 random numbers supplied by the caller.
 function CombatMath.BowSpread(

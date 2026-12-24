@@ -29,10 +29,10 @@ local COLOR_OFF = UIKit.COLOR_OFF
 local COLOR_DANGER_HOVER = Color3.fromRGB(242, 118, 120)
 local RARITY_ORDER: { [string]: number } = { Common = 1, Rare = 2, Epic = 3 }
 local TAB_NAMES: { [string]: string } = {
-	Skin = "SKIN",
-	Nametag = "GELAR",
-	Effect = "EFEK",
-	Emote = "EMOTE",
+	Skin = "Skin",
+	Nametag = "Gelar",
+	Effect = "Efek",
+	Emote = "Emote",
 }
 local SLOT_OF: { [string]: string } = {
 	Skin = "Skin",
@@ -60,13 +60,13 @@ function LockerUI.Start()
 	}, localPlayer:WaitForChild("PlayerGui"))
 	UIKit.applyScale(gui)
 
-	local toggle = UIKit.menuButton(gui, Locale.get("menu.locker"), "left", 0, 1)
-	toggle.ZIndex = 10
+	local toggle = UIKit.menuButton(gui, Locale.get("menu.locker"), "Locker")
 
 	-- Soft dim behind the centered panel.
 	local dim = UIKit.make("Frame", {
 		Name = "Dim",
-		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, -100), -- also behind the top bar
+		Size = UDim2.new(1, 0, 1, 200),
 		BackgroundColor3 = Color3.new(0, 0, 0),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -95,7 +95,7 @@ function LockerUI.Start()
 	local panelScale = UIKit.make("UIScale", { Scale = 1 }, panel)
 
 	UIKit.flourishTitle(panel, Locale.get("menu.locker"), {
-		Position = UDim2.fromOffset(36, 2),
+		Position = UDim2.fromOffset(2, 2),
 		Size = UDim2.new(1, -72, 0, 32),
 	})
 
@@ -195,7 +195,7 @@ function LockerUI.Start()
 		if not item then
 			stageName.Text = localPlayer.DisplayName
 			stageName.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
-			stageInfo.Text = "Klik COBA pada kartu untuk mencoba item pada karaktermu."
+			stageInfo.Text = "Klik Coba pada kartu untuk mencoba item pada karaktermu."
 			return
 		end
 		stageName.Text = item.Name
@@ -274,10 +274,10 @@ function LockerUI.Start()
 			}, group)
 			UIKit.corner(ribbon, UIKit.RADIUS_SM)
 			UIKit.goldGradient(ribbon, 90)
-			CosmeticArt.smallLabel("DIPAKAI", ribbon, {
+			CosmeticArt.smallLabel("Dipakai", ribbon, {
 				Size = UDim2.fromScale(1, 1),
 				Font = UIKit.FONT_STRONG,
-				TextSize = 11,
+				TextSize = 13,
 				TextColor3 = UIKit.COLOR_TEXT_DARK,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				TextYAlignment = Enum.TextYAlignment.Center,
@@ -310,17 +310,17 @@ function LockerUI.Start()
 			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
 			TextSize = 13,
 			Font = UIKit.FONT_STRONG,
-			Text = "COBA",
+			Text = "Coba",
 			AutoButtonColor = false,
 			ZIndex = 4,
 		}, group)
-		UIKit.corner(try, UIKit.RADIUS_PILL)
+		UIKit.corner(try, UIKit.RADIUS_MD)
 		UIKit.stroke(try, UIKit.COLOR_TRIM, 1, 0.35)
 		try.Activated:Connect(function()
 			showPreview(item)
 		end)
 
-		UIKit.makeLabel(string.upper(item.Name), group, {
+		UIKit.makeLabel(item.Name, group, {
 			Position = UDim2.fromOffset(8, artTop + artH + 4),
 			Size = UDim2.new(1, -16, 0, 26),
 			Font = UIKit.FONT_TITLE,
@@ -329,7 +329,7 @@ function LockerUI.Start()
 			TextXAlignment = Enum.TextXAlignment.Center,
 		})
 		CosmeticArt.smallLabel(
-			`{TAB_NAMES[item.Category] or item.Category} · {string.upper(item.Rarity)}`,
+			`{TAB_NAMES[item.Category] or item.Category} · {item.Rarity}`,
 			group,
 			{
 				Position = UDim2.fromOffset(8, artTop + artH + 30),
@@ -342,7 +342,7 @@ function LockerUI.Start()
 			CosmeticArt.smallLabel(item.Hint, group, {
 				Position = UDim2.fromOffset(8, artTop + artH + 46),
 				Size = UDim2.new(1, -16, 0, 14),
-				TextSize = 11,
+				TextSize = 13,
 				TextColor3 = UIKit.COLOR_MUTED,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				TextWrapped = false,
@@ -365,25 +365,25 @@ function LockerUI.Start()
 				UIKit.with(pillProps, {
 					BackgroundColor3 = COLOR_OFF,
 					TextColor3 = UIKit.COLOR_MUTED,
-					Text = "BELUM DIMILIKI",
+					Text = "Belum dimiliki",
 					Active = false,
 					AutoButtonColor = false,
 				}),
 				group
 			)
-			UIKit.corner(pill, UIKit.RADIUS_PILL)
+			UIKit.corner(pill, UIKit.RADIUS_MD)
 		elseif equippedAt then
 			local pill = UIKit.make(
 				"TextButton",
 				UIKit.with(pillProps, {
 					BackgroundColor3 = UIKit.COLOR_DANGER,
 					TextColor3 = UIKit.COLOR_TEXT,
-					Text = "LEPAS",
+					Text = "Lepas",
 					AutoButtonColor = false,
 				}),
 				group
 			)
-			UIKit.corner(pill, UIKit.RADIUS_PILL)
+			UIKit.corner(pill, UIKit.RADIUS_MD)
 			UIKit.stroke(pill, UIKit.COLOR_DANGER, 1, 0.25)
 			UIKit.hover(pill, UIKit.COLOR_DANGER, COLOR_DANGER_HOVER, UIKit.COLOR_DANGER_SOFT)
 			pill.Activated:Connect(function()
@@ -400,12 +400,12 @@ function LockerUI.Start()
 				UIKit.with(pillProps, {
 					BackgroundColor3 = Color3.new(1, 1, 1),
 					TextColor3 = UIKit.COLOR_TEXT_DARK,
-					Text = "PAKAI",
+					Text = "Pakai",
 					AutoButtonColor = false,
 				}),
 				group
 			)
-			UIKit.corner(pill, UIKit.RADIUS_PILL)
+			UIKit.corner(pill, UIKit.RADIUS_MD)
 			UIKit.goldGradient(pill, 90)
 			UIKit.stroke(pill, UIKit.COLOR_GOLD_BRIGHT, 1.5, 0.15)
 			UIKit.hover(pill, UIKit.COLOR_GOLD, UIKit.COLOR_GOLD_BRIGHT, UIKit.COLOR_GOLD_DEEP)
@@ -683,7 +683,6 @@ function LockerUI.Start()
 	end)
 	local function updateLobby()
 		local inLobby = PhaseController.IsLobby()
-		toggle.Visible = inLobby
 		if not inLobby then
 			close()
 		end

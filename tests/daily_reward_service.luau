@@ -44,7 +44,8 @@ local function makeServer(jobId: string, backend, startTime: number?, extraDaily
 	for key, value in extraDaily or {} do
 		daily[key] = value
 	end
-	local session = { id = "S1", Ended = signalMock(), StateChanged = signalMock() }
+	local session =
+		{ id = "S1", Ended = signalMock(), Eliminated = signalMock(), StateChanged = signalMock() }
 	function session.GetSessionId()
 		return session.id
 	end

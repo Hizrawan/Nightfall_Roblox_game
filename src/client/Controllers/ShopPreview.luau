@@ -92,7 +92,7 @@ function ShopPreview.new(parent: Instance)
 	caption.Position = UDim2.fromScale(0, 1)
 	caption.Size = UDim2.new(1, 0, 0, 20)
 	caption.BackgroundTransparency = 1
-	caption.Font = Enum.Font.GothamMedium
+	caption.Font = Enum.Font.BuilderSansMedium
 	caption.TextSize = 14
 	caption.TextColor3 = UIKit.COLOR_TEXT
 	caption.Text = ""

@@ -24,8 +24,11 @@ local WorldConfig = require(ReplicatedStorage.Shared.WorldConfig)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
+local PromptAnchor = require(ServerScriptService.Systems.PromptAnchor)
+local BaseService = require(ServerScriptService.Services.BaseService)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
+local PhaseService = require(ServerScriptService.Services.PhaseService)
 
 local TAG = "CraftingStation"
 
@@ -189,6 +192,74 @@ local function tooCloseToStation(position: Vector3): boolean
 	return false
 end
 
+-- Tags a finished station and puts it into the world. `health` nil = it can not be destroyed.
+local function install(
+	model: Model,
+	stationType: string,
+	ownerUserId: number,
+	groupId: string,
+	health: number?
+)
+	model:SetAttribute("StationType", stationType)
+	model:SetAttribute("OwnerUserId", ownerUserId)
+	model:SetAttribute("OwnerGroupId", groupId)
+	model:SetAttribute("IslandId", WorldConfig.IslandId)
+	model:SetAttribute("Health", health)
+	model:SetAttribute("MaxHealth", health)
+	if stationType == "Workbench" then
+		-- The only way into the crafting menu: CraftingUI opens it when this prompt is used.
+		local part = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+		if part then
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.ActionText = "Craft"
+			prompt.ObjectText = "Crafting Table"
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
+			prompt.GamepadKeyCode = Enum.KeyCode.ButtonX
+			prompt.HoldDuration = 0
+			prompt.MaxActivationDistance = config.PromptRange
+			prompt.RequiresLineOfSight = false
+			prompt:SetAttribute("ActionKey", "craft.button")
+			prompt:SetAttribute("NameKey", "item.Workbench")
+			prompt:SetAttribute("Panel", "Crafting")
+			PromptAnchor.Above(prompt, model, part)
+		end
+	end
+	CollectionService:AddTag(model, TAG)
+	model.Parent = getFolder()
+end
+
+-- Every team starts with a crafting table beside its flag. Nothing can be crafted without one, so it has no health:
+-- a raid can not take it away.
+local function placeHomeTable(base: Types.BaseData)
+	local home = base.claimPosition
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { workspace.Terrain }
+	local best: Vector3? = nil
+	local bestScore = math.huge
+	for step = 0, 11 do
+		local angle = step / 12 * math.pi * 2
+		local x = home.X + math.cos(angle) * config.HomeDistance
+		local z = home.Z + math.sin(angle) * config.HomeDistance
+		local hit = GroundProbe.Cast(x, z)
+		if hit and hit.Material ~= Enum.Material.Water then
+			-- The flattest, emptiest spot of the ring; the first one wins a tie.
+			local around = workspace:GetPartBoundsInBox(
+				CFrame.new(hit.Position + Vector3.new(0, 4, 0)),
+				Vector3.new(9, 6, 9),
+				params
+			)
+			local score = math.abs(hit.Position.Y - home.Y) + #around * 3
+			if score < bestScore then
+				best, bestScore = hit.Position, score
+			end
+		end
+	end
+	local spot = best or home + Vector3.new(config.HomeDistance, 0, 0)
+	local yaw = math.atan2(home.X - spot.X, home.Z - spot.Z)
+	install(buildModel("Workbench", spot, yaw), "Workbench", 0, base.ownerGroupId, nil)
+end
+
 -- Places the station for an item the player owns. Returns (true, nil) or (false, reasonCode).
 function StationService.Place(player: Player, itemId: string): (boolean, string?)
 	if not open then
@@ -261,15 +332,25 @@ function StationService.Place(player: Player, itemId: string): (boolean, string?
 	end
 	local yaw = math.atan2(-flat.X, -flat.Z)
 	local model = buildModel(stationType, hit.Position, yaw)
-	model:SetAttribute("StationType", stationType)
-	model:SetAttribute("OwnerUserId", player.UserId)
-	model:SetAttribute("OwnerGroupId", group.id)
-	model:SetAttribute("IslandId", WorldConfig.IslandId)
-	CollectionService:AddTag(model, TAG)
-	model.Parent = getFolder()
+	local health = (config.StationHealth :: { [string]: number })[stationType] or 100
+	install(model, stationType, player.UserId, group.id, health)
 	ActionAnim.Player(player, "Build")
 	StationService.Placed:Fire(player, stationType, model)
 	return true, nil
+end
+
+-- CombatService already checked the attacker; stations follow the same rule as buildings: only during Raid Active.
+function StationService.Damage(model: Instance, amount: number): boolean
+	local health = model:GetAttribute("Health")
+	if not open or not PhaseService.IsRaidActive() or typeof(health) ~= "number" or amount <= 0 then
+		return false
+	end
+	if health - amount <= 0 then
+		model:Destroy()
+	else
+		model:SetAttribute("Health", health - amount)
+	end
+	return true
 end
 
 function StationService.Init()
@@ -287,6 +368,12 @@ function StationService.Start()
 		end
 		local ok, reason = StationService.Place(player, itemId)
 		respond(player, ok, itemId, reason)
+	end)
+
+	BaseService.Claimed:Connect(function(base: Types.BaseData)
+		if open then
+			placeHomeTable(base)
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)

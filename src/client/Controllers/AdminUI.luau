@@ -68,8 +68,7 @@ function AdminUI.Start()
 		}, Players.LocalPlayer:WaitForChild("PlayerGui"))
 		UIKit.applyScale(gui)
 
-		local toggle = UIKit.menuButton(gui, Locale.get("menu.admin"), "right", 0, 2)
-		toggle.ZIndex = 10
+		local toggle = UIKit.menuButton(gui, Locale.get("menu.admin"), "Admin")
 
 		local closePanel: () -> () = function() end
 		local panel = UIKit.stationPanel(gui, {
@@ -88,7 +87,7 @@ function AdminUI.Start()
 			panel.Visible = false
 		end
 		UIKit.flourishTitle(panel, Locale.get("menu.admin"), {
-			Position = UDim2.fromOffset(36, 2),
+			Position = UDim2.fromOffset(2, 2),
 			Size = UDim2.new(1, -72, 0, 32),
 		})
 		local list = UIKit.make("ScrollingFrame", {
@@ -114,9 +113,9 @@ function AdminUI.Start()
 			return order
 		end
 		local function label(text: string, height: number, bold: boolean?): any
-			local l = UIKit.makeLabel(if bold then string.upper(text) else text, list, {
+			local l = UIKit.makeLabel(if bold then text else text, list, {
 				Size = UDim2.new(1, 0, 0, height),
-				Font = if bold then UIKit.FONT_DISPLAY else Enum.Font.Gotham,
+				Font = if bold then UIKit.FONT_DISPLAY else Enum.Font.BuilderSansMedium,
 				TextColor3 = if bold then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_TEXT,
 				TextWrapped = true,
 				LayoutOrder = nextOrder(),
@@ -133,7 +132,7 @@ function AdminUI.Start()
 				Text = "",
 				ClearTextOnFocus = false,
 				TextSize = 15,
-				Font = Enum.Font.Gotham,
+				Font = Enum.Font.BuilderSansMedium,
 				LayoutOrder = nextOrder(),
 			}, list)
 		end
@@ -145,7 +144,7 @@ function AdminUI.Start()
 					then UIKit.COLOR_TEXT_DARK
 					else UIKit.COLOR_TEXT,
 				TextSize = 15,
-				Font = Enum.Font.GothamMedium,
+				Font = Enum.Font.BuilderSansMedium,
 				Text = text,
 				LayoutOrder = nextOrder(),
 			}, list)
@@ -199,7 +198,7 @@ function AdminUI.Start()
 					BackgroundColor3 = UIKit.COLOR_CARD,
 					TextColor3 = UIKit.COLOR_TEXT,
 					TextSize = 14,
-					Font = Enum.Font.Gotham,
+					Font = Enum.Font.BuilderSansMedium,
 					Text = `{player.Name} ({userId})`,
 				}, playersFrame)
 				b.Activated:Connect(function()

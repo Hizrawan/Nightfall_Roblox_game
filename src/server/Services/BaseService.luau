@@ -8,10 +8,10 @@
 -- no-build zones, and at least MinFlagDistance from every other active flag.
 -- Permissions: Owner (the claimer) > Builder > Access > None. Teammates start at
 -- GameConfig.Bases.DefaultMemberLevel; the owner changes them with SetBasePermission.
--- Release: when no original member of the owning group is left in the server the base is
--- released: flag removed, claim dropped, and anyone may claim the spot again. Structures
+-- District mode: SessionService gives every team its base (GrantBase); claiming with a flag item is switched off
+-- (GameConfig.Bases.ClaimEnabled).
+-- Release: when the team loses the match (MatchService): flag removed, claim dropped. Structures
 -- (BuildingService, M7) must listen to `Released` and apply the 25% HP decay (GDD 8.5).
--- Reconnect grace and recruitment (later milestones) will call ReleaseBase / change this rule.
 -- SessionService commands this service (SetOpen / Reset).
 
 local Players = game:GetService("Players")
@@ -140,7 +140,7 @@ end
 -- A template in ServerStorage.StationModels.ClaimFlag (PropModelInstaller) supplies the Pole and
 -- Cloth mesh parts by name (CaptureFlagService prompts on Pole and hides Cloth while away); the
 -- ring and name sign are always code-built here.
-local function buildFlag(base: Types.BaseData, groupName: string, ground: Vector3): Model
+local function buildFlag(base: Types.BaseData, group: Types.GroupData, ground: Vector3): Model
 	local model = Instance.new("Model")
 	model.Name = "BaseFlag"
 
@@ -221,13 +221,22 @@ local function buildFlag(base: Types.BaseData, groupName: string, ground: Vector
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Text = groupName
+	label.Text = group.name
 	label.TextScaled = true
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.BuilderSansBold
 	label.TextColor3 = Color3.fromRGB(235, 238, 245)
 	label.TextStrokeTransparency = 0.5
 	label.Parent = sign
 	sign.Parent = polePart
+
+	-- The team colour is the colour of the district.
+	local zone = WorldConfig.ZoneAt(ground.X, ground.Z)
+	if zone and zone.Kind == "District" then
+		ring.Color = zone.Color
+		if cloth then
+			cloth.Color = zone.Color
+		end
+	end
 
 	model.PrimaryPart = polePart
 	model:SetAttribute("BaseId", base.id)
@@ -278,9 +287,54 @@ function BaseService.HasPermission(player: Player, base: Types.BaseData, minimum
 	return (RANK[levelOf(base, player.UserId)] or 0) >= needed
 end
 
+-- Creates the base of `group` with `ownerId` as Owner. The caller did every check.
+local function createBase(
+	group: Types.GroupData,
+	ownerId: number,
+	position: Vector3
+): Types.BaseData
+	nextBaseNumber += 1
+	local permissions: { [number]: "Owner" | "Builder" | "Access" } = {}
+	for _, userId in group.members do
+		permissions[userId] = if config.DefaultMemberLevel == "Access" then "Access" else "Builder"
+	end
+	permissions[ownerId] = "Owner"
+
+	local base: Types.BaseData = {
+		id = `B{nextBaseNumber}`,
+		ownerGroupId = group.id,
+		claimPosition = position,
+		claimRadius = config.ClaimRadius,
+		permissions = permissions,
+		pieceIds = {},
+		flagId = nil,
+		claimedAt = workspace:GetServerTimeNow(),
+		state = "Active",
+	}
+	local model = buildFlag(base, group, position)
+	model.Parent = getFolder()
+	base.flagId = base.id
+	bases[base.id] = base
+	baseOfGroup[group.id] = base.id
+	flagModels[base.id] = model
+	group.baseId = base.id
+
+	broadcast(group, nil)
+	BaseService.Claimed:Fire(base)
+	return base
+end
+
+-- District mode: the flag stands in the team's district from the start.
+function BaseService.GrantBase(group: Types.GroupData, position: Vector3): Types.BaseData?
+	if baseOfGroup[group.id] ~= nil then
+		return nil
+	end
+	return createBase(group, group.leaderId, position)
+end
+
 -- Places a base for the player's group. Returns (true, nil) or (false, reasonCode).
 function BaseService.ClaimBase(player: Player): (boolean, string?)
-	if not open then
+	if not open or not config.ClaimEnabled then
 		return false, "NotInSession"
 	end
 	local group = GroupService.GetGroupOf(player)
@@ -374,35 +428,8 @@ function BaseService.ClaimBase(player: Player): (boolean, string?)
 	if not InventoryService.RemoveItem(player, config.FlagItemId, 1) then
 		return false, "NoFlag"
 	end
-	nextBaseNumber += 1
-	local permissions: { [number]: "Owner" | "Builder" | "Access" } = {}
-	for _, userId in group.members do
-		permissions[userId] = if config.DefaultMemberLevel == "Access" then "Access" else "Builder"
-	end
-	permissions[player.UserId] = "Owner"
-
-	local base: Types.BaseData = {
-		id = `B{nextBaseNumber}`,
-		ownerGroupId = group.id,
-		claimPosition = hit.Position,
-		claimRadius = config.ClaimRadius,
-		permissions = permissions,
-		pieceIds = {},
-		flagId = nil,
-		claimedAt = workspace:GetServerTimeNow(),
-		state = "Active",
-	}
-	local model = buildFlag(base, group.name, hit.Position)
-	model.Parent = getFolder()
-	base.flagId = base.id
-	bases[base.id] = base
-	baseOfGroup[group.id] = base.id
-	flagModels[base.id] = model
-	group.baseId = base.id
-
-	broadcast(group, nil)
+	createBase(group, player.UserId, hit.Position)
 	ActionAnim.Player(player, "Claim")
-	BaseService.Claimed:Fire(base)
 	return true, nil
 end
 
@@ -484,7 +511,7 @@ function BaseService.HandleMemberDeparture(group: Types.GroupData, player: Playe
 		end
 	end
 	if #remaining == 0 then
-		BaseService.ReleaseBase(base.id, "AllLeft")
+		-- Nobody left in the server: DownService counts down and MatchService then releases the base.
 		return
 	end
 

@@ -56,6 +56,7 @@ local BaseService = require(ServerScriptService.Services.BaseService)
 local GroupService = require(ServerScriptService.Services.GroupService)
 local InventoryService = require(ServerScriptService.Services.InventoryService)
 local PhaseService = require(ServerScriptService.Services.PhaseService)
+local ResourceService = require(ServerScriptService.Services.ResourceService)
 
 local TAG = "BuildingPiece"
 local TORCH_TAG = "TorchPost"
@@ -249,7 +250,8 @@ local function blockedByObstacle(centerX: number, centerZ: number): boolean
 	local limit = GRID / 2 + config.ObstacleClearance
 	for _, tag in OBSTACLE_TAGS do
 		for _, instance in CollectionService:GetTagged(tag) do
-			if instance:IsA("PVInstance") then
+			-- Felled trees and broken rocks do not count: placing the foundation clears them.
+			if instance:IsA("PVInstance") and instance:GetAttribute("Depleted") ~= true then
 				local position = instance:GetPivot().Position
 				if
 					math.abs(position.X - centerX) < limit
@@ -291,15 +293,16 @@ local function foundationSurface(
 		lowest = math.min(lowest, hit.Position.Y)
 		highest = math.max(highest, hit.Position.Y)
 	end
-	if highest - lowest > config.MaxFoundationSpread then
-		return nil, "TooUneven"
-	end
-	local surfaceY = highest + config.FoundationRise
+	local neighbours: { number } = {}
 	for _, step in { Vector2.new(1, 0), Vector2.new(-1, 0), Vector2.new(0, 1), Vector2.new(0, -1) } do
 		local neighbour = foundationAt(slot.Gx + step.X, slot.Gz + step.Y)
-		if neighbour and math.abs(neighbour.surfaceY - surfaceY) > config.MaxStepHeight then
-			return nil, "TooUneven"
+		if neighbour then
+			table.insert(neighbours, neighbour.surfaceY)
 		end
+	end
+	local surfaceY, reason = BuildingConfig.FoundationTop(lowest, highest, neighbours)
+	if not surfaceY then
+		return nil, reason
 	end
 	if blockedByObstacle(centerX, centerZ) then
 		return nil, "Blocked"
@@ -1138,6 +1141,7 @@ local function stampModel(piece: Piece)
 	model:SetAttribute("GridKey", piece.key)
 	model:SetAttribute("Layer", piece.layer)
 	model:SetAttribute("SurfaceY", piece.surfaceY)
+	model:SetAttribute("PlacedAt", workspace:GetServerTimeNow()) -- clients play the build effect only for a fresh piece
 	model:SetAttribute("Health", piece.health)
 	model:SetAttribute("MaxHealth", piece.maxHealth)
 	if piece.dir ~= nil then
@@ -1217,6 +1221,12 @@ function BuildingService.PlacePiece(
 	if piece.pieceType == "TorchPost" then
 		CollectionService:AddTag(model, TORCH_TAG)
 	end
+	if piece.pieceType == "Foundation" then
+		ResourceService.ClearDepletedAt(
+			model:GetPivot().Position,
+			GRID / 2 + config.ObstacleClearance
+		)
+	end
 	pieces[piece.id] = piece
 	pieceByKey[piece.key] = piece.id
 	table.insert(plan.base.pieceIds, piece.id)
@@ -1246,14 +1256,7 @@ local function isSupported(piece: Piece): boolean
 		if layer > 1 and not q.Floor(layer - 1, slot.Gx, slot.Gz) then
 			return false
 		end
-		local hasEdge = false
-		for _, edge in BuildingConfig.EdgesOfCell(slot.Gx, slot.Gz) do
-			if q.Edge(layer - 1, edge.Gx, edge.Gz, edge.Axis) then
-				hasEdge = true
-				break
-			end
-		end
-		return hasEdge
+		return BuildingConfig.FloorHeld(q, layer, slot.Gx, slot.Gz)
 	elseif def.KeyKind == "Roof" then
 		local hasFloor = if layer == 0
 			then q.Foundation(slot.Gx, slot.Gz)
@@ -1291,19 +1294,9 @@ local function isSupported(piece: Piece): boolean
 		local hasBase = if layer == 0
 			then q.Foundation(slot.Gx, slot.Gz)
 			else q.Floor(layer, slot.Gx, slot.Gz)
-		if
-			not hasBase
-			or q.Floor(layer + 1, slot.Gx, slot.Gz)
-			or q.Roof(layer, slot.Gx, slot.Gz)
-		then
-			return false
-		end
-		local dx, dz = BuildingConfig.DirVector(slot.Dir or 0)
-		if not q.Floor(layer + 1, slot.Gx + dx, slot.Gz + dz) then
-			return false
-		end
-		local edge = BuildingConfig.EdgeBetween(slot.Gx, slot.Gz, slot.Gx + dx, slot.Gz + dz)
-		return not q.Edge(layer + 1, edge.Gx, edge.Gz, edge.Axis)
+		return hasBase
+			and not q.Floor(layer + 1, slot.Gx, slot.Gz)
+			and not q.Roof(layer, slot.Gx, slot.Gz)
 	end
 	-- SpikeTrap / TorchPost / Turret / Watchtower
 	if layer == 0 then
@@ -1462,6 +1455,34 @@ end
 function BuildingService.GetPieceCount(baseId: string): number
 	local base = BaseService.GetBaseById(baseId)
 	return if base then #base.pieceIds else 0
+end
+
+export type NearPiece = { id: string, position: Vector3, reach: number }
+
+-- Standing pieces whose edge is within `radius` studs on the ground plane, nearest first (monsters).
+function BuildingService.GetPiecesNear(position: Vector3, radius: number): { NearPiece }
+	local found: { { piece: NearPiece, distance: number } } = {}
+	if open then
+		for _, piece in pieces do
+			local at = piece.model:GetPivot().Position
+			local reach = config.GridSize / 2
+			local distance = flatDistance(position, at.X, at.Z) - reach
+			if distance <= radius then
+				table.insert(found, {
+					piece = { id = piece.id, position = at, reach = reach },
+					distance = distance,
+				})
+			end
+		end
+	end
+	table.sort(found, function(a, b)
+		return a.distance < b.distance
+	end)
+	local out: { NearPiece } = {}
+	for _, item in found do
+		table.insert(out, item.piece)
+	end
+	return out
 end
 
 -- DefenseService API: snapshot of Turret / SpikeTrap pieces (no internal tables exposed).

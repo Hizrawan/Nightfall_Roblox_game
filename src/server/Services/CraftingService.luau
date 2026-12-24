@@ -6,7 +6,7 @@
 -- bag when it starts: the rules are checked again when the timer ends and the swap of ingredients
 -- for the result is one atomic InventoryService.Exchange, so a craft can fail but can never
 -- duplicate or destroy items. One craft per player at a time; the player may cancel.
--- Workbench recipes need an Instance tagged `CraftingStation` with attribute StationType =
+-- Every recipe needs an Instance tagged `CraftingStation` with attribute StationType =
 -- "Workbench" within GameConfig.Crafting.StationRange; StationService (M5 stand-in) and later
 -- BuildingService (M7) create those. SessionService commands this service (SetOpen / Reset).
 
@@ -106,7 +106,7 @@ function CraftingService.CanCraft(player: Player, recipeId: string): (boolean, s
 	if not root then
 		return false, "NoCharacter"
 	end
-	if recipe.Station ~= "Hand" and not nearStation(root, recipe.Station) then
+	if not nearStation(root, recipe.Station) then
 		return false, "NeedStation"
 	end
 	return InventoryService.CanExchange(

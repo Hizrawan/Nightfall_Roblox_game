@@ -36,6 +36,7 @@ local function makeServer(jobId: string, backend, analytics, clockNow: number?)
 		TelemetryService = telemetry,
 		SessionService = {
 			Ended = signalMock(),
+			Eliminated = signalMock(),
 			GetSessionId = function()
 				return "S1"
 			end,
@@ -64,6 +65,7 @@ local function makeServer(jobId: string, backend, analytics, clockNow: number?)
 		config = config,
 		services = { "ProgressionService", "AnalyticsService" },
 		mocks = mocks,
+		now = clockNow or START, -- the service reads the clock while it loads
 	})
 	server.clock.now = clockNow or START
 	server.telemetry = telemetry

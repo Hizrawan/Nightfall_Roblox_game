@@ -42,6 +42,7 @@ export type Payload = {
 	current: number?,
 	doneCount: number,
 	firstTime: boolean,
+	practice: boolean?, -- played again on request: no reward
 }
 
 local WIB_OFFSET = 7 * 3600
@@ -217,6 +218,6 @@ function TutorialMath.ValidateSteps(steps: { Step }, kinds: { string }): { strin
 	return problems
 end
 
-TutorialMath.EventKinds = { "Gather", "Craft", "Claim", "Piece", "Night", "Monster" }
+TutorialMath.EventKinds = { "Gather", "Craft", "Piece", "Night", "Monster" }
 
 return TutorialMath

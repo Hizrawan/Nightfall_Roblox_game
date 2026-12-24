@@ -580,12 +580,6 @@ local function touch(player: Player)
 	end
 end
 
-local function isAlive(player: Player): boolean
-	local character = player.Character
-	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-	return humanoid ~= nil and humanoid.Health > 0
-end
-
 local function survivalTick()
 	if not SessionService.IsInSession() then
 		return
@@ -597,7 +591,7 @@ local function survivalTick()
 			LeaderboardMath.SurvivalTick(
 				tracker,
 				now,
-				isAlive(player),
+				true, -- being down does not end the stay; losing the match does
 				CONFIG.ActiveWindowSeconds,
 				CONFIG.MaxTickGapSeconds
 			)
@@ -640,7 +634,7 @@ local function onVictory(victory: VictoryService.Victory)
 		submitSurvival(userId)
 		fled[userId] = true
 	end
-	local boardId = LeaderboardMath.FleeBoardId(#ids, GameConfig.Extraction.Group.MinPlayers)
+	local boardId = LeaderboardMath.FleeBoardId(#ids, 2)
 	local def = BY_ID[boardId]
 	if boardId == "FastestSoloFlee" then
 		local userId = ids[1]
@@ -1139,6 +1133,10 @@ function LeaderboardService.Start()
 	end)
 	VictoryService.Recorded:Connect(onVictory)
 	SessionService.Ended:Connect(onSessionEnded)
+	SessionService.Eliminated:Connect(function(player: Player)
+		submitSurvival(player.UserId)
+		fled[player.UserId] = true
+	end)
 	SessionService.Wiped:Connect(function()
 		trackers = {}
 		fled = {}

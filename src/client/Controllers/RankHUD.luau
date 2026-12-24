@@ -1,12 +1,16 @@
 --!strict
--- RankHUD (L3): own level, tier, XP and Coins as a compact fantasy crest in the top-left corner.
+-- RankHUD (L3): own level, tier, XP and Coins in the top-left corner.
+-- Lobby only: in a session the screen belongs to the match, and a new level is one line above the health bar.
 -- Display only.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Locale = require(ReplicatedStorage.Shared.Locale)
 local CONFIG = require(ReplicatedStorage.Shared.ProgressionConfig)
 local RankMath = require(ReplicatedStorage.Shared.RankMath)
+local HudKit = require(script.Parent.HudKit)
+local PhaseController = require(script.Parent.PhaseController)
 local ProgressionController = require(script.Parent.ProgressionController)
 local UIKit = require(script.Parent.UIKit)
 
@@ -20,158 +24,103 @@ function RankHUD.Start()
 	)
 	UIKit.applyScale(gui)
 
+	local function text(props: { [string]: any }): any
+		return UIKit.make(
+			"TextLabel",
+			UIKit.with({
+				Text = "",
+				BackgroundTransparency = 1,
+				Font = UIKit.FONT_STRONG,
+				TextColor3 = UIKit.COLOR_TEXT,
+				TextSize = 16,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			}, props),
+			props.Parent
+		)
+	end
+
+	-- [ 12 ]  Adventurer          (o) 1250
+	--         ======------  40/120
 	local root = UIKit.make("Frame", {
 		Name = "Crest",
-		Position = UDim2.fromOffset(10, 8),
-		Size = UDim2.fromOffset(306, 50),
+		Position = UDim2.fromOffset(UIKit.MENU_EDGE, UIKit.MENU_EDGE),
+		Size = UDim2.fromOffset(280, 52),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.08,
+		BackgroundTransparency = 0.12,
 		BorderSizePixel = 0,
 		Visible = false,
 	}, gui)
 	UIKit.corner(root, 12)
-	UIKit.goldStroke(root, 1.2, 0.3)
-	local gloss = UIKit.make("Frame", {
-		Position = UDim2.fromOffset(2, 2),
-		Size = UDim2.new(1, -4, 0, 18),
-		BackgroundColor3 = Color3.fromRGB(160, 190, 255),
-		BackgroundTransparency = 0.93,
-		BorderSizePixel = 0,
-		Active = false,
-	}, root)
-	UIKit.corner(gloss, 9)
+	UIKit.stroke(root, UIKit.COLOR_TRIM, 1.2, 0.5)
 
-	-- Level medallion: gold seal with the number.
-	local medallion = UIKit.make("Frame", {
+	local seal = UIKit.make("Frame", {
 		Name = "LevelSeal",
-		Position = UDim2.fromOffset(6, 6),
-		Size = UDim2.fromOffset(38, 38),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BorderSizePixel = 0,
-	}, root)
-	UIKit.corner(medallion, UIKit.RADIUS_PILL)
-	UIKit.goldGradient(medallion, 90)
-	UIKit.stroke(medallion, UIKit.COLOR_GOLD_BRIGHT, 1.3, 0.15)
-	UIKit.make("TextLabel", {
-		Text = "LV",
-		Position = UDim2.fromOffset(0, 4),
-		Size = UDim2.new(1, 0, 0, 10),
-		BackgroundTransparency = 1,
-		Font = UIKit.FONT_BODY,
-		TextColor3 = Color3.fromRGB(96, 68, 28),
-		TextSize = 8,
-		TextXAlignment = Enum.TextXAlignment.Center,
-	}, medallion)
-	local levelLabel = UIKit.make("TextLabel", {
-		Text = "1",
-		Position = UDim2.fromOffset(0, 12),
-		Size = UDim2.new(1, 0, 0, 22),
-		BackgroundTransparency = 1,
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_TEXT_DARK,
-		TextSize = 20,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-	}, medallion)
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 20, MinTextSize = 11 }, levelLabel)
-
-	-- Tier name in gothic gold.
-	local nameLabel = UIKit.make("TextLabel", {
-		Text = "",
-		Position = UDim2.fromOffset(52, 5),
-		Size = UDim2.fromOffset(140, 20),
-		BackgroundTransparency = 1,
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextScaled = true,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Center,
-	}, root)
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 17, MinTextSize = 10 }, nameLabel)
-
-	-- XP bar with a glowing amber-gold fill.
-	local xpBack = UIKit.make("Frame", {
-		Position = UDim2.fromOffset(52, 29),
-		Size = UDim2.fromOffset(96, 7),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 8, 0.5, 0),
+		Size = UDim2.fromOffset(36, 36),
 		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
 		BorderSizePixel = 0,
 	}, root)
-	UIKit.corner(xpBack, 4)
-	UIKit.stroke(xpBack, UIKit.COLOR_EDGE, 1, 0.35)
+	UIKit.corner(seal, UIKit.RADIUS_PILL)
+	UIKit.stroke(seal, UIKit.COLOR_GOLD, 2, 0)
+	local levelLabel = text({
+		Text = "1",
+		Size = UDim2.fromScale(1, 1),
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Parent = seal,
+	})
+	local nameLabel = text({
+		Position = UDim2.fromOffset(54, 7),
+		Size = UDim2.fromOffset(130, 18),
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = root,
+	})
+	local xpBack = UIKit.make("Frame", {
+		Position = UDim2.fromOffset(54, 33),
+		Size = UDim2.fromOffset(84, 6),
+		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
+		BorderSizePixel = 0,
+	}, root)
+	UIKit.corner(xpBack, 3)
 	local xpFill = UIKit.make("Frame", {
 		Size = UDim2.fromScale(0, 1),
-		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundColor3 = UIKit.COLOR_GOLD,
 		BorderSizePixel = 0,
 	}, xpBack)
-	UIKit.corner(xpFill, 4)
-	UIKit.goldGradient(xpFill, 0)
-	UIKit.make("Frame", {
-		Position = UDim2.fromOffset(1, 1),
-		Size = UDim2.new(1, -2, 0, 2),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.7,
-		BorderSizePixel = 0,
-		Active = false,
-	}, xpFill)
-
-	local xpLabel = UIKit.make("TextLabel", {
-		Text = "",
-		Position = UDim2.fromOffset(152, 23),
-		Size = UDim2.fromOffset(46, 18),
-		BackgroundTransparency = 1,
+	UIKit.corner(xpFill, 3)
+	local xpLabel = text({
+		Position = UDim2.fromOffset(144, 28),
+		Size = UDim2.fromOffset(50, 16),
 		Font = UIKit.FONT_BODY,
 		TextColor3 = UIKit.COLOR_MUTED,
-		TextSize = 10,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Center,
-	}, root)
-
-	-- Coin pill: gold coin token + amount.
-	local coinPill = UIKit.make("Frame", {
-		Position = UDim2.fromOffset(200, 11),
-		Size = UDim2.fromOffset(100, 28),
-		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
-		BackgroundTransparency = 0.15,
-		BorderSizePixel = 0,
-	}, root)
-	UIKit.corner(coinPill, UIKit.RADIUS_PILL)
-	UIKit.stroke(coinPill, UIKit.COLOR_TRIM, 1, 0.35)
+		TextSize = 12,
+		Parent = root,
+	})
 	local coin = UIKit.make("Frame", {
-		Position = UDim2.fromOffset(5, 5),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 200, 0.5, 0),
 		Size = UDim2.fromOffset(18, 18),
-		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundColor3 = UIKit.COLOR_GOLD,
 		BorderSizePixel = 0,
-	}, coinPill)
+	}, root)
 	UIKit.corner(coin, UIKit.RADIUS_PILL)
-	UIKit.goldGradient(coin, 90)
-	UIKit.stroke(coin, UIKit.COLOR_GOLD_BRIGHT, 1, 0.1)
-	UIKit.make("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(8, 8),
-		BackgroundColor3 = Color3.fromRGB(210, 168, 88),
-		BorderSizePixel = 0,
-		Rotation = 45,
-		Active = false,
-	}, coin)
-	local coinLabel = UIKit.make("TextLabel", {
+	UIKit.stroke(coin, UIKit.COLOR_GOLD_DEEP, 2, 0)
+	local coinLabel = text({
 		Text = "0",
-		Position = UDim2.fromOffset(28, 0),
-		Size = UDim2.new(1, -34, 1, 0),
-		BackgroundTransparency = 1,
-		Font = UIKit.FONT_STRONG,
+		Position = UDim2.fromOffset(224, 0),
+		Size = UDim2.new(1, -230, 1, 0),
 		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextScaled = true,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Center,
-	}, coinPill)
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }, coinLabel)
+		Parent = root,
+	})
 
 	local lastLevel: number? = nil
 	local token = 0
 	local function render(payload: any)
 		local data = if payload and payload.available then payload.progression else nil
-		root.Visible = data ~= nil
+		root.Visible = data ~= nil and PhaseController.IsLobby()
 		if not data then
 			return
 		end
@@ -186,7 +135,8 @@ function RankHUD.Start()
 		token += 1
 		local mine = token
 		if lastLevel and level > lastLevel then
-			nameLabel.Text = "LEVEL UP!"
+			nameLabel.Text = "Level up!"
+			HudKit.message(Locale.format("hud.levelUp", level), false, 4)
 			nameLabel.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
 			task.delay(4, function()
 				if mine == token then
@@ -200,6 +150,9 @@ function RankHUD.Start()
 		lastLevel = level
 	end
 	ProgressionController.Changed:Connect(render)
+	PhaseController.SessionChanged:Connect(function()
+		render(ProgressionController.Get())
+	end)
 	render(ProgressionController.Get())
 end
 

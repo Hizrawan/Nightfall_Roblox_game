@@ -1,11 +1,7 @@
 --!strict
--- BuildUI: build menu (V key or the Build button during a session; Phase 3 P3.5 Advanced
--- Building). Shows category tabs (Structure / Access / Defense / Utility), a scrollable list of
--- the active category's pieces with their cost (red when the bag cannot pay), a Demolish toggle,
--- a live status line (green = the ghost fits, red = the preview reason, plus the floor layer and
--- a Q/E rotate hint for directional pieces), a short hint, and toasts for the server's answers
--- and for attacks on the group's structures. Display only: BuildingService validates every
--- request.
+-- BuildUI: build mode (button or V). One row of pictures replaces the hotbar: press its number or click it, point,
+-- click. The line above it says what a click does now, or in words why nothing fits. Display only:
+-- BuildController picks the spot, BuildingService validates every request.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,213 +12,279 @@ local BuildingConfig = require(ReplicatedStorage.Shared.BuildingConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Types = require(ReplicatedStorage.Shared.Types)
-local ClassController = require(script.Parent.ClassController)
 local BaseController = require(script.Parent.BaseController)
 local BuildController = require(script.Parent.BuildController)
+local ClassController = require(script.Parent.ClassController)
+local HudKit = require(script.Parent.HudKit)
 local InventoryController = require(script.Parent.InventoryController)
+local ItemIcon = require(script.Parent.ItemIcon)
 local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 local make = UIKit.make
 local makeLabel = UIKit.makeLabel
 
-local SLOT_SIZE = 56 -- hotbar slot size, used for the toast offset above the hotbar
-local TOAST_DURATION = 3
-local BUTTON_HEIGHT = 46
-local BUTTON_GAP = 6
-local DEMOLISH_HEIGHT = 32
-local PANEL_WIDTH = 236
-local LIST_HEIGHT = 208
-local TAB_WIDTH = 52
-local TAB_HEIGHT = 26
+local PANEL = "Build"
+local TILE = Vector2.new(62, 70)
+local GAP = 4
+local PAD = 6
+local MAX_COSTS = 3
+local THUMB_ROOM = 125 -- screen pixels kept free for each thumb on a phone
+local HEIGHT = TILE.Y + 2 * PAD
+local MATERIALS = { "Wood", "Stone", "Scrap" }
+local KEYS: { Enum.KeyCode } = {
+	Enum.KeyCode.One,
+	Enum.KeyCode.Two,
+	Enum.KeyCode.Three,
+	Enum.KeyCode.Four,
+	Enum.KeyCode.Five,
+	Enum.KeyCode.Six,
+	Enum.KeyCode.Seven,
+	Enum.KeyCode.Eight,
+	Enum.KeyCode.Nine,
+	Enum.KeyCode.Zero,
+	Enum.KeyCode.Minus,
+}
+local KEY_NAMES = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-" }
+
+type Cost = { icon: any, label: any }
+type Tile = { button: any, costs: { Cost } }
 
 local root: any
 local panel: any
-local list: any
-local hintLabel: any
-local statusLabel: any
-local toastLabel: any
-local toastUntil = 0
-local toggleButton: any
+local line: any
+local status: any
+local stock: { [string]: any } = {}
+local tiles: { [string]: Tile } = {}
 local demolishButton: any
-local pieceButtons: { [string]: { button: any, name: any, cost: any } } = {}
-local tabButtons: { [string]: any } = {}
-local activeCategory: string = "Structure"
-local lastSelected: string = ""
-local lastActive = false
-local lastStatusText = ""
-local lastStatusColor: Color3? = nil
+local placeButton: any
+local rotateButton: any
 local statusClock = 0
 
 local BuildUI = {}
 
-local function costText(def: BuildingConfig.PieceDef): string
+local function missingText(pieceType: string): string
 	local parts: { string } = {}
-	for itemId, qty in ClassController.Cost(def.Cost, "BuildCostReduction") do
-		table.insert(parts, `{Locale.get("item." .. itemId)} {qty}`)
+	for id, qty in BuildController.Missing(pieceType) do
+		table.insert(parts, `{qty} {Locale.get("item." .. id)}`)
 	end
 	table.sort(parts)
-	return table.concat(parts, ", ")
-end
-
-local function showToast(text: string, isError: boolean)
-	toastLabel.Text = text
-	toastLabel.TextColor3 = if isError then UIKit.COLOR_ERROR else UIKit.COLOR_TEXT
-	toastLabel.Visible = true
-	toastUntil = os.clock() + TOAST_DURATION
-end
-
-local function pieceLayer(def: BuildingConfig.PieceDef): number
-	local aim = BuildController.GetAimLayer()
-	if def.KeyKind == "Foundation" then
-		return 0
-	elseif def.KeyKind == "Floor" then
-		return aim + 1
-	end
-	return aim
+	return Locale.format("build.needMore", table.concat(parts, ", "))
 end
 
 local function refreshStatus()
-	local text = ""
-	local color = UIKit.COLOR_MUTED
-	local active = BuildController.IsActive()
-	local demolish = BuildController.IsDemolish()
-	if active and not demolish and BaseController.GetBase() ~= nil then
+	local touch = if UIKit.isTouch() then ".touch" else ""
+	local text, color = "", UIKit.COLOR_TEXT
+	local reason = BuildController.GetPreviewReason()
+	if BaseController.GetBase() == nil then
+		text, color = Locale.get("build.noBase"), UIKit.COLOR_ERROR
+	elseif BuildController.IsDemolish() then
+		text = Locale.format(
+			"build.demolishHint" .. touch,
+			math.floor(GameConfig.Building.RefundFraction * 100 + 0.5)
+		)
+	elseif reason == "MissingMaterials" then
+		text, color = missingText(BuildController.GetSelected()), UIKit.COLOR_ERROR
+	elseif reason then
+		local key = "build.err." .. reason
+		text, color = Locale.get(key), UIKit.COLOR_ERROR
+		if text == key then
+			text = Locale.get("build.err.Unknown")
+		end
+	else
 		local def = BuildingConfig.Get(BuildController.GetSelected())
-		if def and BuildController.HasPreview() then
-			if not BuildController.IsPreviewValid() then
-				local reason = BuildController.GetPreviewReason() or "Unknown"
-				local key = "build.err." .. reason
-				local message = Locale.get(key)
-				if message == key then
-					message = Locale.get("build.err.Unknown")
-				end
-				text = message
-				color = UIKit.COLOR_ERROR
-			else
-				local parts: { string } = {
-					Locale.format("build.layer", pieceLayer(def) + 1),
-					Locale.get("build.statusReady"),
-				}
-				if def.Directional then
-					table.insert(parts, Locale.get("build.rotate"))
-				end
-				text = table.concat(parts, "  -  ")
-				color = UIKit.COLOR_SUCCESS
+		text = Locale.get("build.placeHint" .. touch)
+		if def and def.Directional and touch == "" then
+			text ..= "   " .. Locale.get("build.rotate")
+		end
+	end
+	if status.Text ~= text then
+		status.Text = text
+	end
+	status.TextColor3 = color
+end
+
+local function paint(button: any, on: boolean)
+	button.BackgroundColor3 = if on then UIKit.COLOR_ACCENT_SOFT else UIKit.COLOR_CARD
+	button.UIStroke.Color = if on then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_EDGE
+	button.UIStroke.Thickness = if on then 2 else 1
+end
+
+local function refresh()
+	local active = BuildController.IsActive()
+	if active and not panel.Visible then
+		UIState.set("panel", PANEL)
+	end
+	if panel.Visible ~= active then
+		panel.Visible = active
+		line.Visible = active
+		HudKit.setRow(not active)
+		HudKit.messageLift = if active then 34 else 0
+	end
+	local touch = active and UIKit.isTouch()
+	placeButton.Visible = touch
+	if not active then
+		rotateButton.Visible = false
+		return
+	end
+	local selected = BuildController.GetSelected()
+	local demolish = BuildController.IsDemolish()
+	local chosen = BuildingConfig.Get(selected)
+	rotateButton.Visible = touch and not demolish and chosen ~= nil and chosen.Directional == true
+	placeButton.Label.Text = Locale.get(if demolish then "build.demolish" else "build.place")
+	for pieceType, tile in tiles do
+		local def = BuildingConfig.Get(pieceType) :: BuildingConfig.PieceDef
+		paint(tile.button, pieceType == selected and not demolish)
+		ItemIcon.set(tile.button.Icon, pieceType)
+		tile.button.Icon.ImageTransparency = if BuildController.CanAfford(pieceType) then 0 else 0.5
+		local price = ClassController.Cost(def.Cost, "BuildCostReduction")
+		local ids: { string } = {}
+		for id in price do
+			table.insert(ids, id)
+		end
+		table.sort(ids, function(a: string, b: string): boolean
+			return price[a] > price[b] or (price[a] == price[b] and a < b)
+		end)
+		for index, cost in tile.costs do
+			local id = ids[index]
+			cost.label.Visible = id ~= nil
+			-- One price needs no picture of its own; the wood count stands right above.
+			cost.icon.Visible = id ~= nil and #ids == 1
+			if id then
+				ItemIcon.set(cost.icon, id)
+				cost.label.Text = tostring(price[id])
+				cost.label.TextColor3 = if BuildController.CountItem(id) >= price[id]
+					then UIKit.COLOR_TEXT
+					else UIKit.COLOR_DANGER
 			end
 		end
 	end
-	if text ~= lastStatusText then
-		lastStatusText = text
-		statusLabel.Text = text
+	for id, chip in stock do
+		ItemIcon.set(chip.Icon, id)
+		chip.Value.Text = tostring(BuildController.CountItem(id))
 	end
-	if color ~= lastStatusColor then
-		lastStatusColor = color
-		statusLabel.TextColor3 = color
-	end
-end
-
--- Recolours in place (no rebuild), so a bag change never eats a click.
-local function refresh()
-	local selected = BuildController.GetSelected()
-	local demolish = BuildController.IsDemolish()
-	local active = BuildController.IsActive()
-	if selected ~= lastSelected or active ~= lastActive then
-		lastSelected = selected
-		lastActive = active
-		local def = BuildingConfig.Get(selected)
-		if def then
-			activeCategory = def.Category
-		end
-	end
-
-	for _, category in BuildingConfig.Categories do
-		local tab = tabButtons[category.Id]
-		if tab then
-			local isCurrent = category.Id == activeCategory
-			tab.BackgroundColor3 = if isCurrent then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
-			tab.TextColor3 = if isCurrent then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_MUTED
-		end
-	end
-	for pieceType, entry in pieceButtons do
-		local def = BuildingConfig.Get(pieceType)
-		entry.button.Visible = def ~= nil and def.Category == activeCategory
-		local isSelected = pieceType == selected and not demolish
-		entry.button.BackgroundColor3 = if isSelected then UIKit.COLOR_ACCENT else UIKit.COLOR_CARD
-		entry.name.TextColor3 = if isSelected
-			then UIKit.COLOR_TEXT_DARK
-			else UIKit.COLOR_GOLD_BRIGHT
-		entry.cost.TextColor3 = if isSelected
-			then UIKit.COLOR_TEXT_DARK
-			elseif BuildController.CanAfford(pieceType) then UIKit.COLOR_MUTED
-			else UIKit.COLOR_ERROR
-	end
-	demolishButton.BackgroundColor3 = if demolish then UIKit.COLOR_DANGER else UIKit.COLOR_CARD
-	demolishButton.TextColor3 = if demolish then UIKit.COLOR_TEXT else UIKit.COLOR_GOLD_BRIGHT
-	toggleButton.BackgroundColor3 = if active then UIKit.COLOR_ACCENT else UIKit.COLOR_PANEL
-	toggleButton.TextColor3 = if active then UIKit.COLOR_TEXT_DARK else UIKit.COLOR_GOLD_BRIGHT
-
-	if BaseController.GetBase() == nil then
-		hintLabel.Text = Locale.get("build.noBase")
-	elseif demolish then
-		hintLabel.Text = Locale.format(
-			"build.demolishHint",
-			math.floor(GameConfig.Building.RefundFraction * 100 + 0.5)
-		)
-	else
-		hintLabel.Text = Locale.get("build.placeHint")
-	end
-	panel.Visible = active
+	demolishButton.BackgroundColor3 = if demolish
+		then UIKit.COLOR_DANGER
+		else UIKit.COLOR_DANGER_SOFT
 	refreshStatus()
 end
 
-local function renderVisibility()
-	local show = PhaseController.GetSessionState() == "InSession"
-	root.Visible = show
-	if not show then
-		BuildController.Clear()
-	end
-	refresh()
+local function makeCard(parent: Instance, props: { [string]: any }): any
+	local button = make(
+		"TextButton",
+		UIKit.with({
+			Text = "",
+			Size = UDim2.fromOffset(TILE.X, TILE.Y),
+			BackgroundColor3 = UIKit.COLOR_CARD,
+			BorderSizePixel = 0,
+			AutoButtonColor = false,
+			Font = UIKit.FONT_STRONG,
+			TextSize = 22,
+			TextColor3 = UIKit.COLOR_TEXT,
+		}, props),
+		parent
+	)
+	UIKit.corner(button, 9)
+	UIKit.stroke(button, UIKit.COLOR_EDGE, 1, 0.2)
+	return button
 end
 
-local function makePieceButton(pieceType: string, order: number)
-	local def = BuildingConfig.Get(pieceType)
-	if not def then
-		return
+local function caption(button: any, text: string, y: number)
+	makeLabel(text, button, {
+		Position = UDim2.fromOffset(2, y),
+		Size = UDim2.new(1, -4, 0, 13),
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+end
+
+local function makeTile(row: Instance, pieceType: string, order: number)
+	local button = makeCard(row, { LayoutOrder = order })
+	ItemIcon.new(button, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 1),
+		Size = UDim2.fromOffset(44, 38),
+	})
+	if not UIKit.isTouch() then
+		HudKit.keyChip(button, KEY_NAMES[order])
 	end
-	local button = make("TextButton", {
-		Text = "",
-		Font = UIKit.FONT_TITLE,
-		TextSize = 15,
-		TextColor3 = UIKit.COLOR_TEXT,
-		AutoButtonColor = false,
-		BackgroundColor3 = UIKit.COLOR_CARD,
-		BorderSizePixel = 0,
-		Size = UDim2.new(1, -BUTTON_GAP, 0, BUTTON_HEIGHT),
-		LayoutOrder = order,
-	}, list)
-	UIKit.corner(button, UIKit.RADIUS_MD)
-	UIKit.stroke(button, nil, UIKit.STROKE, 0.45)
-	UIKit.hover(button)
-	local name = makeLabel(Locale.get("piece." .. pieceType), button, {
-		Position = UDim2.fromOffset(10, 3),
-		Size = UDim2.new(1, -20, 0, 22),
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-	})
-	local cost = makeLabel(costText(def), button, {
-		Position = UDim2.fromOffset(10, 25),
-		Size = UDim2.new(1, -20, 0, 16),
-		TextColor3 = UIKit.COLOR_MUTED,
-	})
+	caption(button, Locale.get("piece." .. pieceType), 39)
+	local prices = make("Frame", {
+		Position = UDim2.fromOffset(0, 53),
+		Size = UDim2.new(1, 0, 0, 15),
+		BackgroundTransparency = 1,
+	}, button)
+	UIKit.hList(prices, 3, { HorizontalAlignment = Enum.HorizontalAlignment.Center })
+	local costs: { Cost } = {}
+	for index = 1, MAX_COSTS do
+		table.insert(costs, {
+			icon = ItemIcon.new(prices, {
+				LayoutOrder = index * 2,
+				Size = UDim2.fromOffset(15, 15),
+			}),
+			label = make("TextLabel", {
+				LayoutOrder = index * 2 + 1,
+				Size = UDim2.fromOffset(0, 15),
+				AutomaticSize = Enum.AutomaticSize.X,
+				BackgroundTransparency = 1,
+				Font = UIKit.FONT_STRONG,
+				TextSize = 12,
+			}, prices),
+		})
+	end
 	button.Activated:Connect(function()
 		BuildController.Select(pieceType)
 	end)
-	pieceButtons[pieceType] = { button = button, name = name, cost = cost }
+	tiles[pieceType] = { button = button, costs = costs }
+end
+
+local function pill(parent: Instance, order: number): any
+	local frame = make("Frame", {
+		LayoutOrder = order,
+		Size = UDim2.fromOffset(0, 28),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
+		BackgroundTransparency = 0.2,
+		BorderSizePixel = 0,
+	}, parent)
+	UIKit.corner(frame, UIKit.RADIUS_PILL)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }, frame)
+	return frame
+end
+
+-- Round thumb button beside the jump button (touch only).
+local function thumb(
+	gui: any,
+	name: string,
+	text: string,
+	left: number,
+	up: number,
+	px: number
+): any
+	local button = make("TextButton", {
+		Name = name,
+		Text = "",
+		BackgroundColor3 = UIKit.COLOR_ACCENT_SOFT,
+		BorderSizePixel = 0,
+		AutoButtonColor = true,
+		Visible = false,
+	}, gui)
+	UIKit.placeByJump(button, gui, left, up, px)
+	UIKit.corner(button, UIKit.RADIUS_PILL)
+	UIKit.goldStroke(button, 2, 0.08)
+	local label = makeLabel(text, button, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.86, 0.34),
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	label.Name = "Label"
+	return button
 end
 
 local function build()
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 	local gui = make("ScreenGui", {
 		Name = "RAXBuild",
 		ResetOnSpawn = false,
@@ -230,187 +292,204 @@ local function build()
 		DisplayOrder = 5,
 	}, nil)
 	UIKit.applyScale(gui)
-	-- Bottom-left action column (BaseUI index 0, CraftUI index 1, BuildUI index 2): stacked with
-	-- a 6px gap, shifted clear of the mobile thumbstick by UIKit.actionButtonPos.
-	local buttonHeight = UIKit.touchHeight(40, gui)
-	root = make(
-		"Frame",
-		{ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false },
-		gui
+	root = make("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, gui)
+	HudKit.place(
+		HudKit.button(root, "BuildButton", "Wall", "V", BuildController.Toggle),
+		"right",
+		1
 	)
 
-	-- Build button: index 2 of the column (top slot). Its fill is recoloured in refresh().
-	toggleButton = make("TextButton", {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UIKit.actionButtonPos(gui, 2),
-		Size = UDim2.fromOffset(108, buttonHeight),
-		BackgroundColor3 = UIKit.COLOR_CARD,
-		TextColor3 = UIKit.COLOR_TEXT,
-		Font = UIKit.FONT_TITLE,
-		TextSize = 15,
-		TextScaled = true,
-		BorderSizePixel = 0,
-		AutoButtonColor = false,
-		Text = Locale.get("build.toggle") .. " [V]",
-	}, root)
-	UIKit.plaque(toggleButton, buttonHeight)
-	UIKit.hover(toggleButton, UIKit.COLOR_PANEL, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
-	make("UITextSizeConstraint", { MaxTextSize = 16 }, toggleButton)
-	toggleButton.Activated:Connect(BuildController.Toggle)
-
+	local fullRow = #BuildingConfig.Bar * (TILE.X + GAP) - GAP
+	local others = 2 * (TILE.X + GAP) + 2 * PAD
 	panel = make("Frame", {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, UIKit.actionPanelX(gui), 1, -12), -- beside the action column
-		Size = UDim2.fromOffset(PANEL_WIDTH, 396),
+		Name = "BuildBar",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -4),
+		Size = UDim2.fromOffset(fullRow + others, HEIGHT),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
-		BackgroundTransparency = 0.1,
+		BackgroundTransparency = 0.12,
 		BorderSizePixel = 0,
+		Active = true, -- a click between the pictures must not place a piece
 		Visible = false,
 	}, root)
-	UIKit.panelChrome(panel)
-	makeLabel(string.upper(Locale.get("build.title")), panel, {
-		Position = UDim2.fromOffset(4, 0),
-		Size = UDim2.new(1, -16, 0, 24),
-		Font = UIKit.FONT_DISPLAY,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-	})
-
-	-- Category tabs.
-	local tabs = make("Frame", {
-		Position = UDim2.fromOffset(4, 28),
-		Size = UDim2.new(1, -16, 0, TAB_HEIGHT),
-		BackgroundTransparency = 1,
-	}, panel)
-	for index, category in BuildingConfig.Categories do
-		local tab = make("TextButton", {
-			Text = Locale.get(category.NameKey),
-			Font = UIKit.FONT_TITLE,
-			TextSize = 12,
-			TextScaled = true,
-			TextColor3 = UIKit.COLOR_MUTED,
-			BackgroundColor3 = UIKit.COLOR_CARD,
-			BorderSizePixel = 0,
-			AutoButtonColor = false,
-			Position = UDim2.fromOffset((index - 1) * (TAB_WIDTH + 4), 0),
-			Size = UDim2.fromOffset(TAB_WIDTH, TAB_HEIGHT),
-		}, tabs)
-		UIKit.corner(tab, UIKit.RADIUS_MD)
-		UIKit.stroke(tab, nil, UIKit.STROKE, 0.45)
-		UIKit.hover(tab)
-		make("UITextSizeConstraint", { MaxTextSize = 12, MinTextSize = 8 }, tab)
-		tab.Activated:Connect(function()
-			activeCategory = category.Id
-			refresh()
-		end)
-		tabButtons[category.Id] = tab
-	end
-
-	-- Scrollable piece list for the active category.
-	list = make("ScrollingFrame", {
-		Position = UDim2.fromOffset(4, 60),
-		Size = UDim2.new(1, -16, 0, LIST_HEIGHT),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 4,
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	UIKit.corner(panel, 14)
+	UIKit.goldStroke(panel, 1.3, 0.2)
+	UIKit.pad(panel, PAD)
+	UIKit.hList(panel, GAP)
+	local row = make("ScrollingFrame", {
+		LayoutOrder = 1,
+		Size = UDim2.fromOffset(fullRow, TILE.Y),
 		CanvasSize = UDim2.new(),
-	}, panel)
-	make("UIListLayout", {
-		Padding = UDim.new(0, BUTTON_GAP),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, list)
-
-	for order, pieceType in BuildingConfig.Order do
-		makePieceButton(pieceType, order)
-	end
-
-	demolishButton = make("TextButton", {
-		Text = Locale.get("build.demolish"),
-		TextScaled = true,
-		Font = UIKit.FONT_TITLE,
-		TextSize = 15,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		BackgroundColor3 = UIKit.COLOR_CARD,
-		AutoButtonColor = false,
+		AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		ScrollBarThickness = 0,
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(4, 60 + LIST_HEIGHT + 6),
-		Size = UDim2.new(1, -16, 0, DEMOLISH_HEIGHT),
 	}, panel)
-	UIKit.corner(demolishButton, UIKit.RADIUS_MD)
-	UIKit.stroke(demolishButton, nil, UIKit.STROKE, 0.45)
-	UIKit.hover(demolishButton)
-	make("UITextSizeConstraint", { MaxTextSize = 15 }, demolishButton)
+	UIKit.hList(row, GAP)
+	for order, pieceType in BuildingConfig.Bar do
+		makeTile(row, pieceType, order)
+	end
+	if UIKit.isTouch() then
+		-- Between the thumbstick and the jump button; the row scrolls when it does not fit.
+		local scale = gui:FindFirstChildOfClass("UIScale")
+		local camera = workspace.CurrentCamera
+		local function fit()
+			local room = (camera.ViewportSize.X - 2 * THUMB_ROOM)
+				/ (if scale then scale.Scale else 1)
+			local width = math.clamp(room - others, 4.5 * TILE.X, fullRow)
+			row.Size = UDim2.fromOffset(width, TILE.Y)
+			panel.Size = UDim2.fromOffset(width + others, HEIGHT)
+		end
+		fit()
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			task.defer(fit) -- after the UIScale followed the new size
+		end)
+	end
+	demolishButton = makeCard(panel, {
+		LayoutOrder = 50,
+		TextColor3 = Color3.fromRGB(255, 200, 192),
+	})
+	makeLabel("X", demolishButton, {
+		Position = UDim2.fromOffset(0, 8),
+		Size = UDim2.new(1, 0, 0, 26),
+		TextScaled = true,
+		Font = UIKit.FONT_STRONG,
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
+	caption(demolishButton, Locale.get("build.demolish"), 45)
 	demolishButton.Activated:Connect(function()
 		BuildController.SetDemolish(not BuildController.IsDemolish())
 	end)
-
-	statusLabel = makeLabel("", panel, {
-		Position = UDim2.fromOffset(4, 60 + LIST_HEIGHT + DEMOLISH_HEIGHT + 10),
-		Size = UDim2.new(1, -16, 0, 18),
-		Font = UIKit.FONT_TITLE,
-		TextSize = 12,
-		TextColor3 = UIKit.COLOR_MUTED,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	})
-
-	hintLabel = makeLabel("", panel, {
-		Position = UDim2.fromOffset(4, 60 + LIST_HEIGHT + DEMOLISH_HEIGHT + 30),
-		Size = UDim2.new(1, -16, 0, 40),
-		TextWrapped = true,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextColor3 = UIKit.COLOR_MUTED,
-		TextSize = 12,
-	})
-
-	toastLabel = makeLabel("", root, {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -(SLOT_SIZE + 140)),
-		Size = UDim2.fromOffset(420, 28),
+	local done = makeCard(panel, { LayoutOrder = 51 })
+	if not UIKit.isTouch() then
+		HudKit.keyChip(done, "V")
+	end
+	makeLabel("OK", done, {
+		Position = UDim2.fromOffset(0, 10),
+		Size = UDim2.new(1, 0, 0, 24),
+		TextScaled = true,
+		Font = UIKit.FONT_STRONG,
+		TextColor3 = UIKit.COLOR_SUCCESS,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Font = UIKit.FONT_TITLE,
-		Visible = false,
 	})
-	toastLabel.ZIndex = 5
+	caption(done, Locale.get("build.done"), 45)
+	done.Activated:Connect(function()
+		BuildController.SetActive(false)
+	end)
 
-	gui.Parent = playerGui
+	-- What the player owns, and what a click does.
+	line = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -(HudKit.VITALS_Y + 40)),
+		Size = UDim2.fromOffset(700, 28),
+		BackgroundTransparency = 1,
+		Visible = false,
+	}, root)
+	UIKit.hList(line, 8, { HorizontalAlignment = Enum.HorizontalAlignment.Center })
+	local bag = pill(line, 1)
+	UIKit.hList(bag, 10)
+	for index, id in MATERIALS do
+		local chip = make("Frame", {
+			LayoutOrder = index,
+			Size = UDim2.fromOffset(0, 28),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundTransparency = 1,
+		}, bag)
+		ItemIcon.new(chip, { Position = UDim2.fromOffset(0, 3), Size = UDim2.fromOffset(22, 22) })
+		make("TextLabel", {
+			Name = "Value",
+			Position = UDim2.fromOffset(25, 0),
+			Size = UDim2.fromOffset(0, 28),
+			AutomaticSize = Enum.AutomaticSize.X,
+			BackgroundTransparency = 1,
+			Font = UIKit.FONT_STRONG,
+			TextSize = 14,
+			TextColor3 = UIKit.COLOR_TEXT,
+		}, chip)
+		stock[id] = chip
+	end
+	status = make("TextLabel", {
+		Text = "",
+		Size = UDim2.fromOffset(0, 28),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Font = UIKit.FONT_STRONG,
+		TextSize = 14,
+	}, pill(line, 2))
+
+	placeButton = thumb(gui, "PlaceButton", Locale.get("build.place"), 1, 1, 64)
+	placeButton.InputBegan:Connect(function(input: InputObject)
+		if
+			input.UserInputType ~= Enum.UserInputType.Touch
+			and input.UserInputType ~= Enum.UserInputType.MouseButton1
+		then
+			return
+		end
+		BuildController.Hold(true)
+		-- Followed by the finger itself: it may slide off the button before it lifts.
+		local connection: RBXScriptConnection
+		connection = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+			if
+				input.UserInputState == Enum.UserInputState.End
+				or input.UserInputState == Enum.UserInputState.Cancel
+			then
+				connection:Disconnect()
+				BuildController.Hold(false)
+			end
+		end)
+	end)
+	rotateButton = thumb(gui, "RotateButton", Locale.get("build.turn"), 1, 2, 50)
+	rotateButton.Activated:Connect(BuildController.Rotate)
+
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+local function renderVisibility()
+	root.Visible = PhaseController.GetSessionState() == "InSession"
+	if not root.Visible then
+		BuildController.Clear()
+	end
+	refresh()
 end
 
 function BuildUI.Start()
 	build()
-
 	BuildController.Changed:Connect(refresh)
 	InventoryController.Changed:Connect(refresh)
+	ClassController.Changed:Connect(refresh)
 	BaseController.Updated:Connect(refresh)
 	PhaseController.SessionChanged:Connect(renderVisibility)
-
-	BuildController.Result:Connect(function(payload: Types.BuildResultPayload)
-		local text = BuildController.DescribeResult(payload)
-		if text ~= "" then
-			showToast(text, not payload.ok)
+	UIState.Changed:Connect(function(key: string, value: any)
+		if key == "panel" and value ~= PANEL then
+			BuildController.SetActive(false)
 		end
+	end)
+	BuildController.Result:Connect(function(payload: Types.BuildResultPayload)
+		HudKit.message(BuildController.DescribeResult(payload), not payload.ok)
 	end)
 	BuildController.PieceState:Connect(function(payload: Types.PieceStatePayload)
-		local text = BuildController.DescribePieceState(payload)
-		if text then
-			showToast(text, true)
-		end
+		HudKit.message(BuildController.DescribePieceState(payload) or "", true)
 	end)
-
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if
-			not processed
-			and input.KeyCode == Enum.KeyCode.V
-			and PhaseController.GetSessionState() == "InSession"
-		then
+		if processed or not root.Visible then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.V then
 			BuildController.Toggle()
+		elseif BuildController.IsActive() then
+			local index = table.find(KEYS, input.KeyCode)
+			local pieceType = if index then BuildingConfig.Bar[index] else nil
+			if pieceType then
+				BuildController.Select(pieceType)
+			end
 		end
 	end)
-
 	RunService.Heartbeat:Connect(function(dt: number)
-		if toastLabel.Visible and os.clock() >= toastUntil then
-			toastLabel.Visible = false
-		end
 		statusClock += dt
 		if statusClock >= 0.1 then
 			statusClock = 0
@@ -419,7 +498,6 @@ function BuildUI.Start()
 			end
 		end
 	end)
-
 	renderVisibility()
 end
 

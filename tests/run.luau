@@ -8,6 +8,8 @@ local SurvivalMath = require("../src/shared/SurvivalMath")
 local CombatMath = require("../src/shared/CombatMath")
 local ProgressionData = require("../src/shared/ProgressionData")
 local RewardMath = require("../src/shared/RewardMath")
+local LootMath = require("../src/shared/LootMath")
+local ResourceConfig = require("../src/shared/ResourceConfig")
 
 local passed, failed = 0, 0
 local function check(name: string, condition: boolean)
@@ -17,6 +19,19 @@ local function check(name: string, condition: boolean)
 		failed += 1
 		print("FAIL: " .. name)
 	end
+end
+
+-- ResourceConfig: a better tool is faster, never slower
+for nodeType, hits in { Tree = { 8, 4, 2 }, Rock = { 10, 5, 3 } } do
+	for tier, expected in hits do
+		check(
+			`{nodeType} takes {expected} hits at tier {tier}`,
+			ResourceConfig.HitsFor(nodeType, tier) == expected
+		)
+	end
+end
+for nodeType, spec in ResourceConfig.Nodes do
+	check(`{nodeType} gives something`, spec.Yield >= 1 and spec.BreakSeconds > 0)
 end
 
 -- MonsterMath
@@ -42,6 +57,22 @@ check("weighted first", MonsterMath.PickWeighted({ 1, 3 }, 0.1) == 1)
 check("weighted second", MonsterMath.PickWeighted({ 1, 3 }, 0.9) == 2)
 check("weighted roll 1 stays in range", MonsterMath.PickWeighted({ 1, 3 }, 1) == 2)
 check("weighted skips trailing zero", MonsterMath.PickWeighted({ 1, 0 }, 1) == 1)
+local two = { "A", "B" }
+check("boss: normal night has none", MonsterMath.BossForNight(3, 4, two, {}) == nil)
+check("boss: night 0 has none", MonsterMath.BossForNight(0, 4, two, {}) == nil)
+check("boss: night 4 is the first", MonsterMath.BossForNight(4, 4, two, {}) == "A")
+check("boss: night 8 is the second", MonsterMath.BossForNight(8, 4, two, {}) == "B")
+check("boss: roster wraps", MonsterMath.BossForNight(12, 4, two, {}) == "A")
+check("boss: test night wins", MonsterMath.BossForNight(2, 4, two, { [2] = "B" }) == "B")
+check("boss: empty roster", MonsterMath.BossForNight(4, 4, {}, {}) == nil)
+check("boss: interval 0 is off", MonsterMath.BossForNight(4, 0, two, {}) == nil)
+check("mix: tie broken by roll", MonsterMath.PickMix({ 1, 1 }, { 0, 0 }, 0.9) == 2)
+check("mix: fills the missing kind", MonsterMath.PickMix({ 1, 1 }, { 1, 0 }, 0) == 2)
+check("mix: weight decides the share", MonsterMath.PickMix({ 3, 1 }, { 1, 0 }, 0.9) == 1)
+check("mix: zero weight never picked", MonsterMath.PickMix({ 0, 1 }, { 0, 9 }, 0) == 2)
+check("mix: all zero", MonsterMath.PickMix({ 0, 0 }, {}, 0) == nil)
+check("boss hp: solo", MonsterMath.BossHealth(900, 1, 0.5) == 900)
+check("boss hp: three players", MonsterMath.BossHealth(900, 3, 0.5) == 1800)
 check("flat distance", MonsterMath.FlatDistance(0, 0, 3, 4) == 5)
 
 -- SurvivalMath
@@ -268,10 +299,7 @@ do
 	-- Per-visit lock token and revision stamp.
 	local visitLock = ProgressionData.NewLock("A", 500, "A#1")
 	check("own visit token matches", ProgressionData.OwnsLock(visitLock, "A", "A#1"))
-	check(
-		"same server, newer visit rejected",
-		not ProgressionData.OwnsLock(visitLock, "A", "A#2")
-	)
+	check("same server, newer visit rejected", not ProgressionData.OwnsLock(visitLock, "A", "A#2"))
 	check("other server rejected", not ProgressionData.OwnsLock(visitLock, "B", "A#1"))
 	check("missing lock rejected", not ProgressionData.OwnsLock(nil, "A", "A#1"))
 	check("old lock without visit encodes nil visit", record.lock.visit == nil)
@@ -317,7 +345,10 @@ do
 	do
 		check("protected reward id " .. key, ProgressionData.IsProtectedRewardId(key))
 	end
-	check("ordinary reward id is not protected", not ProgressionData.IsProtectedRewardId("Mission:D1"))
+	check(
+		"ordinary reward id is not protected",
+		not ProgressionData.IsProtectedRewardId("Mission:D1")
+	)
 	local mixedKept = ProgressionData.PruneRewardIds(mixed, 2)
 	check(
 		"prune keeps every protected key and the newest ordinary ones",
@@ -446,6 +477,58 @@ do
 	)
 	coins, xp, clipped = RewardMath.ApplyCap(50, 0, 550, 0, 600, 1500)
 	check("cap: exactly fits", coins == 50 and not clipped)
+end
+
+-- Bow arc: flying the solved angle really passes through the aim point.
+do
+	for _, case in { { 30, 0 }, { 80, 12 }, { 120, -20 }, { 6, 2 } } do
+		local distance, height = case[1], case[2]
+		local pitch = CombatMath.LaunchPitch(distance, height, 150, 45)
+		local landed = math.huge
+		if pitch then
+			local time = distance / (150 * math.cos(pitch))
+			landed = 150 * math.sin(pitch) * time - 0.5 * 45 * time * time
+		end
+		check(`arrow arc hits {distance}/{height}`, math.abs(landed - height) < 1e-6)
+	end
+	check("arrow arc out of reach", CombatMath.LaunchPitch(2000, 0, 110, 45) == nil)
+	check("no gravity aims straight", CombatMath.LaunchPitch(10, 0, 100, 0) == 0)
+end
+
+-- Monster group behaviour
+do
+	local score = MonsterMath.AggroScore
+	check("closer player preferred", score(10, 0, 0.5, 45, 0, 9) < score(25, 0, 0.5, 45, 0, 9))
+	check("attacker pulls", score(30, 60, 0.5, 45, 0, 9) < score(10, 0, 0.5, 45, 0, 9))
+	check("threat bonus is capped", score(60, 9999, 0.5, 45, 0, 9) == 15)
+	check("crowded player avoided", score(10, 0, 0.5, 45, 3, 9) > score(20, 0, 0.5, 45, 0, 9))
+	local around = MonsterMath.SurroundAngle
+	check("free slot kept", around(1, {}, 1) == 1 and around(0, { 2 }, 1) == 0)
+	check("slot pushed away", math.abs(around(0.2, { 0 }, 1) - 1) < 1e-9)
+	check("slot pushed the short way", math.abs(around(-0.2, { 0 }, 1) + 1) < 1e-9)
+	check(
+		"slot wraps",
+		math.abs(around(math.pi - 0.1, { -math.pi + 0.1 }, 1) - (math.pi - 0.8)) < 0.21
+	)
+end
+
+-- Loot
+do
+	local drops = {
+		{ ItemId = "A", Min = 2, Max = 4, Chance = 1 },
+		{ ItemId = "B", Min = 1, Max = 1, Chance = 0.5 },
+	}
+	local low = LootMath.Roll(drops, function()
+		return 0
+	end)
+	check("loot low roll", #low == 2 and low[1].qty == 2 and low[2].qty == 1)
+	local high = LootMath.Roll(drops, function()
+		return 0.999
+	end)
+	check("loot high roll", #high == 1 and high[1].qty == 4)
+	check("found tool worn at worst", LootMath.FoundDurability(100, 0.5, 0) == 50)
+	check("found tool new at best", LootMath.FoundDurability(100, 0.5, 1) == 100)
+	check("found tool never zero", LootMath.FoundDurability(1, 0, 0) == 1)
 end
 
 print(`{passed} passed, {failed} failed`)

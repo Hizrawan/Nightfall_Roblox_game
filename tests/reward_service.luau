@@ -24,7 +24,12 @@ local function check(name: string, condition: boolean)
 end
 
 local function makeServer(jobId: string, backend, rewards)
-	local session = { id = nil, Ended = Harness.signalMock(), StateChanged = Harness.signalMock() }
+	local session = {
+		id = nil,
+		Ended = Harness.signalMock(),
+		Eliminated = Harness.signalMock(),
+		StateChanged = Harness.signalMock(),
+	}
 	function session.GetSessionId()
 		return session.id
 	end

@@ -1,53 +1,29 @@
 --!strict
--- BaseUI: base panel (N key or the Base button during a session). Without a base it explains how
--- to claim one and offers "Claim in front of me" (enabled when the bag holds a Claim Flag). With
--- a base it shows the radius and the team list; the owner can cycle each teammate between
--- Builder, Access and No access. Display only: BaseService validates every request.
+-- BaseUI: base panel (N key or the Base button during a session): the building radius and the team list; the owner can
+-- cycle each teammate between Builder, Access and No access. Display only: BaseService validates every request.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
-local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Types = require(ReplicatedStorage.Shared.Types)
 local BaseController = require(script.Parent.BaseController)
-local InventoryController = require(script.Parent.InventoryController)
+local HudKit = require(script.Parent.HudKit)
 local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 local make = UIKit.make
 local makeLabel = UIKit.makeLabel
 
-local SLOT_SIZE = 56 -- hotbar slot size, used for the toast offset above the hotbar
-local TOAST_DURATION = 3
 local ROW_HEIGHT = 40
 
 local root: any
 local panel: any
 local list: any
-local toastLabel: any
-local toastUntil = 0
-local lastHasFlag = false
 
 local BaseUI = {}
-
-local function hasFlag(): boolean
-	local state = InventoryController.GetState()
-	local flagId = GameConfig.Bases.FlagItemId
-	for _, stack in state.slots do
-		if type(stack) == "table" and stack.id == flagId then
-			return true
-		end
-	end
-	for _, stack in state.hotbar do
-		if type(stack) == "table" and stack.id == flagId then
-			return true
-		end
-	end
-	return false
-end
 
 -- Themed action button: card fill (or accent for the panel's primary action, danger fill for a
 -- destructive one), theme radius, hairline border and hover feedback.
@@ -100,17 +76,8 @@ local function makeButton(text: string, color: Color3, parent: Instance, onActiv
 	return button
 end
 
-local function setEnabled(button: any, enabled: boolean)
-	button:SetAttribute("Disabled", not enabled)
-	button.BackgroundTransparency = if enabled then 0 else 0.6
-	button.TextTransparency = if enabled then 0 else 0.5
-end
-
 local function showToast(text: string, isError: boolean)
-	toastLabel.Text = text
-	toastLabel.TextColor3 = if isError then UIKit.COLOR_ERROR else UIKit.COLOR_TEXT
-	toastLabel.Visible = true
-	toastUntil = os.clock() + TOAST_DURATION
+	HudKit.message(text, isError, 3)
 end
 
 local function clearList()
@@ -150,21 +117,6 @@ local function render()
 			TextYAlignment = Enum.TextYAlignment.Top,
 			LayoutOrder = nextOrder(),
 		})
-		local flag = hasFlag()
-		local claim = makeButton(Locale.get("base.claim"), UIKit.COLOR_ACCENT, list, function()
-			BaseController.Claim()
-		end)
-		claim.Size = UDim2.new(1, -6, 0, 44)
-		claim.LayoutOrder = nextOrder()
-		setEnabled(claim, flag)
-		if not flag then
-			makeLabel(Locale.get("base.needFlag"), list, {
-				Size = UDim2.new(1, -6, 0, 26),
-				TextColor3 = UIKit.COLOR_ERROR,
-				TextWrapped = true,
-				LayoutOrder = nextOrder(),
-			})
-		end
 		return
 	end
 
@@ -209,9 +161,7 @@ local function render()
 end
 
 local function togglePanel()
-	panel.Visible = not panel.Visible
-	lastHasFlag = hasFlag()
-	render()
+	UIState.set("panel", if panel.Visible then nil else "Base")
 end
 
 local function renderVisibility()
@@ -230,35 +180,15 @@ local function build()
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 5,
-	}, nil)
+	}, playerGui)
 	UIKit.applyScale(gui)
-	-- Bottom-left action column (shared with CraftUI index 1 and BuildUI index 2): desktop
-	-- stacks above the EmoteBar, touch sits right of the thumbstick (UIKit.actionButtonPos).
-	local buttonHeight = UIKit.touchHeight(40, gui)
 	root = make(
 		"Frame",
 		{ Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false },
 		gui
 	)
 
-	-- Base button: index 0 of the column (bottom slot, just above the EmoteBar).
-	local toggle = make("TextButton", {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UIKit.actionButtonPos(gui, 0),
-		Size = UDim2.fromOffset(108, buttonHeight),
-		BackgroundColor3 = UIKit.COLOR_CARD,
-		TextColor3 = UIKit.COLOR_TEXT,
-		Font = UIKit.FONT_TITLE,
-		TextSize = 15,
-		TextScaled = true,
-		BorderSizePixel = 0,
-		AutoButtonColor = false,
-		Text = Locale.get("base.toggle") .. " [N]",
-	}, root)
-	UIKit.plaque(toggle, buttonHeight)
-	UIKit.hover(toggle, UIKit.COLOR_PANEL, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
-	make("UITextSizeConstraint", { MaxTextSize = 16 }, toggle)
-	toggle.Activated:Connect(togglePanel)
+	UIKit.menuButton(gui, Locale.get("menu.base"), "Base", togglePanel)
 
 	panel = make("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
@@ -275,7 +205,7 @@ local function build()
 		{ MinSize = Vector2.new(260, 200), MaxSize = Vector2.new(320, 480) },
 		panel
 	)
-	makeLabel(string.upper(Locale.get("base.title")), panel, {
+	makeLabel(Locale.get("base.title"), panel, {
 		Position = UDim2.fromOffset(12, 6),
 		Size = UDim2.new(1, -24, 0, 26),
 		Font = UIKit.FONT_DISPLAY,
@@ -298,31 +228,11 @@ local function build()
 		CanvasSize = UDim2.new(),
 	}, panel)
 	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, list)
-
-	toastLabel = makeLabel("", root, {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -(SLOT_SIZE + 112)),
-		Size = UDim2.fromOffset(420, 28),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Font = UIKit.FONT_TITLE,
-		Visible = false,
-	})
-	toastLabel.ZIndex = 5
-
-	gui.Parent = playerGui
 end
 
 function BaseUI.Start()
 	build()
 
-	-- Only flag possession matters here; rebuilding the list on every bag change could eat a click.
-	InventoryController.Changed:Connect(function()
-		local flag = hasFlag()
-		if flag ~= lastHasFlag then
-			lastHasFlag = flag
-			render()
-		end
-	end)
 	PhaseController.SessionChanged:Connect(renderVisibility)
 
 	BaseController.Updated:Connect(function(payload: Types.BaseUpdatedPayload)
@@ -346,9 +256,10 @@ function BaseUI.Start()
 		end
 	end)
 
-	RunService.Heartbeat:Connect(function()
-		if toastLabel.Visible and os.clock() >= toastUntil then
-			toastLabel.Visible = false
+	UIState.Changed:Connect(function(key: string, value: any)
+		if key == "panel" then
+			panel.Visible = value == "Base" and root.Visible
+			render()
 		end
 	end)
 

@@ -729,8 +729,7 @@ do
 	check(
 		"adopted entry releases and saves",
 		waitFor(function()
-			return backend.data[KEY].lock == nil
-				and backend.data[KEY].owned.TrailSpark ~= nil
+			return backend.data[KEY].lock == nil and backend.data[KEY].owned.TrailSpark ~= nil
 		end)
 	)
 end

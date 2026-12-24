@@ -4,12 +4,14 @@
 -- Presentation only: every event is fired by the server AFTER it decided the outcome, and this
 -- module never changes damage, cooldown or hit detection.
 --
--- Clips are authored in code as pose curves (pose language: radians per body part, same axes as
+-- R15 combat (swings, bow) comes from WeaponPoses, which solves key poses with IK. Everything else, and
+-- R6 as a whole, is authored here as pose curves (pose language: radians per body part, same axes as
 -- the procedural version) and baked at 60 fps into a KeyframeSequence, registered once per rig
 -- type through AnimationClipProvider and played with Animator:LoadAnimation at Action priority.
 -- Nothing is uploaded: this works on modern R15 rigs (AnimationConstraint) and on R6 (Motor6D),
 -- because the built-in Animator drives the rig instead of us writing transforms under it.
 
+local CollectionService = game:GetService("CollectionService")
 local AnimationClipProvider = game:GetService("AnimationClipProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,17 +19,20 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local KenneyAnimConfig = require(ReplicatedStorage.Shared.KenneyAnimConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local MonsterAnim = require(script.Parent.MonsterAnim)
+local WeaponPoses = require(script.Parent.WeaponPoses)
 
 type Angles = { number } -- { pitch (about character right), roll (about forward), yaw (about up) } in radians
 type Pose = { [string]: Angles }
 type RigName = "R15" | "R6"
 type RigPose = { [string]: Angles }
 type PoseFn = (alpha: number) -> Pose
+type FrameFn = (alpha: number) -> WeaponPoses.Frame -- joint transforms, already solved
 type ActiveClip = {
 	token: number,
 	kind: string,
@@ -179,6 +184,8 @@ local R6_ROT: { [string]: CFrame } = {
 	["Left Leg"] = R6_LEFT,
 }
 
+local LEG_KEYS: { [string]: boolean } = { rhip = true, lhip = true, rknee = true, lknee = true }
+
 local function toRigPose(logical: Pose, rigName: RigName): RigPose
 	local map = if rigName == "R6" then R6_MAP else R15_MAP
 	local out: RigPose = {}
@@ -198,6 +205,11 @@ local function toRigPose(logical: Pose, rigName: RigName): RigPose
 				end
 			else
 				local copy: Angles = { angles[1] or 0, angles[2] or 0, angles[3] or 0 }
+				if rigName == "R15" and LEG_KEYS[key] then
+					-- The poses count bending as positive; on the rig that is a thigh going forward
+					-- (+) with the shin going back (-).
+					copy[1] = -copy[1]
+				end
 				for i = 4, 6 do
 					local extra = angles[i]
 					if extra then
@@ -231,13 +243,21 @@ local function buildKeyframeSequence(
 	key: string,
 	duration: number,
 	loop: boolean,
-	poseFn: PoseFn
+	poseFn: PoseFn?,
+	frameFn: FrameFn?
 ): KeyframeSequence
 	local count = math.max(2, math.ceil(duration * FPS))
-	local samples: { [number]: RigPose } = {}
+	local samples: { [number]: { [string]: CFrame } } = {}
 	local keys: { [string]: boolean } = {}
 	for i = 0, count do
-		local framePose = toRigPose(poseFn(i / count), rigName)
+		local framePose: { [string]: CFrame } = {}
+		if frameFn then
+			framePose = frameFn(i / count)
+		elseif poseFn then
+			for part, angles in toRigPose(poseFn(i / count), rigName) do
+				framePose[part] = poseCFrame(rigName, part, angles)
+			end
+		end
 		samples[i] = framePose
 		for part in framePose do
 			keys[part] = true
@@ -270,7 +290,7 @@ local function buildKeyframeSequence(
 		local any = false
 		for part in keys do
 			local pose = poseFor(part)
-			pose.CFrame = poseCFrame(rigName, part, framePose[part] or { 0, 0, 0 })
+			pose.CFrame = framePose[part] or CFrame.identity
 			pose.Weight = 1
 			pose.EasingStyle = Enum.PoseEasingStyle.Linear
 			pose.EasingDirection = Enum.PoseEasingDirection.In
@@ -291,7 +311,8 @@ local function getAnimation(
 	key: string,
 	duration: number,
 	loop: boolean,
-	poseFn: PoseFn
+	poseFn: PoseFn?,
+	frameFn: FrameFn?
 ): Animation
 	local cacheKey = rigName .. "|" .. key
 	local cached = animations[cacheKey]
@@ -300,7 +321,7 @@ local function getAnimation(
 	end
 	local id = registeredIds[cacheKey]
 	if not id then
-		local kfs = buildKeyframeSequence(rigName, key, duration, loop, poseFn)
+		local kfs = buildKeyframeSequence(rigName, key, duration, loop, poseFn, frameFn)
 		id = AnimationClipProvider:RegisterAnimationClip(kfs)
 		kfs:Destroy()
 		registeredIds[cacheKey] = id
@@ -359,10 +380,12 @@ local function playClip(
 	key: string,
 	duration: number,
 	loop: boolean,
-	poseFn: PoseFn,
+	poseFn: PoseFn?,
 	props: { Instance }?,
-	stopAfter: number?
-)
+	stopAfter: number?,
+	frameFn: FrameFn?,
+	fadeOut: number?
+): AnimationTrack?
 	local ownedProps = props or {}
 	local humanoidInstance = character:FindFirstChildOfClass("Humanoid")
 	local humanoid: Humanoid? = if humanoidInstance and humanoidInstance:IsA("Humanoid")
@@ -371,7 +394,7 @@ local function playClip(
 	local rigName = if humanoid then rigNameOf(character) else nil
 	if not humanoid or not rigName then
 		destroyProps(ownedProps)
-		return
+		return nil
 	end
 	local foundAnimator = humanoid:FindFirstChildOfClass("Animator")
 	local animator: Animator = if foundAnimator and foundAnimator:IsA("Animator")
@@ -381,7 +404,7 @@ local function playClip(
 	stopClip(character, 0.06)
 	local token = (tokens[character] or 0) + 1
 	tokens[character] = token
-	local anim = getAnimation(rigName, key, duration, loop, poseFn)
+	local anim = getAnimation(rigName, key, duration, loop, poseFn, frameFn)
 	local track: AnimationTrack = animator:LoadAnimation(anim)
 	track.Priority = Enum.AnimationPriority.Action
 	track.Looped = loop
@@ -390,16 +413,20 @@ local function playClip(
 	active[character] = clip
 	local lifetime = if stopAfter then stopAfter elseif not loop then duration else nil
 	if lifetime then
-		task.delay(lifetime + 0.08, function()
+		-- Fade out before the last frame: a track that ends by itself drops the pose in one frame.
+		local fade = fadeOut or 0.08
+		local early = if fadeOut then fade * 0.7 else -0.08
+		task.delay(lifetime - early, function()
 			if active[character] == clip and tokens[character] == token then
 				active[character] = nil
 				pcall(function()
-					track:Stop(0.08)
+					track:Stop(fade)
 				end)
 				destroyProps(ownedProps)
 			end
 		end)
 	end
+	return track
 end
 
 -- ---------------------------------------------------------------------------
@@ -452,10 +479,23 @@ local function toolHandOf(character: Model, weaponId: string): (BasePart?, boole
 	return nil, isR15
 end
 
+-- Where a hand closes around a handle, in the hand's own space: the avatar's grip attachment (it sits in the
+-- palm, which is not the middle of the hand on slim bodies).
+local function gripOf(hand: BasePart): Vector3
+	if hand.Name == "RightHand" or hand.Name == "LeftHand" then
+		local side = if hand.Name == "RightHand" then "Right" else "Left"
+		local attachment = hand:FindFirstChild(side .. "GripAttachment")
+		return if attachment and attachment:IsA("Attachment")
+			then attachment.Position
+			else Vector3.new(0, -0.158, 0)
+	end
+	return Vector3.new(0, -0.95, 0) -- R6: the end of the arm
+end
+
 -- A template in ReplicatedStorage.WeaponModels (PropModelInstaller; pivot at the grip, tool
 -- extends forward) is cloned, welded to the hand and handed back as loose parts, so the existing
 -- destroyProps cleanup works unchanged. No template -> the graybox parts below.
-local function buildTemplateTool(weaponId: string, hand: BasePart, drop: number): { Instance }
+local function buildTemplateTool(weaponId: string, hand: BasePart): { Instance }
 	local folder = ReplicatedStorage:FindFirstChild("WeaponModels")
 	local template = folder and folder:FindFirstChild(weaponId)
 	if not template or not template:IsA("Model") then
@@ -478,7 +518,7 @@ local function buildTemplateTool(weaponId: string, hand: BasePart, drop: number)
 		clone:Destroy()
 		return {}
 	end
-	clone:PivotTo(hand.CFrame * CFrame.new(0, drop, 0))
+	clone:PivotTo(hand.CFrame * CFrame.new(gripOf(hand)))
 	for _, part in parts do
 		part.Parent = hand.Parent
 	end
@@ -499,7 +539,7 @@ local function buildTool(weaponId: string, hand: BasePart, isR15: boolean): { In
 	local stone = Color3.fromRGB(150, 155, 160)
 	local metal = Color3.fromRGB(190, 198, 210)
 
-	local templateParts = buildTemplateTool(weaponId, hand, drop)
+	local templateParts = buildTemplateTool(weaponId, hand)
 	if #templateParts > 0 then
 		return templateParts
 	end
@@ -525,7 +565,7 @@ local function buildTool(weaponId: string, hand: BasePart, isR15: boolean): { In
 				Enum.Material.Metal
 			)
 		)
-	elseif weaponId == "WoodenSpear" then
+	elseif weaponId == "WoodenSpear" or weaponId == "IronSpear" then
 		table.insert(
 			parts,
 			weldPart(
@@ -642,6 +682,152 @@ local function buildTool(weaponId: string, hand: BasePart, isR15: boolean): { In
 	return parts
 end
 
+-- ---------------------------------------------------------------------------
+-- Bow string, nocked arrow and blade trail
+-- ---------------------------------------------------------------------------
+
+-- In the bow's own frame (tools/PropMeshBuilder HuntingBow): the string runs between these tips.
+local BOW_TIPS = { Vector3.new(0, 1.98, 0.42), Vector3.new(0, -1.98, 0.42) }
+local STRING_REST = Vector3.new(0, 0, 0.45)
+
+type BowRig = { rest: Attachment, beams: { Beam }, arrow: { Instance } }
+local bowRigs: { [Model]: BowRig } = setmetatable({}, { __mode = "k" }) :: any
+
+local function buildBowString(character: Model, parts: { Instance }): { Instance }
+	local bow = parts[1]
+	local hand = character:FindFirstChild("LeftHand") or character:FindFirstChild("Left Arm")
+	if not bow or not bow:IsA("BasePart") or not hand or not hand:IsA("BasePart") then
+		return {}
+	end
+	local frame = hand.CFrame * CFrame.new(gripOf(hand))
+	local function attach(name: string, point: Vector3): Attachment
+		local attachment = Instance.new("Attachment")
+		attachment.Name = name
+		attachment.CFrame = bow.CFrame:ToObjectSpace(frame * CFrame.new(point))
+		attachment.Parent = bow
+		return attachment
+	end
+	local rest = attach("StringRest", STRING_REST)
+	local pieces: { Instance } = { rest }
+	local beams: { Beam } = {}
+	for index, tip in BOW_TIPS do
+		local beam = Instance.new("Beam")
+		beam.Name = "BowString"
+		beam.Attachment0 = attach("Tip" .. index, tip)
+		beam.Attachment1 = rest
+		beam.Width0 = 0.05
+		beam.Width1 = 0.05
+		beam.FaceCamera = true
+		beam.LightInfluence = 1
+		beam.Segments = 1
+		beam.Color = ColorSequence.new(Color3.fromRGB(236, 226, 200))
+		beam.Transparency = NumberSequence.new(0)
+		beam.Parent = bow
+		table.insert(beams, beam)
+		table.insert(pieces, beam)
+	end
+	bowRigs[character] = { rest = rest, beams = beams, arrow = {} }
+	return pieces
+end
+
+-- The string follows the right hand and an arrow lies on it, or both go back to rest.
+local function setNocked(character: Model, nocked: boolean)
+	local rig = bowRigs[character]
+	if not rig or not rig.rest.Parent then
+		return
+	end
+	destroyProps(rig.arrow)
+	table.clear(rig.arrow)
+	local target = rig.rest
+	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+	if nocked and hand and hand:IsA("BasePart") then
+		local nock = Instance.new("Attachment")
+		nock.Name = "Nock"
+		nock.Position = gripOf(hand)
+		nock.Parent = hand
+		target = nock
+		table.insert(rig.arrow, nock)
+		local models = ReplicatedStorage:FindFirstChild("WeaponModels")
+		local template = if models then models:FindFirstChild("Arrow") else nil
+		if template and template:IsA("Model") then
+			for _, source in template:GetChildren() do
+				if source:IsA("BasePart") then
+					local piece = source:Clone()
+					piece.Anchored = false
+					piece.CanCollide = false
+					piece.CanQuery = false
+					piece.CanTouch = false
+					piece.Massless = true
+					local weld = Instance.new("Weld")
+					weld.Part0 = hand
+					weld.Part1 = piece
+					-- 1.4 = half the arrow: its end sits on the string
+					weld.C0 = CFrame.new(gripOf(hand) + Vector3.new(0, 0, -1.4)) * source.CFrame
+					weld.Parent = piece
+					piece.Parent = character
+					table.insert(rig.arrow, piece)
+				end
+			end
+		end
+	end
+	for _, beam in rig.beams do
+		beam.Attachment1 = target
+	end
+end
+
+-- Pale sweep behind the head of a melee weapon while it passes through the target.
+local TRAIL_POINTS: { [string]: { Vector3 } } = {
+	Axe = { Vector3.new(0, -1.1, -2.9), Vector3.new(0, 0.1, -2.2) },
+	Pickaxe = { Vector3.new(0, -1.1, -2.6), Vector3.new(0, 0.2, -2.7) },
+	Machete = { Vector3.new(0, 0, -3.5), Vector3.new(0, 0, -1.4) },
+	WoodenSpear = { Vector3.new(0.12, 0, -4.6), Vector3.new(-0.12, 0, -3.4) },
+	IronSpear = { Vector3.new(0.12, 0, -4.6), Vector3.new(-0.12, 0, -3.4) },
+}
+
+local function trailPointsOf(weaponId: string): { Vector3 }?
+	local def = ItemConfig.Get(weaponId)
+	return TRAIL_POINTS[weaponId]
+		or (if def and def.ToolClass then TRAIL_POINTS[def.ToolClass] else nil)
+end
+
+local function playTrail(character: Model, weaponId: string?, from: number, seconds: number)
+	local points = if weaponId then trailPointsOf(weaponId) else nil
+	local hand = toolHandOf(character, weaponId or "")
+	if not points or not hand then
+		return
+	end
+	local grip = gripOf(hand)
+	local made: { Attachment } = {}
+	for index, point in points do
+		local attachment = Instance.new("Attachment")
+		attachment.Name = "SwingTrail" .. index
+		attachment.Position = point + grip
+		attachment.Parent = hand
+		table.insert(made, attachment)
+	end
+	local trail = Instance.new("Trail")
+	trail.Attachment0 = made[1]
+	trail.Attachment1 = made[2]
+	trail.Lifetime = 0.14
+	trail.MinLength = 0.02
+	trail.LightEmission = 0.4
+	trail.Color = ColorSequence.new(Color3.fromRGB(245, 248, 255))
+	trail.Transparency = NumberSequence.new(0.55, 1)
+	trail.Enabled = false
+	trail.Parent = hand
+	task.delay(from, function()
+		trail.Enabled = true
+	end)
+	task.delay(from + seconds, function()
+		trail.Enabled = false
+	end)
+	task.delay(from + seconds + 0.3, function()
+		trail:Destroy()
+		made[1]:Destroy()
+		made[2]:Destroy()
+	end)
+end
+
 -- Model -> the tool currently welded into its hand. Weak keys: a despawned character drops out.
 -- Declared before propsFor, which must know whether the tool is already held.
 local heldProps: { [Model]: { id: string, parts: { Instance } } } = setmetatable(
@@ -682,26 +868,16 @@ local function clearHeld(character: Model?)
 	end
 end
 
--- Equip (or with nil, put away) the tool in the local player's right hand. Called by InventoryUI
--- whenever the server confirms a new selection.
-function CombatAnim.SetHeld(itemId: string?)
-	local player = Players.LocalPlayer
-	equippedItemId = itemId
-	local character = player.Character
-	for model in heldProps do
-		if model ~= character then
-			clearHeld(model)
-		end
-	end
-	if not character or not itemId then
-		clearHeld(character)
-		return
-	end
+-- Puts `itemId` (or nothing) in the hand of any character.
+local function holdIn(character: Model, itemId: string?)
 	local entry = heldProps[character]
-	if entry and entry.id == itemId then
+	if entry and entry.id == itemId and entry.parts[1] and entry.parts[1].Parent ~= nil then
 		return
 	end
 	clearHeld(character)
+	if not itemId then
+		return
+	end
 	local hand, isR15 = toolHandOf(character, itemId)
 	if not hand then
 		return
@@ -711,7 +887,53 @@ function CombatAnim.SetHeld(itemId: string?)
 		-- Not a hand-held item (resources, placeables): nothing to show.
 		return
 	end
+	if itemId == "HuntingBow" then
+		for _, piece in buildBowString(character, parts) do
+			table.insert(parts, piece)
+		end
+	end
 	heldProps[character] = { id = itemId, parts = parts }
+end
+
+-- Equip (or with nil, put away) the tool in the local player's hand. Called by InventoryUI whenever the
+-- server confirms a new selection; other players' tools follow their `HeldItem` attribute.
+function CombatAnim.SetHeld(itemId: string?)
+	equippedItemId = itemId
+	local character = Players.LocalPlayer.Character
+	if character then
+		holdIn(character, itemId)
+	end
+end
+
+local function watchHeld(player: Player)
+	local function refresh()
+		local character = player.Character
+		if not character then
+			return
+		end
+		task.spawn(function()
+			-- A fresh character needs a moment until its hands exist.
+			for _ = 1, 30 do
+				if
+					character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+				then
+					break
+				end
+				task.wait(0.1)
+			end
+			if character.Parent and player.Character == character then
+				local held = if player == Players.LocalPlayer
+					then equippedItemId
+					else player:GetAttribute("HeldItem")
+				holdIn(character, if type(held) == "string" then held else nil)
+			end
+		end)
+	end
+	player.CharacterAdded:Connect(refresh)
+	if player ~= Players.LocalPlayer then
+		player:GetAttributeChangedSignal("HeldItem"):Connect(refresh)
+	end
+	refresh()
 end
 
 -- ---------------------------------------------------------------------------
@@ -936,6 +1158,7 @@ local SWING_POSES: { [string]: { windup: Pose, strike: Pose } } = {
 -- priority, time-stretched to fitTo seconds so it lands on the same frame the server resolved.
 -- Presentation only, exactly like the procedural clips.
 local kenneyAnimations: { [string]: Animation } = {}
+local failedClips: { [string]: boolean? } = {}
 
 local function playKenney(
 	character: Model,
@@ -978,16 +1201,26 @@ local function playKenney(
 		return false
 	end
 	local track = loaded :: AnimationTrack
-	local length = math.max(track.Length, 0.1)
+	if track.Length == 0 and failedClips[clipId] then
+		destroyProps(ownedProps)
+		return false
+	end
+	if track.Length == 0 then
+		-- Still 0 after a while = the download failed: use the procedural pose from then on.
+		failedClips[clipId] = nil
+		task.delay(3, function()
+			failedClips[clipId] = track.Length == 0
+		end)
+	end
+	-- Length reads 0 until the asset has loaded; the measured duration is always right.
+	local length = clip.Duration
 	stopClip(character, 0.06)
 	local token = (tokens[character] or 0) + 1
 	tokens[character] = token
 	track.Priority = Enum.AnimationPriority.Action
 	track.Looped = false
-	if fitTo and fitTo > 0 then
-		track:AdjustSpeed(math.clamp(length / fitTo, 0.25, 4))
-	end
-	track:Play(0.06, 1, 1)
+	local rate = if fitTo and fitTo > 0 then math.clamp(length / fitTo, 0.25, 4) else 1
+	track:Play(0.06, 1, rate)
 	local activeClip: ActiveClip =
 		{ token = token, kind = "Kenney_" .. clipId, track = track, props = ownedProps }
 	active[character] = activeClip
@@ -1036,16 +1269,66 @@ local function mirrorPose(pose: Pose): Pose
 	return out
 end
 
-local function scalePose(pose: Pose, factor: number): Pose
-	local out: Pose = {}
-	for key, angles in pose do
-		out[key] = {
-			(angles[1] or 0) * factor,
-			(angles[2] or 0) * factor,
-			(angles[3] or 0) * factor,
-		}
+-- Joint transforms of a solved clip, as the baker wants them.
+local function framesOf(clip: WeaponPoses.Clip, moving: boolean, rig: WeaponPoses.Rig): FrameFn
+	return function(alpha: number): WeaponPoses.Frame
+		return WeaponPoses.Evaluate(clip, alpha, moving, rig)
 	end
-	return out
+end
+
+-- Walking or running: the legs keep their own animation, only the upper body swings.
+local function isMoving(character: Model): boolean
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return false
+	end
+	local velocity = root.AssemblyLinearVelocity
+	return Vector3.new(velocity.X, 0, velocity.Z).Magnitude > 2 or math.abs(velocity.Y) > 4
+end
+
+-- An axe swung at a tree or a pickaxe at a rock, standing still, uses its own gathering clip.
+local GATHER_CLIPS: { [string]: { node: string, clip: string } } = {
+	Chop = { node = "Tree", clip = "ChopTree" },
+	Mine = { node = "Rock", clip = "MineRock" },
+}
+
+local function gatherClipFor(character: Model, style: string): string?
+	local entry = GATHER_CLIPS[style]
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not entry or not root or not root:IsA("BasePart") or isMoving(character) then
+		return nil
+	end
+	local look = root.CFrame.LookVector
+	for _, node in CollectionService:GetTagged("ResourceNode") do
+		if
+			node:IsA("Model")
+			and node:GetAttribute("NodeType") == entry.node
+			and node:GetAttribute("Depleted") ~= true
+		then
+			local offset = (node:GetPivot().Position - root.Position) * Vector3.new(1, 0, 1)
+			if offset.Magnitude < 9 and look:Dot(offset) > offset.Magnitude * 0.5 then
+				return entry.clip
+			end
+		end
+	end
+	return nil
+end
+
+-- The tool bites: the swing freezes for a moment. Called when the server confirms the hit.
+function CombatAnim.HitStop(player: Player, seconds: number)
+	local character = player.Character
+	local clip = if character then active[character] else nil
+	local track = if clip then clip.track else nil
+	if not clip or not track or track.Speed <= 0.1 then
+		return
+	end
+	local speed = track.Speed
+	track:AdjustSpeed(0.05)
+	task.delay(seconds, function()
+		if track.IsPlaying then
+			track:AdjustSpeed(speed)
+		end
+	end)
 end
 
 local function swingAction(attacker: Player, weaponId: string?, heavy: boolean?, step: number?)
@@ -1055,65 +1338,63 @@ local function swingAction(attacker: Player, weaponId: string?, heavy: boolean?,
 	end
 	local comboStep = if step and step >= 1 then math.floor(step) else 1
 	local cfg = CombatConfig.GetSwingAnimation(weaponId, comboStep, heavy == true)
-	-- A retargeted Kenney clip, when uploaded, replaces the procedural swing for this style.
-	local kenneyClip = KenneyAnimConfig.SwingClip(cfg.Style)
-	if
-		kenneyClip
-		and KenneyAnimConfig.IsReady(kenneyClip)
-		and playKenney(character, kenneyClip, cfg.Duration, propsFor(character, weaponId))
-	then
-		return
+	if cfg.Style == "Draw" then
+		return -- the release is played by the RangedShot event
+	end
+	playTrail(character, weaponId, cfg.Windup * 0.75, cfg.Windup * 0.25 + 0.1)
+	if rigNameOf(character) == "R15" then
+		local gatherClip = gatherClipFor(character, cfg.Style)
+		local clip = if gatherClip
+			then WeaponPoses.Gather(gatherClip)
+			else WeaponPoses.Swing(cfg.Style, comboStep, cfg.Windup, cfg.Duration)
+		if clip then
+			local moving = isMoving(character)
+			local rig = WeaponPoses.RigOf(character)
+			local name = gatherClip or `{cfg.Style}_{comboStep}`
+			playClip(
+				character,
+				`Swing_{name}_{cfg.Windup}_{cfg.Duration}_{moving}_{rig.key}`,
+				cfg.Duration,
+				false,
+				nil,
+				propsFor(character, weaponId),
+				nil,
+				framesOf(clip, moving, rig),
+				0.16
+			)
+			return
+		end
 	end
 	local fallbackPoses = SWING_POSES.Punch :: { windup: Pose, strike: Pose }
 	local poses: { windup: Pose, strike: Pose } = SWING_POSES[cfg.Style] or fallbackPoses
-	local windup: Pose = poses.windup
-	local strike: Pose = poses.strike
-	local windupSeconds, duration = cfg.Windup, cfg.Duration
-	-- Combo steps read differently: step 2 (bare hands) is a mirrored off-hand strike, while a
-	-- finisher (step 3 / heavy) coils deeper and lands wider with a touch more recovery.
-	if not heavy and comboStep == 2 and cfg.Style == "Punch" then
+	local windup, strike = poses.windup, poses.strike
+	if comboStep == 2 and cfg.Style == "Punch" then
 		windup, strike = mirrorPose(windup), mirrorPose(strike)
-	elseif not heavy and comboStep >= 3 then
-		windup, strike = scalePose(windup, 1.14), scalePose(strike, 1.12)
-		windupSeconds += 0.03
-		duration *= 1.08
-	elseif not heavy and comboStep == 2 then
-		windup, strike = scalePose(windup, 0.95), scalePose(strike, 1.04)
-		windupSeconds *= 0.92
-		duration *= 0.94
 	end
-	local key = string.format(
-		"Swing_%s_%s_s%d_%d_%d",
-		cfg.Style,
-		if heavy then "H" else "L",
-		comboStep,
-		math.floor(windupSeconds * 100 + 0.5),
-		math.floor(duration * 100 + 0.5)
-	)
 	local function poseFn(alpha: number): Pose
-		return swingPose(alpha, windupSeconds, duration, windup :: Pose, strike :: Pose)
+		return swingPose(alpha, cfg.Windup, cfg.Duration, windup, strike)
 	end
-	playClip(character, key, duration, false, poseFn, propsFor(character, weaponId))
+	playClip(
+		character,
+		`Swing_{cfg.Style}_{comboStep}_{cfg.Windup}_{cfg.Duration}`,
+		cfg.Duration,
+		false,
+		poseFn,
+		propsFor(character, weaponId)
+	)
 end
 
--- Bow draw hold: the server's BowState remote starts a short rise into the full draw pose
--- (Draw.windup) followed by a looping hold with a small breathing sway; the release swing
--- (Draw style) or a cancel replaces / stops it. Held while the player slowly walks.
-local BOW_DRAW_RISE = 0.22
-local BOW_HOLD_DURATION = 1.8
-
--- Per-character flag: a BowState(true) is still active (the delayed hold clip checks it).
-local bowHolding: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
-
-local function isBowClip(kind: string): boolean
-	return kind == "BowDrawRise" or kind == "BowDrawHold"
-end
+-- Bow. BowState starts one clip that reaches full draw exactly when the server's charge does and then freezes
+-- there; the RangedShot event (or a cancel) ends it.
+local bowHolding: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local bowTicket = 0
 
 local function stopBowHold(character: Model)
 	bowHolding[character] = nil
+	setNocked(character, false)
 	local clip = active[character]
-	if clip and isBowClip(clip.kind) then
-		stopClip(character, 0.08)
+	if clip and string.sub(clip.kind, 1, 7) == "BowDraw" then
+		stopClip(character, 0.15)
 	end
 end
 
@@ -1126,109 +1407,239 @@ local function onBowState(player: Player, drawing: boolean, weaponId: string?)
 		stopBowHold(character)
 		return
 	end
-	local draw = SWING_POSES.Draw.windup
-	local function risePose(alpha: number): Pose
-		return mix({}, draw, easeOut(alpha))
-	end
-	bowHolding[character] = true
-	playClip(
-		character,
-		"BowDrawRise",
-		BOW_DRAW_RISE,
-		false,
-		risePose,
-		propsFor(character, weaponId)
-	)
-	local token = tokens[character]
-	task.delay(BOW_DRAW_RISE, function()
-		if not bowHolding[character] or tokens[character] ~= token then
-			return
-		end
-		local function holdPose(alpha: number): Pose
-			-- pulse() is 0 at both ends of the cycle, so the loop is seamless.
-			return mix({}, draw, 1 + 0.03 * pulse(alpha))
-		end
-		playClip(
+	bowTicket += 1
+	local ticket = bowTicket
+	bowHolding[character] = ticket
+	local fullDraw = GameConfig.Combat.Bow.FullDrawSeconds
+	local track: AnimationTrack?
+	local length: number
+	if rigNameOf(character) == "R15" then
+		local clip = WeaponPoses.BowDraw(fullDraw)
+		local moving = isMoving(character)
+		local rig = WeaponPoses.RigOf(character)
+		length = clip.duration
+		track = playClip(
 			character,
-			"BowDrawHold",
-			BOW_HOLD_DURATION,
-			true,
-			holdPose,
-			propsFor(character, weaponId)
+			`BowDraw_{moving}_{rig.key}`,
+			length,
+			false,
+			nil,
+			propsFor(character, weaponId),
+			60,
+			framesOf(clip, moving, rig)
 		)
+	else
+		length = fullDraw + 0.1
+		local draw = SWING_POSES.Draw.windup
+		local function pose(alpha: number): Pose
+			return mix({}, draw, easeOut(alpha * length / fullDraw))
+		end
+		track = playClip(
+			character,
+			"BowDraw_R6",
+			length,
+			false,
+			pose,
+			propsFor(character, weaponId),
+			60
+		)
+	end
+	task.delay(WeaponPoses.BowNockSeconds, function()
+		if bowHolding[character] == ticket then
+			setNocked(character, true)
+		end
+	end)
+	task.delay(length - 0.05, function()
+		if track and bowHolding[character] == ticket and track.IsPlaying then
+			track:AdjustSpeed(0)
+		end
 	end)
 end
 
--- Arrow in flight: a slim neon shaft that travels from the bow's chest origin to the point the
--- server's ray resolved at the server's arrow speed, then flashes and fades. Cosmetic only.
-local ARROW_SIZE = 2.4
-
-local function fireArrow(origin: Vector3, endPos: Vector3, speed: number, charge: number)
-	local delta = endPos - origin
-	local length = delta.Magnitude
-	if length < 0.5 then
+local function bowRelease(character: Model, weaponId: string)
+	bowHolding[character] = nil
+	setNocked(character, false)
+	if rigNameOf(character) ~= "R15" then
+		stopClip(character, 0.15)
 		return
 	end
-	local direction = delta / length
-	local color = if charge >= 0.99
-		then Color3.fromRGB(255, 236, 160)
-		else Color3.fromRGB(240, 214, 150)
-	local travel = math.clamp(length / math.max(speed, 1), 0.03, 1.5)
-	local models = ReplicatedStorage:FindFirstChild("WeaponModels")
-	local template = models and models:FindFirstChild("Arrow")
-	local source = template and template:FindFirstChild("Main")
-	local turn = CFrame.new()
-	local arrow: BasePart
-	if source and source:IsA("BasePart") then
-		arrow = source:Clone()
-		turn = source.CFrame.Rotation
-	else
-		arrow = Instance.new("Part")
-		arrow.Color = color
-		arrow.Size = Vector3.new(0.12, 0.12, math.min(length, ARROW_SIZE))
-	end
-	arrow.Name = "ArrowInFlight"
-	arrow.Anchored = true
-	arrow.CanCollide = false
-	arrow.CanQuery = false
-	arrow.CanTouch = false
-	arrow.CastShadow = false
-	arrow.CFrame = CFrame.lookAt(origin, origin + direction) * turn
-	arrow.Parent = workspace
-	local tween = TweenService:Create(
-		arrow,
-		TweenInfo.new(travel, Enum.EasingStyle.Linear, Enum.EasingDirection.In),
-		{ CFrame = CFrame.lookAt(endPos, endPos + direction) * turn }
+	local duration = CombatConfig.GetSwingAnimation(weaponId).Duration
+	local moving = isMoving(character)
+	local rig = WeaponPoses.RigOf(character)
+	playClip(
+		character,
+		`BowRelease_{moving}_{rig.key}`,
+		duration,
+		false,
+		nil,
+		propsFor(character, weaponId),
+		nil,
+		framesOf(WeaponPoses.BowRelease(duration), moving, rig),
+		0.18
 	)
-	tween:Play()
-	tween.Completed:Connect(function()
-		arrow:Destroy()
-		if length < 6 then
-			return
+end
+
+-- Arrows in flight. The client flies the same arc as the server (same launch values and gravity); the
+-- first metres are drawn from the bow instead of the chest. RangedHit says where it really stopped.
+type Arrow = {
+	model: Model,
+	position: Vector3,
+	velocity: Vector3,
+	gravity: number,
+	offset: Vector3,
+	age: number,
+	stopped: boolean,
+}
+
+local ARROW_LIFE = 4
+local STUCK_SECONDS = 6
+local arrows: { [number]: Arrow } = {}
+
+local function placeArrow(arrow: Arrow, position: Vector3)
+	arrow.model:PivotTo(CFrame.lookAt(position, position + arrow.velocity))
+end
+
+local function buildArrow(): Model
+	local models = ReplicatedStorage:FindFirstChild("WeaponModels")
+	local template = if models then models:FindFirstChild("Arrow") else nil
+	local model: Model
+	if template and template:IsA("Model") then
+		model = template:Clone()
+	else
+		model = Instance.new("Model")
+		local shaft = Instance.new("Part")
+		shaft.Size = Vector3.new(0.12, 0.12, 2.8)
+		shaft.Color = Color3.fromRGB(196, 156, 104)
+		shaft.Parent = model
+		model.WorldPivot = CFrame.identity
+	end
+	model.Name = "ArrowInFlight"
+	local first: BasePart? = nil
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			first = first or part
 		end
-		-- small impact flash at the end point
-		local flash = Instance.new("Part")
-		flash.Name = "ArrowImpact"
-		flash.Anchored = true
-		flash.CanCollide = false
-		flash.CanQuery = false
-		flash.CanTouch = false
-		flash.CastShadow = false
-		flash.Material = Enum.Material.Neon
-		flash.Color = color
-		flash.Size = Vector3.new(0.35, 0.35, 0.35)
-		flash.CFrame = CFrame.new(endPos)
-		flash.Parent = workspace
-		local fade = TweenService:Create(
-			flash,
-			TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Size = Vector3.new(1.6, 1.6, 1.6), Transparency = 1 }
-		)
-		fade:Play()
-		fade.Completed:Connect(function()
-			flash:Destroy()
-		end)
+	end
+	if first then
+		local top = Instance.new("Attachment")
+		top.Position = Vector3.new(0, 0.07, 0.8)
+		top.Parent = first
+		local bottom = Instance.new("Attachment")
+		bottom.Position = Vector3.new(0, -0.07, 0.8)
+		bottom.Parent = first
+		local trail = Instance.new("Trail")
+		trail.Attachment0 = top
+		trail.Attachment1 = bottom
+		trail.Lifetime = 0.18
+		trail.FaceCamera = true
+		trail.LightEmission = 0.5
+		trail.Color = ColorSequence.new(Color3.fromRGB(255, 244, 214))
+		trail.Transparency = NumberSequence.new(0.35, 1)
+		trail.Parent = first
+	end
+	return model
+end
+
+local function impactFlash(position: Vector3)
+	local flash = Instance.new("Part")
+	flash.Name = "ArrowImpact"
+	flash.Shape = Enum.PartType.Ball
+	flash.Anchored = true
+	flash.CanCollide = false
+	flash.CanQuery = false
+	flash.CanTouch = false
+	flash.CastShadow = false
+	flash.Material = Enum.Material.Neon
+	flash.Color = Color3.fromRGB(255, 236, 190)
+	flash.Size = Vector3.one * 0.3
+	flash.Position = position
+	flash.Parent = workspace
+	local fade = TweenService:Create(
+		flash,
+		TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.one * 1.3, Transparency = 1 }
+	)
+	fade:Play()
+	fade.Completed:Once(function()
+		flash:Destroy()
 	end)
+end
+
+local function onRangedShot(
+	shooter: Player,
+	shotId: number,
+	origin: Vector3,
+	velocity: Vector3,
+	gravity: number
+)
+	local character = shooter.Character
+	local from = origin
+	if character then
+		bowRelease(character, "HuntingBow")
+		local hand = character:FindFirstChild("LeftHand") or character:FindFirstChild("Left Arm")
+		if hand and hand:IsA("BasePart") then
+			from = hand.Position
+		end
+	end
+	local arrow: Arrow = {
+		model = buildArrow(),
+		position = origin,
+		velocity = velocity,
+		gravity = gravity,
+		offset = from - origin,
+		age = 0,
+		stopped = false,
+	}
+	arrows[shotId] = arrow
+	placeArrow(arrow, from)
+	arrow.model.Parent = workspace
+end
+
+local function onRangedHit(shotId: number, position: Vector3, onBody: boolean)
+	local arrow = arrows[shotId]
+	if not arrow then
+		return
+	end
+	arrows[shotId] = nil
+	if onBody then
+		impactFlash(position)
+		arrow.model:Destroy()
+		return
+	end
+	-- Sticks out of whatever it hit: the tip is 1.75 studs ahead of the arrow's centre.
+	placeArrow(arrow, position - arrow.velocity.Unit * 1.45)
+	task.delay(STUCK_SECONDS, function()
+		arrow.model:Destroy()
+	end)
+end
+
+local function updateArrows(dt: number)
+	for shotId, arrow in arrows do
+		arrow.age += dt
+		if arrow.age > ARROW_LIFE then
+			arrows[shotId] = nil
+			arrow.model:Destroy()
+		elseif not arrow.stopped then
+			local delta = arrow.velocity * dt - Vector3.new(0, 0.5 * arrow.gravity * dt * dt, 0)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Include
+			params.FilterDescendantsInstances =
+				{ workspace.Terrain, workspace:FindFirstChild("World") or workspace.Terrain }
+			if workspace:Raycast(arrow.position, delta, params) then
+				arrow.stopped = true -- wait for the server's word, but never fly through the ground
+			else
+				arrow.position += delta
+				arrow.velocity -= Vector3.new(0, arrow.gravity * dt, 0)
+				local blend = math.max(1 - arrow.age / 0.12, 0)
+				placeArrow(arrow, arrow.position + arrow.offset * blend)
+			end
+		end
+	end
 end
 
 local GATHER_DURATION = 0.55
@@ -1301,14 +1712,42 @@ local function gatherAction(character: Model, weaponId: string?, nodeType: strin
 		}
 	end
 	local w, s = windup, strike
-	-- Bare-hand gathering bends to the ground: the retargeted Kenney InteractGround clip fits
-	-- that better than the poses when it has been uploaded. Tool gathers keep Chop/Mine.
-	if
-		variant ~= "Chop"
-		and variant ~= "Mine"
-		and KenneyAnimConfig.IsReady("InteractGround")
-		and playKenney(character, "InteractGround", GATHER_DURATION, propsFor(character, weaponId))
-	then
+	if (variant == "Chop" or variant == "Mine") and rigNameOf(character) == "R15" then
+		local clip = WeaponPoses.Swing(variant, 1, GATHER_WINDUP, GATHER_DURATION)
+		if clip then
+			local moving = isMoving(character)
+			local rig = WeaponPoses.RigOf(character)
+			playTrail(character, weaponId, GATHER_WINDUP * 0.75, 0.15)
+			playClip(
+				character,
+				`Gather_{variant}_{moving}_{rig.key}`,
+				GATHER_DURATION,
+				false,
+				nil,
+				propsFor(character, weaponId),
+				nil,
+				framesOf(clip, moving, rig),
+				0.14
+			)
+			return
+		end
+	end
+	-- Taking something by hand: bend down, grab it, stand up.
+	local pickUp = WeaponPoses.Gather("PickUp")
+	if variant == "Other" and pickUp and rigNameOf(character) == "R15" then
+		local moving = isMoving(character)
+		local rig = WeaponPoses.RigOf(character)
+		playClip(
+			character,
+			`Gather_PickUp_{moving}_{rig.key}`,
+			pickUp.duration,
+			false,
+			nil,
+			nil,
+			nil,
+			framesOf(pickUp, moving, rig),
+			0.14
+		)
 		return
 	end
 	local function poseFn(alpha: number): Pose
@@ -1715,26 +2154,11 @@ local function drawTracer(origin: Vector3, endPos: Vector3)
 end
 
 function CombatAnim.Start()
-	-- A respawn loses the welded tool with the old character: rebuild it on the new one.
-	Players.LocalPlayer.CharacterAdded:Connect(function(character: Model)
-		local itemId = equippedItemId
-		if not itemId then
-			return
-		end
-		task.spawn(function()
-			for _ = 1, 30 do
-				if
-					character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-				then
-					break
-				end
-				task.wait(0.1)
-			end
-			if character.Parent and equippedItemId == itemId then
-				CombatAnim.SetHeld(itemId)
-			end
-		end)
-	end)
+	-- A respawn loses the welded tool with the old character: watchHeld rebuilds it on the new one.
+	Players.PlayerAdded:Connect(watchHeld)
+	for _, player in Players:GetPlayers() do
+		watchHeld(player)
+	end
 	Remotes.get("SwingAnimation").OnClientEvent
 		:Connect(function(attacker: unknown, weaponId: unknown, heavy: unknown, step: unknown)
 			if typeof(attacker) == "Instance" and attacker:IsA("Player") then
@@ -1762,23 +2186,30 @@ function CombatAnim.Start()
 		end)
 	Remotes.get("RangedShot").OnClientEvent:Connect(
 		function(
-			_shooter: unknown,
+			shooter: unknown,
+			shotId: unknown,
 			origin: unknown,
-			endPos: unknown,
-			_weaponId: unknown,
-			speed: unknown,
-			charge: unknown
+			velocity: unknown,
+			gravity: unknown
 		)
-			if typeof(origin) == "Vector3" and typeof(endPos) == "Vector3" then
-				fireArrow(
-					origin :: Vector3,
-					endPos :: Vector3,
-					if type(speed) == "number" then speed else 110,
-					if type(charge) == "number" then charge else 0.5
-				)
+			if
+				typeof(shooter) == "Instance"
+				and shooter:IsA("Player")
+				and type(shotId) == "number"
+				and typeof(origin) == "Vector3"
+				and typeof(velocity) == "Vector3"
+				and type(gravity) == "number"
+			then
+				onRangedShot(shooter, shotId, origin, velocity, gravity)
 			end
 		end
 	)
+	Remotes.get("RangedHit").OnClientEvent
+		:Connect(function(shotId: unknown, position: unknown, onBody: unknown)
+			if type(shotId) == "number" and typeof(position) == "Vector3" then
+				onRangedHit(shotId, position, onBody == true)
+			end
+		end)
 	-- P3.5: turret shots are server-resolved; the client only draws the tracer.
 	Remotes.get("TurretShot").OnClientEvent:Connect(function(origin: unknown, target: unknown)
 		if typeof(origin) == "Vector3" and typeof(target) == "Vector3" then
@@ -1790,6 +2221,7 @@ function CombatAnim.Start()
 	end)
 	RunService.Heartbeat:Connect(function(dt: number)
 		updateCarry(dt)
+		updateArrows(dt)
 	end)
 end
 

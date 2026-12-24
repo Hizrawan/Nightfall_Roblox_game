@@ -8,7 +8,10 @@ local UserInputService = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
+local BuildController = require(script.Parent.BuildController)
 local CosmeticController = require(script.Parent.CosmeticController)
+local HudKit = require(script.Parent.HudKit)
+local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
 
 local KEYS = { Enum.KeyCode.Z, Enum.KeyCode.X, Enum.KeyCode.Y }
@@ -23,14 +26,13 @@ function EmoteBar.Start()
 		Players.LocalPlayer:WaitForChild("PlayerGui")
 	)
 	UIKit.applyScale(gui)
-	-- Height contract: the bottom-left action column (Base / Craft / Build) stacks itself above
-	-- this bar on desktop and sits beside the thumbstick on touch - keep them in sync.
-	local height = UIKit.touchHeight(44, gui)
+	local touch = UIKit.isTouch() -- once: position and visibility must agree
+	local height = UIKit.touchHeight(40, gui)
 	local bar = UIKit.make("Frame", {
-		AnchorPoint = if UIKit.isTouch() then Vector2.new(0.5, 1) else Vector2.new(0, 1),
-		Position = if UIKit.isTouch()
-			then UDim2.new(0.5, 0, 1, -76) -- above the hotbar, clear of the thumbstick
-			else UDim2.new(0, 12, 1, -12),
+		AnchorPoint = if touch then Vector2.zero else Vector2.new(0, 1),
+		Position = if touch
+			then UDim2.fromOffset(10, 70) -- below the rank crest, clear of the thumbstick
+			else UDim2.new(0, 10, 1, -10),
 		Size = UDim2.fromOffset(3 * 112 + 8, height),
 		BackgroundTransparency = 1,
 		Visible = false,
@@ -54,51 +56,27 @@ function EmoteBar.Start()
 			LayoutOrder = index,
 			Visible = false,
 		}, bar)
-		UIKit.plaque(button, height)
+		UIKit.plaque(button)
 		UIKit.hover(button, UIKit.COLOR_PANEL, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
 
-		-- Gold key seal on the left, emote name on the right.
-		local sealSize = math.clamp(math.floor(height * 0.62), 22, 30)
-		local seal = UIKit.make("Frame", {
-			Name = "KeySeal",
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 5, 0.5, 0),
-			Size = UDim2.fromOffset(sealSize, sealSize),
-			BackgroundColor3 = Color3.new(1, 1, 1),
-			BorderSizePixel = 0,
-			ZIndex = 2,
-		}, button)
-		UIKit.corner(seal, UIKit.RADIUS_PILL)
-		UIKit.goldGradient(seal, 90)
-		UIKit.stroke(seal, UIKit.COLOR_GOLD_BRIGHT, 1, 0.15)
-		UIKit.make("TextLabel", {
-			Text = KEY_NAMES[index],
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			Font = UIKit.FONT_DISPLAY,
-			TextColor3 = UIKit.COLOR_TEXT_DARK,
-			TextScaled = true,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			ZIndex = 3,
-		}, seal)
-		UIKit.make("UITextSizeConstraint", { MaxTextSize = 18 }, seal)
-
+		if not touch then
+			local chip = HudKit.keyChip(button, KEY_NAMES[index])
+			chip.AnchorPoint = Vector2.new(0, 0.5)
+			chip.Position = UDim2.new(0, 8, 0.5, 0)
+			chip.Size = UDim2.fromOffset(20, 20)
+		end
 		local label = UIKit.make("TextLabel", {
 			Name = "Label",
 			Text = "",
-			Position = UDim2.fromOffset(sealSize + 9, 0),
-			Size = UDim2.new(1, -(sealSize + 13), 1, 0),
+			Position = UDim2.fromOffset(if touch then 6 else 32, 0),
+			Size = UDim2.new(1, if touch then -12 else -38, 1, 0),
 			BackgroundTransparency = 1,
 			Font = UIKit.FONT_TITLE,
-			TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-			TextScaled = true,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextWrapped = true,
+			TextColor3 = UIKit.COLOR_TEXT,
+			TextSize = 15,
+			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 2,
 		}, button)
-		UIKit.make("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 9 }, label)
 		labels[index] = label
 		button.Activated:Connect(function()
 			CosmeticController.PlayEmote(index)
@@ -120,13 +98,15 @@ function EmoteBar.Start()
 				labels[index].Text = item.Name
 			end
 		end
-		bar.Visible = #emotes > 0
+		-- In a session only the keys work, the screen stays free.
+		bar.Visible = #emotes > 0 and PhaseController.IsLobby()
 	end
 	CosmeticController.Changed:Connect(refresh)
+	PhaseController.SessionChanged:Connect(refresh)
 	refresh()
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if processed then
+		if processed or BuildController.IsActive() then -- X removes a piece there
 			return
 		end
 		for index, key in KEYS do

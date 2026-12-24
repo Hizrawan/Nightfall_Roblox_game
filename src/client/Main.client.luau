@@ -14,6 +14,7 @@ local CONTROLLER_ORDER: { string } = {
 	"PhaseController",
 	"GroupController",
 	"LobbyUI",
+	"LobbyAmbience", -- light, moving props, signs and music of the lobby
 	"PhaseHUD",
 	"InventoryController",
 	"ResourceController",
@@ -33,9 +34,11 @@ local CONTROLLER_ORDER: { string } = {
 	"RaidUI",
 	"ExtractionUI",
 	"CaptureFlagUI",
-	"RecruitmentUI",
 	"NightReportUI",
-	"DeathScreenUI",
+	"DownUI", -- being down, reviving, carrying
+	"MatchUI", -- teams left, defeat
+	"MatchFx", -- effects: down, revive, boss arrival
+	"DistrictUI", -- the map where team leaders pick a district
 	"VictoryUI",
 	"ObjectiveUI",
 	"CompassHUD",
@@ -59,6 +62,7 @@ local CONTROLLER_ORDER: { string } = {
 	"TutorialUI",
 	"ReportUI",
 	"AdminUI",
+	"MenuHUD", -- places the menu buttons of all the panels above
 	-- "InputController",
 	-- "UIController",
 }

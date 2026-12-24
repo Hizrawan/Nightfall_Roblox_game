@@ -22,6 +22,8 @@ local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local RateLimiter = require(ServerScriptService.Systems.RateLimiter)
 local LobbyBuilder = require(ServerScriptService.Systems.LobbyBuilder)
+local DistrictService = require(ServerScriptService.Services.DistrictService)
+local MatchService = require(ServerScriptService.Services.MatchService)
 local AllianceService = require(ServerScriptService.Services.AllianceService)
 local ExtractionService = require(ServerScriptService.Services.ExtractionService)
 local VictoryService = require(ServerScriptService.Services.VictoryService)
@@ -31,6 +33,7 @@ local CaptureFlagService = require(ServerScriptService.Services.CaptureFlagServi
 local RecruitmentService = require(ServerScriptService.Services.RecruitmentService)
 local SurrenderService = require(ServerScriptService.Services.SurrenderService)
 local NightRecordService = require(ServerScriptService.Services.NightRecordService)
+local ChestService = require(ServerScriptService.Services.ChestService)
 local CombatService = require(ServerScriptService.Services.CombatService)
 local CraftingService = require(ServerScriptService.Services.CraftingService)
 local DefenseService = require(ServerScriptService.Services.DefenseService)
@@ -72,6 +75,9 @@ local SessionService = {}
 SessionService.StateChanged = Signal.new()
 -- Fires (reason: string) when a session starts ending. Other services listen to stop work.
 SessionService.Ended = Signal.new()
+-- Fires (player: Player) when their team lost while the match goes on, still with their group: everything that is paid
+-- for "playing to the end" is paid now.
+SessionService.Eliminated = Signal.new()
 -- Fires after Workspace/Runtime is cleared. Services must drop runtime caches here.
 SessionService.Wiped = Signal.new()
 
@@ -91,18 +97,16 @@ local function minPlayers(): number
 	return GameConfig.Lobby.MinPlayers
 end
 
+-- A full session, or a full server when that is smaller.
+local function fullLobby(): number
+	return math.min(GameConfig.Lobby.WaitForPlayers, Players.MaxPlayers)
+end
+
 local function countdownDuration(): number
 	if RunService:IsStudio() then
 		return GameConfig.Dev.LobbyCountdown
 	end
 	return GameConfig.Lobby.CountdownDuration
-end
-
-local function sessionDuration(): number
-	if RunService:IsStudio() then
-		return GameConfig.Dev.SessionDuration
-	end
-	return GameConfig.Session.MaxDuration
 end
 
 local function isPlayerInStartZone(player: Player): boolean
@@ -139,7 +143,7 @@ local function buildLobbyStatus(
 		playerCount = playerCount,
 		minPlayers = minPlayers(),
 		playersInZone = playersInZone,
-		waitForPlayers = GameConfig.Lobby.WaitForPlayers,
+		waitForPlayers = fullLobby(),
 		waitingForPlayers = waitingForPlayers,
 		countdownEndsAt = countdownEndsAt,
 		countdownMode = countdownMode,
@@ -194,14 +198,12 @@ local function evaluateLobby(excluding: Player?)
 	end
 	local playersInZone = countPlayersInStartZone(excluding)
 	if countdownEndsAt ~= nil then
-		local required = if countdownMode == "WaitForPlayers"
-			then GameConfig.Lobby.WaitForPlayers
-			else minPlayers()
+		local required = if countdownMode == "WaitForPlayers" then fullLobby() else minPlayers()
 		if playersInZone < required then
 			cancelCountdown()
 		end
 	end
-	if waitingForPlayers and playersInZone >= GameConfig.Lobby.WaitForPlayers then
+	if waitingForPlayers and playersInZone >= fullLobby() then
 		startCountdown(countdownDuration(), "WaitForPlayers")
 		return
 	end
@@ -246,9 +248,6 @@ local function grantDevKit(player: Player)
 		InventoryService.AddItem(player, "Food", 5)
 		InventoryService.AddItem(player, "Water", 5)
 	end
-	if GameConfig.Dev.GrantClaimFlag then
-		InventoryService.AddItem(player, "ClaimFlag", 1)
-	end
 	if GameConfig.Dev.GrantStarterMaterials then
 		local materials: { [string]: number } = GameConfig.Dev.StarterMaterials
 		for itemId, qty in materials do
@@ -282,10 +281,10 @@ local function grantStarterKit(player: Player)
 	end
 end
 
--- UserIds that escaped this session; they stay out until the wipe, also after rejoining.
+-- UserIds that escaped or lost in this session; they stay out until the wipe, also after rejoining.
 local fled: { [number]: boolean } = {}
 
--- Late join (GDD Bab 5.4, PROPOSED): Solo until Night 1 ends, otherwise wait as a spectator.
+-- Late join: Solo in a free district during the first days, otherwise wait in the lobby.
 local function handleLatePlayer(player: Player)
 	if state ~= "InSession" then
 		return
@@ -302,9 +301,15 @@ local function handleLatePlayer(player: Player)
 		return
 	end
 	local phase = PhaseService.GetPhase()
-	if phase and phase.day <= GameConfig.LateJoin.LastDay then
+	if phase and phase.day <= GameConfig.LateJoin.LastDay and DistrictService.HasFree() then
 		local group = GroupService.ForceSolo(player)
-		SpawnService.SpawnLateJoiner(group)
+		DistrictService.AssignLate(group.id)
+		local home = DistrictService.GetHome(group.id)
+		if home then
+			BaseService.GrantBase(group, home)
+			SpawnService.SpawnGroup(group, home)
+		end
+		MatchService.TeamJoined()
 		grantStarterKit(player)
 		grantDevKit(player)
 		SurvivalService.Enroll(player)
@@ -335,6 +340,26 @@ function SessionService.Start()
 				SurvivalService.Unenroll(player)
 			end
 		end
+		-- The last team left the island: nobody is playing any more.
+		task.delay(GameConfig.Session.AfterEscapeSeconds, SessionService.End, "Escaped")
+	end)
+	MatchService.Defeating:Connect(function(group: Types.GroupData)
+		for _, player in GroupService.GetMemberPlayers(group) do
+			SessionService.Eliminated:Fire(player)
+		end
+	end)
+	MatchService.Defeated:Connect(function(userIds: { number })
+		for _, userId in userIds do
+			fled[userId] = true
+			spectators[userId] = true
+			local player = Players:GetPlayerByUserId(userId)
+			if player then
+				SurvivalService.Unenroll(player)
+			end
+		end
+		if MatchService.CountTeams() == 0 then
+			SessionService.End("NoTeams")
+		end
 	end)
 	requestRemote.OnServerEvent:Connect(function(player: Player)
 		-- Takes no arguments, so only rate limiting is needed.
@@ -350,6 +375,7 @@ function SessionService.Start()
 		GroupService.SendSnapshot(player)
 		BaseService.SendSnapshot(player)
 		CaptureFlagService.SendSnapshot(player)
+		MatchService.SendSnapshot(player)
 	end)
 
 	startRemote.OnServerEvent:Connect(function(player: Player, mode: unknown)
@@ -513,24 +539,33 @@ function SessionService.BeginSession(): boolean
 
 	-- Starting (GDD Bab 14): setState closes group formation first.
 	setState("Starting")
-	safe("GroupService.AssignUnassignedAsSolo", function()
-		GroupService.AssignUnassignedAsSolo(Players:GetPlayers())
+	safe("GroupService.AssignUnassigned", function()
+		for _, player in GroupService.AssignUnassigned(Players:GetPlayers()) do
+			spectators[player.UserId] = true
+		end
 	end)
 	safe("GroupService.LockAll", function()
 		GroupService.LockAll()
 	end)
 	created.groups = GroupService.GetGroups()
-	safe("SpawnService.AllocateInitialSpawns", function()
-		SpawnService.AllocateInitialSpawns(created.groups)
+	-- Every leader picks a district; this waits (GameConfig.Session.DistrictPickSeconds).
+	safe("DistrictService.Choose", function()
+		DistrictService.Choose(GameConfig.Session.DistrictPickSeconds)
 	end)
-
-	setState("InSession")
-	-- Scheduled first: whatever fails below, the session can still end by itself.
-	task.delay(sessionDuration(), function()
-		if token == sessionToken and SessionService.GetState() == "InSession" then
-			SessionService.End("Timeout")
+	if token ~= sessionToken then
+		return false
+	end
+	created.startedAt = workspace:GetServerTimeNow()
+	safe("SpawnService.SpawnGroup", function()
+		for groupId, group in created.groups do
+			local home = DistrictService.GetHome(groupId)
+			if home then
+				SpawnService.SpawnGroup(group, home)
+			end
 		end
 	end)
+
+	setState("InSession") -- no time limit: it ends when the last team escapes or loses
 	safe("InventoryService.Reset", function()
 		InventoryService.Reset()
 	end)
@@ -549,6 +584,20 @@ function SessionService.BeginSession(): boolean
 	safe("BuildingService.SetOpen", function()
 		BuildingService.SetOpen(true)
 	end)
+	safe("CaptureFlagService.SetOpen", function()
+		CaptureFlagService.SetOpen(true)
+	end)
+	safe("MatchService.SetOpen", function()
+		MatchService.SetOpen(true)
+	end)
+	safe("BaseService.GrantBase", function()
+		for groupId, group in created.groups do
+			local home = DistrictService.GetHome(groupId)
+			if home then
+				BaseService.GrantBase(group, home)
+			end
+		end
+	end)
 	for _, player in Players:GetPlayers() do
 		if GroupService.GetGroupOf(player) then
 			grantStarterKit(player)
@@ -565,14 +614,14 @@ function SessionService.BeginSession(): boolean
 	safe("MonsterService.SetOpen", function()
 		MonsterService.SetOpen(true)
 	end)
+	safe("ChestService.Spawn", function()
+		ChestService.Spawn()
+	end)
 	safe("AllianceService.SetOpen", function()
 		AllianceService.SetOpen(true)
 	end)
 	safe("ExtractionService.SetOpen", function()
 		ExtractionService.SetOpen(true)
-	end)
-	safe("CaptureFlagService.SetOpen", function()
-		CaptureFlagService.SetOpen(true)
 	end)
 	safe("RecruitmentService.SetOpen", function()
 		RecruitmentService.SetOpen(true)
@@ -668,6 +717,12 @@ function SessionService.Wipe()
 		return
 	end
 	setState("Wipe")
+	safe("DistrictService.Reset", function()
+		DistrictService.Reset()
+	end)
+	safe("MatchService.Reset", function()
+		MatchService.Reset()
+	end)
 	safe("clearRuntime", clearRuntime)
 	safe("GroupService.Reset", function()
 		GroupService.Reset()
@@ -723,6 +778,9 @@ function SessionService.Wipe()
 	table.clear(fled)
 	safe("VictoryService.Reset", function()
 		VictoryService.Reset()
+	end)
+	safe("ChestService.Reset", function()
+		ChestService.Reset()
 	end)
 	safe("LootService.Reset", function()
 		LootService.Reset()

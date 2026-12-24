@@ -1,149 +1,121 @@
 --!strict
--- SurvivalHUD (M8): health, hunger and thirst bars plus Eat [F] / Drink [G] in a compact fantasy
--- vitals panel on the left. Display and request only: values come from the Humanoid and
--- server-set Player attributes.
+-- SurvivalHUD: health (with the worn armor) and stamina above the hotbar, and three survival buttons left of it.
+-- Eat [F] and Drink [G] are the hunger and thirst meters at the same time: the colour sinks as you get hungry
+-- and the button blinks when it is time to use it. Bandage [J] heals and shows only while you have one; [K] bandages a teammate (Medic).
+-- Display and request only: values come from the Humanoid and server-set Player attributes.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local ArmorConfig = require(ReplicatedStorage.Shared.ArmorConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClassController = require(script.Parent.ClassController)
+local HudKit = require(script.Parent.HudKit)
 local InventoryController = require(script.Parent.InventoryController)
+local ItemIcon = require(script.Parent.ItemIcon)
 local PhaseController = require(script.Parent.PhaseController)
 local UIKit = require(script.Parent.UIKit)
 
-local make = UIKit.make
-local makeLabel = UIKit.makeLabel
-
-local PANEL_W = 216
-local BAR_HEIGHT = 18
-local BUTTON_H = 38
-local MESSAGE_DURATION = 2
+local LOW = 0.3 -- share below which a meter blinks
+local HEALTH = Color3.fromRGB(214, 62, 74)
+local HUNGER = Color3.fromRGB(214, 132, 52)
+local THIRST = Color3.fromRGB(52, 128, 220)
+local STAMINA = Color3.fromRGB(240, 206, 96)
 
 local player = Players.LocalPlayer
 
 local root: any
-local messageLabel: any
-local consumeRemote: RemoteEvent
-local messageUntil = 0
-local bars: { [string]: { fill: any, label: any } } = {}
+local health: any
+local stamina: any
+local armorChip: any
 local buttons: { [string]: any } = {}
+local shown: { [string]: any } = {} -- last drawn values: the loop runs every frame
 
 local SurvivalHUD = {}
 
-local BAR_COLORS: { [string]: Color3 } = {
-	health = Color3.fromRGB(226, 86, 96),
-	hunger = Color3.fromRGB(232, 156, 82),
-	thirst = Color3.fromRGB(76, 150, 240),
-	stamina = Color3.fromRGB(66, 214, 186),
-}
-
-local function makeBar(key: string, order: number)
-	local base = BAR_COLORS[key] or UIKit.COLOR_ACCENT
-	local back = make("Frame", {
-		Position = UDim2.fromOffset(10, 9 + (order - 1) * (BAR_HEIGHT + 4)),
-		Size = UDim2.new(1, -20, 0, BAR_HEIGHT),
-		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
-		BorderSizePixel = 0,
-	}, root.Vitals)
-	UIKit.corner(back, 7)
-	UIKit.stroke(back, UIKit.COLOR_EDGE, 1, 0.45)
-	local fill = make("Frame", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BorderSizePixel = 0,
-	}, back)
-	UIKit.corner(fill, 7)
-	UIKit.gradient(
-		fill,
-		base:Lerp(Color3.new(1, 1, 1), 0.32),
-		base:Lerp(Color3.new(0, 0, 0), 0.12),
-		90
-	)
-	local label = makeLabel("", back, {
-		Position = UDim2.fromOffset(8, 0),
-		Size = UDim2.new(1, -16, 1, 0),
-		Font = UIKit.FONT_STRONG,
-		TextColor3 = Color3.fromRGB(255, 252, 244),
-		TextStrokeColor3 = Color3.fromRGB(10, 12, 22),
-		TextStrokeTransparency = 0.35,
-		TextSize = 12,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 2,
-	})
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 8 }, label)
-	bars[key] = { fill = fill, label = label }
+local function changed(key: string, value: any): boolean
+	if shown[key] == value then
+		return false
+	end
+	shown[key] = value
+	return true
 end
 
-local lastBar: { [string]: string } = {}
-
-local function setBar(key: string, value: number, maximum: number)
-	-- Called every Heartbeat: only touch the GUI when the displayed numbers change.
-	local signature = `{math.ceil(value)}/{maximum}`
-	if lastBar[key] == signature then
-		return
+local function meter(id: string, value: any, maximum: number)
+	local share = if type(value) == "number" then math.clamp(value / maximum, 0, 1) else 1
+	local button = buttons[id]
+	if changed(id, share) then
+		button.Fill.Size = UDim2.fromScale(1, share)
 	end
-	lastBar[key] = signature
-	local bar = bars[key]
-	bar.fill.Size = UDim2.fromScale(math.clamp(value / maximum, 0, 1), 1)
-	bar.label.Text = `{Locale.get("survival." .. key)} {math.ceil(value)}`
+	local alarm = share <= LOW and math.floor(os.clock() * 2.5) % 2 == 0
+	if changed(id .. "alarm", alarm) then
+		button.BackgroundColor3 = if alarm then UIKit.COLOR_DANGER else UIKit.COLOR_PANEL
+	end
 end
 
 local function render()
 	local hunger = player:GetAttribute("Hunger")
-	local thirst = player:GetAttribute("Thirst")
-	local stamina = player:GetAttribute("Stamina")
-	local show = PhaseController.GetSessionState() == "InSession"
-		and type(hunger) == "number"
-		and type(thirst) == "number"
-	root.Visible = show
+	local show = PhaseController.GetSessionState() == "InSession" and type(hunger) == "number"
+	if changed("show", show) then
+		root.Visible = show
+	end
 	if not show then
 		return
 	end
+	meter("Food", hunger, GameConfig.Survival.MaxHunger)
+	meter("Water", player:GetAttribute("Thirst"), GameConfig.Survival.MaxThirst)
+
 	local character = player.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-	setBar(
-		"health",
-		if humanoid then humanoid.Health else 0,
-		if humanoid then humanoid.MaxHealth else 100
-	)
-	setBar("hunger", hunger :: number, GameConfig.Survival.MaxHunger)
-	setBar("thirst", thirst :: number, GameConfig.Survival.MaxThirst)
-	setBar(
-		"stamina",
-		if type(stamina) == "number" then stamina else GameConfig.Movement.Stamina.Max,
-		GameConfig.Movement.Stamina.Max
-	)
-	if messageLabel.Visible and os.clock() >= messageUntil then
-		messageLabel.Visible = false
+	local now = if humanoid then math.ceil(humanoid.Health) else 0
+	local full = if humanoid then humanoid.MaxHealth else 100
+	if changed("health", now) then
+		health.fill.Size = UDim2.fromScale(math.clamp(now / full, 0, 1), 1)
+		health.label.Text = `{now} / {full}`
+	end
+	local breath = player:GetAttribute("Stamina")
+	local share = if type(breath) == "number"
+		then math.clamp(breath / GameConfig.Movement.Stamina.Max, 0, 1)
+		else 1
+	if changed("stamina", share) then
+		stamina.Size = UDim2.fromScale(share, 1)
+		stamina.Parent.Visible = share < 1
 	end
 end
 
-local function renderButtons()
-	local inventory = InventoryController.GetState()
+local function renderBag()
+	local state = InventoryController.GetState()
 	local counts: { [string]: number } = { Food = 0, Water = 0, Bandage = 0 }
-	for _, list in { inventory.slots, inventory.hotbar } do
-		for _, stack in list do
-			if type(stack) == "table" and counts[stack.id] ~= nil then
-				counts[stack.id] += stack.qty
-			end
+	for _, stack in state.slots do
+		if stack and counts[stack.id] then
+			counts[stack.id] += stack.qty
 		end
 	end
-	buttons.Food.Text = string.upper(`{Locale.get("survival.eat")} [F] x{counts.Food}`)
-	buttons.Water.Text = string.upper(`{Locale.get("survival.drink")} [G] x{counts.Water}`)
-	buttons.Bandage.Text = string.upper(`{Locale.get("survival.bandage")} [J] x{counts.Bandage}`)
-	buttons.BandageAlly.Text = string.upper(`{Locale.get("survival.bandageAlly")} [K]`)
+	for id, count in counts do
+		buttons[id].Count.Text = tostring(count)
+		buttons[id].Icon.ImageTransparency = if count > 0 then 0 else 0.6
+	end
+	buttons.Bandage.Visible = counts.Bandage > 0
 	buttons.BandageAlly.Visible = ClassController.Modifier("BandageAlly") >= 1
+
+	local armor = state.armor
+	local spec = if armor then ArmorConfig.Get(armor.id) else nil
+	armorChip.Visible = spec ~= nil
+	health.back.Size = UDim2.new(1, if spec then -78 else 0, 0, 20)
+	if armor and spec then
+		ItemIcon.set(armorChip.Icon, armor.id)
+		armorChip.Value.Text = `{math.round(spec.Reduction * 100)}%`
+	end
 end
 
 local function consume(itemId: string)
 	if root.Visible then
-		consumeRemote:FireServer(itemId)
+		Remotes.get("ConsumeItem"):FireServer(itemId)
 	end
 end
 
@@ -152,20 +124,21 @@ local function bandageAlly()
 	if not root.Visible or ClassController.Modifier("BandageAlly") < 1 then
 		return
 	end
-	local own = player.Character
-		and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not own then
+	local character = player.Character
+	local own = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not own or not own:IsA("BasePart") then
 		return
 	end
 	local best: Player? = nil
 	local bestDistance = GameConfig.Survival.BandageRange
 	for _, other in Players:GetPlayers() do
-		local character = other.Character
-		local part = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local body = other.Character
+		local part = if body then body:FindFirstChild("HumanoidRootPart") else nil
+		local humanoid = if body then body:FindFirstChildOfClass("Humanoid") else nil
 		if
 			other ~= player
 			and part
+			and part:IsA("BasePart")
 			and humanoid
 			and humanoid.Health > 0
 			and humanoid.Health < humanoid.MaxHealth
@@ -181,121 +154,107 @@ local function bandageAlly()
 	end
 end
 
-local function makeButton(itemId: string, col: number, row: number)
-	local button = make("TextButton", {
-		Position = UDim2.fromOffset(col * (PANEL_W / 2 + 2), 108 + row * (BUTTON_H + 4)),
-		Size = UDim2.new(0.5, -2, 0, BUTTON_H),
-		BackgroundColor3 = UIKit.COLOR_CARD,
-		BackgroundTransparency = 0.04,
-		BorderSizePixel = 0,
-		Font = UIKit.FONT_TITLE,
-		TextColor3 = UIKit.COLOR_TEXT,
-		TextScaled = true,
-		AutoButtonColor = false,
-		Text = "",
-	}, root)
-	UIKit.corner(button, 10)
-	UIKit.stroke(button, UIKit.COLOR_EDGE, 1, 0.25)
-	local gloss = make("Frame", {
-		Position = UDim2.fromOffset(2, 2),
-		Size = UDim2.new(1, -4, 0, math.floor(BUTTON_H * 0.42)),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-		BackgroundTransparency = 0.94,
-		BorderSizePixel = 0,
-		Active = false,
-	}, button)
-	UIKit.corner(gloss, 8)
-	UIKit.hover(button, UIKit.COLOR_CARD, UIKit.COLOR_CARD_HOVER, UIKit.COLOR_ACCENT_SOFT)
-	make("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 8 }, button)
-	button.Activated:Connect(function()
-		if itemId == "BandageAlly" then
-			bandageAlly()
-		else
-			consume(itemId)
-		end
-	end)
-	buttons[itemId] = button
-end
-
 local function build()
-	local gui = make("ScreenGui", {
+	local gui = UIKit.make("ScreenGui", {
 		Name = "RAXSurvival",
 		ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 4,
 	}, nil)
 	UIKit.applyScale(gui)
-	root = make("Frame", {
-		Name = "VitalsRoot",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 10, 0.45, 0),
-		Size = UDim2.fromOffset(PANEL_W, 210),
+	root = UIKit.make("Frame", {
+		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Visible = false,
 	}, gui)
 
-	-- Vitals card: dark glass plaque with a gold hairline and four gradient bars.
-	local vitals = make("Frame", {
+	local vitals = UIKit.make("Frame", {
 		Name = "Vitals",
-		Size = UDim2.fromOffset(PANEL_W, 100),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -HudKit.VITALS_Y),
+		Size = UDim2.fromOffset(HudKit.BAR_W, 32),
+		BackgroundTransparency = 1,
+	}, root)
+	health = UIKit.bar(vitals, HEALTH, { Size = UDim2.new(1, 0, 0, 20) })
+	health.back.BackgroundTransparency = 0.15
+	health.label.Font = UIKit.FONT_STRONG
+	health.label.TextXAlignment = Enum.TextXAlignment.Center
+	local staminaBack = UIKit.make("Frame", {
+		Position = UDim2.fromOffset(0, 25),
+		Size = UDim2.new(1, 0, 0, 5),
+		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+	}, vitals)
+	UIKit.corner(staminaBack, 3)
+	stamina = UIKit.make("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = STAMINA,
+		BorderSizePixel = 0,
+	}, staminaBack)
+	UIKit.corner(stamina, 3)
+
+	armorChip = UIKit.make("Frame", {
+		Name = "Armor",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, -4),
+		Size = UDim2.fromOffset(72, 26),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BackgroundTransparency = 0.1,
 		BorderSizePixel = 0,
-	}, root)
-	UIKit.corner(vitals, 12)
-	UIKit.goldStroke(vitals, 1.2, 0.35)
-	local sheen = make("Frame", {
-		Position = UDim2.fromOffset(2, 2),
-		Size = UDim2.new(1, -4, 0, 20),
-		BackgroundColor3 = Color3.fromRGB(160, 190, 255),
-		BackgroundTransparency = 0.94,
-		BorderSizePixel = 0,
-		Active = false,
-	}, vitals)
-	UIKit.corner(sheen, 9)
-	makeBar("health", 1)
-	makeBar("hunger", 2)
-	makeBar("thirst", 3)
-	makeBar("stamina", 4)
-
-	makeButton("Food", 0, 0)
-	makeButton("Water", 1, 0)
-	makeButton("Bandage", 0, 1)
-	makeButton("BandageAlly", 1, 1)
-
-	messageLabel = makeLabel("", root, {
-		Position = UDim2.fromOffset(0, 192),
-		Size = UDim2.fromOffset(PANEL_W, 24),
-		Font = UIKit.FONT_BODY,
-		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextSize = 12,
-		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
-		BackgroundTransparency = 0.15,
 		Visible = false,
+	}, vitals)
+	UIKit.corner(armorChip, UIKit.RADIUS_PILL)
+	UIKit.goldStroke(armorChip, 1, 0.3)
+	ItemIcon.new(armorChip, {
+		Position = UDim2.fromOffset(3, 1),
+		Size = UDim2.fromOffset(26, 24),
 	})
-	UIKit.corner(messageLabel, 12)
-	UIKit.stroke(messageLabel, UIKit.COLOR_TRIM, 1, 0.5)
-	UIKit.make("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 8 }, messageLabel)
+	UIKit.make("TextLabel", {
+		Name = "Value",
+		Text = "",
+		Position = UDim2.fromOffset(28, 0),
+		Size = UDim2.new(1, -34, 1, 0),
+		BackgroundTransparency = 1,
+		Font = UIKit.FONT_STRONG,
+		TextSize = 14,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+	}, armorChip)
+
+	for index, spec in
+		{
+			{ Id = "Food", Key = "F", Color = HUNGER },
+			{ Id = "Water", Key = "G", Color = THIRST },
+			{ Id = "Bandage", Key = "J" },
+		} :: { { Id: string, Key: string, Color: Color3? } }
+	do
+		local button = HudKit.button(root, spec.Id, spec.Id, spec.Key, function()
+			consume(spec.Id)
+		end)
+		HudKit.place(button, "left", index - 1)
+		if spec.Color then
+			button.Fill.BackgroundColor3 = spec.Color
+			button.Fill.Size = UDim2.fromScale(1, 1)
+		end
+		buttons[spec.Id] = button
+	end
+	local ally = HudKit.button(root, "BandageAlly", "MedicalSupply", "K", bandageAlly)
+	HudKit.place(ally, "left", 3)
+	ally.Visible = false
+	buttons.BandageAlly = ally
 
 	gui.Parent = player:WaitForChild("PlayerGui")
 end
 
 function SurvivalHUD.Start()
-	consumeRemote = Remotes.get("ConsumeItem")
-	local resultRemote = Remotes.get("ConsumeResult")
 	build()
-
-	InventoryController.Changed:Connect(renderButtons)
-	ClassController.Changed:Connect(renderButtons)
-	resultRemote.OnClientEvent:Connect(function(payload: Types.ConsumeResultPayload)
+	InventoryController.Changed:Connect(renderBag)
+	ClassController.Changed:Connect(renderBag)
+	Remotes.get("ConsumeResult").OnClientEvent:Connect(function(payload: Types.ConsumeResultPayload)
 		local key = if payload.ok
 			then "survival.ok." .. payload.itemId
 			else "survival.err." .. (payload.reason or "NotAlive")
-		messageLabel.Text = Locale.get(key)
-		messageLabel.Visible = true
-		messageUntil = os.clock() + MESSAGE_DURATION
+		HudKit.message(Locale.get(key), not payload.ok)
 	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if processed then
@@ -312,7 +271,7 @@ function SurvivalHUD.Start()
 		end
 	end)
 	RunService.Heartbeat:Connect(render)
-	renderButtons()
+	renderBag()
 end
 
 return SurvivalHUD

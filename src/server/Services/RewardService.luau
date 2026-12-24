@@ -272,22 +272,26 @@ function RewardService.GetLog(userId: number?): { LogEntry }
 	return out
 end
 
--- Paid to every participant still connected when the session ends. The id carries the session id, so a
--- second Ended for the same session (or the same player twice) can never pay twice.
-local function onSessionEnded(_reason: string)
+-- Paid once per session to a participant who is there when the session ends or when their team loses. The id carries the
+-- session id, so a second signal for the same session can never pay twice.
+local function payFinish(player: Player)
 	local sessionId = SessionService.GetSessionId()
 	local endCoins = LiveOpsService.GetTunable("Rewards.SessionEndCoins", CONFIG.SessionEndCoins)
-	if not sessionId or endCoins <= 0 then
+	if sessionId and endCoins > 0 and GroupService.GetGroupOf(player) then
+		RewardService.Grant(player, {
+			rewardId = "SessionEnd:" .. sessionId,
+			source = "SessionEnd",
+			coins = endCoins,
+		})
+	end
+end
+
+local function onSessionEnded(_reason: string)
+	if not SessionService.GetSessionId() then
 		return
 	end
 	for _, player in Players:GetPlayers() do
-		if GroupService.GetGroupOf(player) then
-			RewardService.Grant(player, {
-				rewardId = "SessionEnd:" .. sessionId,
-				source = "SessionEnd",
-				coins = endCoins,
-			})
-		end
+		payFinish(player)
 	end
 	task.spawn(ProgressionService.FlushAll) -- GDD 15.3: save at the end of the session
 end
@@ -296,6 +300,7 @@ function RewardService.Init() end
 
 function RewardService.Start()
 	SessionService.Ended:Connect(onSessionEnded)
+	SessionService.Eliminated:Connect(payFinish)
 end
 
 return RewardService

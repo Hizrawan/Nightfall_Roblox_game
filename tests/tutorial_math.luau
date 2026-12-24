@@ -31,7 +31,7 @@ do
 		print("  " .. problem)
 	end
 	check("shipped steps are valid", #problems == 0)
-	check("there are 5 steps (gather, craft, claim, build, night)", #STEPS == 5)
+	check("there are 4 steps (gather, craft, build, night)", #STEPS == 4)
 	check(
 		"ById matches Steps",
 		TutorialConfig.ById.Craft ~= nil and TutorialConfig.ById.Night ~= nil
@@ -140,10 +140,9 @@ do
 	changed, finished = TutorialMath.Advance(second, STEPS, "Night", 1, MAX)
 	check("surviving a night finishes the night step", changed and finished[1] == "Night")
 
+	check("not all done yet (craft missing)", not TutorialMath.AllDone(run, STEPS))
 	TutorialMath.Advance(run, STEPS, "Craft", 1, MAX)
-	check("not all done yet (claim missing)", not TutorialMath.AllDone(run, STEPS))
-	TutorialMath.Advance(run, STEPS, "Claim", 1, MAX)
-	check("all done", TutorialMath.AllDone(run, STEPS) and TutorialMath.DoneCount(run, STEPS) == 5)
+	check("all done", TutorialMath.AllDone(run, STEPS) and TutorialMath.DoneCount(run, STEPS) == 4)
 end
 
 -- Bad amounts ------------------------------------------------------------------------------------------------------
@@ -168,7 +167,7 @@ end
 do
 	local run = TutorialMath.NewRun()
 	TutorialMath.Advance(run, STEPS, "Gather", 5, MAX)
-	TutorialMath.Advance(run, STEPS, "Claim", 1, MAX)
+	TutorialMath.Advance(run, STEPS, "Piece", 1, MAX)
 	local payload = TutorialMath.Snapshot(run, STEPS, "Active")
 	check("payload: state Active", payload.state == "Active")
 	check("payload: firstTime defaults to false", payload.firstTime == false)

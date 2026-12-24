@@ -96,7 +96,7 @@ function ScoutMarkers.Start()
 						local distance = (node:GetPivot().Position - origin).Magnitude
 						local nodeType = node:GetAttribute("NodeType")
 						if lootRadius > 0 and distance <= lootRadius and isRare(nodeType) then
-							mark(node, `LANGKA {nodeType}`, UIKit.COLOR_DAY, seen)
+							mark(node, `Langka {nodeType}`, UIKit.COLOR_DAY, seen)
 						elseif distance <= nodeRadius then
 							mark(node, tostring(nodeType), UIKit.COLOR_TEXT, seen)
 						end

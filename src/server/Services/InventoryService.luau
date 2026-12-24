@@ -3,8 +3,8 @@
 -- mutations. Every operation is synchronous (no yields), so two operations can never
 -- interleave. Inventories live in server memory keyed by UserId and are wiped with the session
 -- (Reset); they survive a player leaving so a reconnect inside the session keeps its items.
--- Resources only use bag slots; tools prefer the hotbar. Not yet implemented: the InventoryMove
--- and InventoryDrop remotes (drop needs LootService, M9; moving needs the inventory UI, M17).
+-- Resources only use bag slots; tools prefer the hotbar; the first suit of armor goes straight on.
+-- EquipFromBag moves a tool to the hotbar or swaps armor. Not implemented: dropping items.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,6 +28,7 @@ local flushPending: { [number]: boolean } = {}
 local changedRemote: RemoteEvent
 local requestRemote: RemoteEvent
 local selectRemote: RemoteEvent
+local equipRemote: RemoteEvent
 local snapshotLimiter = RateLimiter.new(5, 10)
 local selectLimiter = RateLimiter.new(10, 5)
 
@@ -121,6 +122,9 @@ local function toPayload(player: Player): Types.InventoryPayload
 		slots = slots,
 		hotbar = hotbar,
 		selected = equippedIndex(player.UserId, inv),
+		armor = if inv.armor
+			then { id = inv.armor.id, qty = 1, durability = inv.armor.durability }
+			else false,
 	}
 end
 
@@ -135,6 +139,11 @@ local function markDirty(player: Player)
 	task.defer(function()
 		flushPending[userId] = nil
 		if player.Parent == Players then
+			-- Everybody sees what is in this player's hand (CombatAnim).
+			local held = selectedRef(player)
+			player:SetAttribute("HeldItem", if held then held.id else nil)
+			local armor = inventoryOf(player).armor
+			player:SetAttribute("Armor", if armor then armor.id else nil) -- ArmorService shows it
 			changedRemote:FireClient(player, toPayload(player))
 		end
 	end)
@@ -155,10 +164,12 @@ local function roomFor(inv: Types.InventoryData, def: ItemConfig.ItemDef): numbe
 		return room
 	end
 	-- Non-stackable: one per empty slot, hotbar and bag.
-	local room = 0
-	for index = 1, HOTBAR_SLOTS do
-		if inv.hotbar[index] == nil then
-			room += 1
+	local room = if def.Kind == "Armor" and not inv.armor then 1 else 0
+	if def.Kind ~= "Armor" then
+		for index = 1, HOTBAR_SLOTS do
+			if inv.hotbar[index] == nil then
+				room += 1
+			end
 		end
 	end
 	for index = 1, inv.capacity do
@@ -173,6 +184,7 @@ function InventoryService.Init()
 	changedRemote = Remotes.get("InventoryChanged")
 	requestRemote = Remotes.get("RequestInventory")
 	selectRemote = Remotes.get("HotbarSelect")
+	equipRemote = Remotes.get("EquipFromBag")
 end
 
 function InventoryService.Start()
@@ -209,6 +221,17 @@ function InventoryService.Start()
 		markDirty(player)
 	end)
 
+	equipRemote.OnServerEvent:Connect(function(player: Player, index: unknown)
+		if
+			typeof(index) ~= "number"
+			or index ~= math.floor(index)
+			or not selectLimiter:check(player)
+		then
+			return
+		end
+		InventoryService.EquipFromBag(player, index)
+	end)
+
 	Players.PlayerRemoving:Connect(function(player: Player)
 		snapshotLimiter:clear(player)
 		selectLimiter:clear(player)
@@ -231,6 +254,32 @@ function InventoryService.CanAdd(player: Player, itemId: string, qty: number): b
 		return false
 	end
 	return roomFor(inventoryOf(player), def) >= qty
+end
+
+-- One non-stackable item into the first free place: armor on the body, then the bag; tools and weapons in the
+-- hotbar, then the bag; things to put down in the bag, then the hotbar.
+local function placeSingle(
+	inv: Types.InventoryData,
+	def: ItemConfig.ItemDef,
+	durability: number?
+): boolean
+	local stack: Types.ItemStack = { id = def.Id, qty = 1, durability = durability }
+	local isArmor = def.Kind == "Armor"
+	if isArmor and not inv.armor then
+		inv.armor = stack
+		return true
+	end
+	for _, entry in listsOf(inv, def.Kind == "Tool" or def.Kind == "Weapon") do
+		if not (isArmor and entry.list == inv.hotbar) then
+			for index = 1, entry.size do
+				if entry.list[index] == nil then
+					entry.list[index] = stack
+					return true
+				end
+			end
+		end
+	end
+	return false
 end
 
 -- Adds as much as fits to `inv` and returns how many were added (0..qty). Pure data change:
@@ -261,13 +310,8 @@ local function addTo(inv: Types.InventoryData, def: ItemConfig.ItemDef, qty: num
 			end
 		end
 	else
-		for _, entry in listsOf(inv, true) do
-			for index = 1, entry.size do
-				if remaining > 0 and entry.list[index] == nil then
-					entry.list[index] = { id = def.Id, qty = 1, durability = def.MaxDurability }
-					remaining -= 1
-				end
-			end
+		while remaining > 0 and placeSingle(inv, def, def.MaxDurability) do
+			remaining -= 1
 		end
 	end
 
@@ -319,6 +363,10 @@ local function cloneInventory(inv: Types.InventoryData): Types.InventoryData
 		if stack then
 			copy.hotbar[index] = { id = stack.id, qty = stack.qty, durability = stack.durability }
 		end
+	end
+	local armor = inv.armor
+	if armor then
+		copy.armor = { id = armor.id, qty = 1, durability = armor.durability }
 	end
 	return copy
 end
@@ -533,6 +581,10 @@ function InventoryService.TakeAll(player: Player): { Types.ItemStack }
 			end
 		end
 	end
+	if inv.armor then
+		table.insert(taken, inv.armor)
+		inv.armor = nil
+	end
 	if #taken > 0 then
 		markDirty(player)
 	end
@@ -551,14 +603,7 @@ function InventoryService.AddStack(player: Player, stack: Types.ItemStack): numb
 	if def.StackSize > 1 then
 		moved = addTo(inv, def, stack.qty)
 	else
-		for _, entry in listsOf(inv, true) do
-			for index = 1, entry.size do
-				if moved == 0 and entry.list[index] == nil then
-					entry.list[index] = { id = stack.id, qty = 1, durability = stack.durability }
-					moved = 1
-				end
-			end
-		end
+		moved = if placeSingle(inv, def, stack.durability) then 1 else 0
 	end
 	stack.qty -= moved
 	if moved > 0 then
@@ -618,6 +663,74 @@ end
 -- Wears a hotbar item down; it breaks (disappears) at zero durability.
 function InventoryService.WearHotbar(player: Player, index: number, amount: number)
 	InventoryService.WearItem(player, "hotbar", index, amount)
+end
+
+-- Uses what lies in bag slot `index`: armor is swapped with the worn suit; a tool, weapon or anything else
+-- that lives in the hotbar takes the first free slot, or changes places with the held one. Index 0 takes the
+-- armor off. The index comes from the client, so everything is checked here.
+function InventoryService.EquipFromBag(player: Player, index: number): boolean
+	local inv = inventoryOf(player)
+	if index == 0 then
+		local worn = inv.armor
+		if not worn then
+			return false
+		end
+		for free = 1, inv.capacity do
+			if inv.slots[free] == nil then
+				inv.slots[free] = worn
+				inv.armor = nil
+				markDirty(player)
+				return true
+			end
+		end
+		return false
+	end
+	local stack = if index >= 1 and index <= inv.capacity then inv.slots[index] else nil
+	local def = if stack then ItemConfig.Get(stack.id) else nil
+	if not stack or not def then
+		return false
+	end
+	if def.Kind == "Armor" then
+		inv.slots[index] = inv.armor
+		inv.armor = stack
+		markDirty(player)
+		return true
+	end
+	if def.Kind ~= "Tool" and def.Kind ~= "Weapon" then
+		return false
+	end
+	local target = math.max(equippedIndex(player.UserId, inv), 1)
+	for free = 1, HOTBAR_SLOTS do
+		if inv.hotbar[free] == nil then
+			target = free
+			break
+		end
+	end
+	if not InventoryService.MoveItem(player, "slots", index, "hotbar", target) then
+		return false
+	end
+	selected[player.UserId] = target
+	return true
+end
+
+-- Item id of the worn armor, or nil.
+function InventoryService.GetArmorId(player: Player): string?
+	local armor = inventoryOf(player).armor
+	return if armor then armor.id else nil
+end
+
+-- One hit on the worn armor; it falls apart at zero.
+function InventoryService.WearArmor(player: Player, amount: number)
+	local inv = inventoryOf(player)
+	local armor = inv.armor
+	if not armor or armor.durability == nil then
+		return
+	end
+	armor.durability -= amount
+	if armor.durability <= 0 then
+		inv.armor = nil
+	end
+	markDirty(player)
 end
 
 function InventoryService.Clear(player: Player)

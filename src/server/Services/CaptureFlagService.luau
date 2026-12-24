@@ -1,11 +1,8 @@
 --!strict
--- CaptureFlagService (M14, GDD 13.2, 19.3.15): the base flag of every active base can be stolen
--- during Raid Active and delivered to a neutral Capture Point.
--- Flow: Home -> (hostile holds the prompt) Carried -> (dies / leaves) Dropped -> (defender touches
--- it, or ReturnSeconds pass) Home. A carrier that stays CaptureSeconds inside a Capture Point
--- captures it: VictoryService records a "CTF" victory for the carrier's group, the target
--- group's base is Released, a Team is split into Solo groups, and every defeated player gets a
--- small starter kit (GDD 13.2, P-15). Everyone else keeps playing; nothing here ends the session.
+-- CaptureFlagService (docs/DISTRICTS.md): the flag of every district can be stolen during Raid Active and carried to
+-- the thief's own flag. That ends the match for the team that lost it (MatchService.Defeat).
+-- Flow: Home -> (hostile holds the prompt) Carried -> (goes down / leaves) Dropped -> (defender touches
+-- it, or ReturnSeconds pass) Home. A carrier that stays CaptureSeconds next to their own flag captures it.
 -- State: one Flag per active base (FlagData in Types), kept in server memory only. The Home flag
 -- IS the BaseService flag Model (its Cloth is hidden while the flag is away); a Dropped flag is a
 -- separate Model under Workspace/Runtime/CaptureFlags.
@@ -34,8 +31,8 @@ local Services = ServerScriptService.Services
 local BaseService = require(Services.BaseService)
 local CombatService = require(Services.CombatService)
 local GroupService = require(Services.GroupService)
-local InventoryService = require(Services.InventoryService)
 local PhaseService = require(Services.PhaseService)
+local MatchService = require(Services.MatchService)
 local VictoryService = require(Services.VictoryService)
 
 local CONFIG = GameConfig.CaptureFlag
@@ -53,7 +50,7 @@ type Flag = {
 	carrierMarker: BillboardGui?,
 	carrierPos: Vector3?,
 	captureSince: number?,
-	progress: number?, -- 0..1 while the carrier stands in a Capture Point
+	progress: number?, -- 0..1 while the carrier stands next to their own flag
 }
 
 local CaptureFlagService = {}
@@ -66,7 +63,6 @@ CaptureFlagService.Captured = Signal.new()
 local flags: { [string]: Flag } = {} -- flagId (= baseId) -> flag
 local carrying: { [Player]: string } = {} -- carrier -> flagId
 local lastTrigger: { [Player]: number } = {}
-local capturePoints: { Vector3 } = {}
 local open = false
 local folder: Folder? = nil
 local remote: RemoteEvent
@@ -146,10 +142,17 @@ end
 local function sendTo(player: Player, event: Types.FlagEvent?)
 	local carriedId = carrying[player]
 	local carried = if carriedId then flags[carriedId] else nil
+	-- Where the carrier has to go: next to their own flag.
+	local home: { Vector3 } = {}
+	local group = GroupService.GetGroupOf(player)
+	local base = if group then BaseService.GetBaseOf(group) else nil
+	if base then
+		table.insert(home, base.claimPosition)
+	end
 	local payload: Types.FlagUpdatePayload = {
 		flags = buildFlagInfos(player),
-		capturePoints = capturePoints,
-		captureRadius = CONFIG.CapturePointRadius,
+		capturePoints = home,
+		captureRadius = CONFIG.CaptureRadius,
 		carrying = carriedId,
 		captureProgress = if carried then carried.progress else nil,
 		event = event,
@@ -193,7 +196,7 @@ local function makeLabel(text: string, adornee: Instance, offset: Vector3): Bill
 	label.BackgroundTransparency = 1
 	label.Text = text
 	label.TextScaled = true
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.BuilderSansBold
 	label.TextColor3 = Color3.fromRGB(255, 215, 90)
 	label.TextStrokeTransparency = 0.4
 	label.Parent = gui
@@ -382,8 +385,11 @@ local function pickup(flag: Flag, player: Player): string?
 	if group.id == flag.data.ownerGroupId then
 		return "OwnFlag"
 	end
-	if carrying[player] ~= nil then
+	if carrying[player] ~= nil or player:GetAttribute("Carrying") ~= nil then
 		return "AlreadyCarrying"
+	end
+	if player:GetAttribute("Allied") == true then
+		return "Truce"
 	end
 	if flag.data.state == "Carried" then
 		return "NotAvailable"
@@ -480,10 +486,6 @@ local function capture(flag: Flag, carrier: Player)
 		then table.clone(attackerGroup.members)
 		else { carrier.UserId }
 	local defenderIds: { number } = if targetGroup then table.clone(targetGroup.members) else {}
-	local defenders: { Player } = if targetGroup
-		then GroupService.GetMemberPlayers(targetGroup)
-		else {}
-	local baseId = flag.baseId
 
 	ActionAnim.Player(carrier, "Capture")
 	removeFlag(flag) -- also frees the carrier
@@ -492,21 +494,10 @@ local function capture(flag: Flag, carrier: Player)
 		attackerIds,
 		{ winnerName = attackerName, targetName = targetName }
 	)
-	-- Release first: it still needs the owner group to notify its members.
-	BaseService.ReleaseBase(baseId, "Captured")
-	if targetGroup then
-		GroupService.SplitToSolos(targetGroup)
-	end
-	local kit = CONFIG.DefeatKit :: { [string]: number }
-	for _, player in defenders do
-		for itemId, qty in kit do
-			InventoryService.AddItem(player, itemId, qty)
-		end
-	end
-	CaptureFlagService.Captured:Fire(attackerIds, defenderIds, targetName)
 	broadcast({ kind = "Captured", actor = attackerName, owner = targetName, target = targetName })
-	for _, player in defenders do
-		sendTo(player, { kind = "Defeated" })
+	CaptureFlagService.Captured:Fire(attackerIds, defenderIds, targetName)
+	if targetGroup then
+		MatchService.Defeat(targetGroup, "Flag", attackerName)
 	end
 end
 
@@ -541,13 +532,11 @@ local function tickCarried(flag: Flag, raid: boolean)
 		return
 	end
 
-	local inside = false
-	for _, point in capturePoints do
-		if flatDistance(position, point) <= CONFIG.CapturePointRadius then
-			inside = true
-			break
-		end
-	end
+	-- Home with it: next to the carrier's own flag.
+	local group = GroupService.GetGroupOf(carrier)
+	local base = if group then BaseService.GetBaseOf(group) else nil
+	local inside = base ~= nil
+		and flatDistance(position, base.claimPosition) <= CONFIG.CaptureRadius
 	if inside then
 		local since = flag.captureSince or now()
 		flag.captureSince = since
@@ -717,60 +706,6 @@ local function onPlayerRemoving(player: Player)
 	lastTrigger[player] = nil
 end
 
--- Capture Points (neutral zones from WorldConfig) --------------------------------------------
-
-local function buildCapturePoints()
-	table.clear(capturePoints)
-	for _, zone in WorldConfig.Zones do
-		if zone.Kind ~= "CapturePoint" then
-			continue
-		end
-		local x, z = zone.Center.X, zone.Center.Y
-		local hit = GroundProbe.Cast(x, z)
-		local y = if hit then hit.Position.Y else 10
-		local centre = Vector3.new(x, y, z)
-		table.insert(capturePoints, centre)
-
-		local model = Instance.new("Model")
-		model.Name = "CapturePoint"
-		local radius = CONFIG.CapturePointRadius
-
-		local ring = Instance.new("Part")
-		ring.Name = "Ring"
-		ring.Shape = Enum.PartType.Cylinder
-		ring.Size = Vector3.new(0.4, radius * 2, radius * 2)
-		ring.CFrame = CFrame.new(centre + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-		ring.Color = zone.Color
-		ring.Material = Enum.Material.Neon
-		ring.Transparency = 0.85
-		ring.Anchored = true
-		ring.CanCollide = false
-		ring.CanTouch = false
-		ring.CanQuery = false
-		ring.Parent = model
-
-		local beacon = Instance.new("Part")
-		beacon.Name = "Beacon"
-		beacon.Size = Vector3.new(2, 60, 2)
-		beacon.CFrame = CFrame.new(centre + Vector3.new(0, 30, 0))
-		beacon.Color = zone.Color
-		beacon.Material = Enum.Material.Neon
-		beacon.Transparency = 0.5
-		beacon.Anchored = true
-		beacon.CanCollide = false
-		beacon.CanTouch = false
-		beacon.CanQuery = false
-		beacon.Parent = model
-
-		local sign = makeLabel(Locale.get("ctf.capturePoint"), beacon, Vector3.new(0, 34, 0))
-		sign.Parent = beacon
-
-		model:SetAttribute("IslandId", WorldConfig.IslandId)
-		CollectionService:AddTag(model, "CapturePoint")
-		model.Parent = getFolder()
-	end
-end
-
 -- Lifecycle / SessionService API ---------------------------------------------------------------
 
 function CaptureFlagService.Init()
@@ -799,9 +734,6 @@ function CaptureFlagService.SetOpen(isOpen: boolean)
 	end
 	open = isOpen
 	if isOpen then
-		if CONFIG.Enabled then
-			buildCapturePoints()
-		end
 		broadcast(nil)
 	else
 		-- Session over: free every carrier. Flags themselves go at the wipe.
@@ -834,7 +766,6 @@ function CaptureFlagService.Reset()
 	table.clear(flags)
 	table.clear(carrying)
 	table.clear(lastTrigger)
-	table.clear(capturePoints)
 	local existing = folder
 	if existing then
 		existing:Destroy()

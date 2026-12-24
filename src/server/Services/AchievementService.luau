@@ -96,7 +96,7 @@ local function checkStats(player: Player)
 			unlock(player, def.Id)
 		end
 	end
-	if stats.successfulEscapes > 0 and stats.ctfVictories > 0 and stats.surrenderVictories > 0 then
+	if stats.successfulEscapes > 0 and stats.ctfVictories > 0 then
 		unlock(player, "AllWays")
 	end
 end
@@ -124,7 +124,7 @@ local function poll(player: Player)
 	end
 	local visitedAll = true
 	for _, zone in WorldConfig.Zones do
-		if zone.Phase == 1 then
+		if zone.Kind == "District" then
 			local offset = Vector2.new(root.Position.X, root.Position.Z) - zone.Center
 			if offset.Magnitude <= zone.Radius then
 				track.zones[zone.Id] = true

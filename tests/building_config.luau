@@ -499,12 +499,11 @@ for _, id in { "Stairs", "Ramp" } do
 	local w = newWorld()
 	checkRule(`{id} needs base foundation`, def, cell(0, 0, 0, 0), w, false, "NeedFoundation")
 	addFoundation(w, 0, 0)
-	checkRule(`{id} needs landing floor`, def, cell(0, 0, 0, 0), w, false, "NeedUpperFloor")
+	checkRule(`{id} may come before the upper floor`, def, cell(0, 0, 0, 0), w, true)
 	-- Landing in +Z (dir 0) is cell (0, 1) on layer 1.
 	addFloor(w, 1, 0, 1)
 	checkRule(`{id} with landing floor ok`, def, cell(0, 0, 0, 0), w, true)
 	checkRule(`{id} at top layer rejected`, def, cell(0, 0, MAX_LAYERS - 1, 0), w, false, "TooHigh")
-	checkRule(`{id} landing floor on wrong side`, def, cell(0, 0, 0, 2), w, false, "NeedUpperFloor")
 	addFloor(w, 1, 0, 0)
 	checkRule(`{id} under its own upper floor blocked`, def, cell(0, 0, 0, 0), w, false, "Blocked")
 
@@ -518,28 +517,64 @@ for _, id in { "Stairs", "Ramp" } do
 	check(`{id} roof above cell blocked`, ok == false and reason == "Blocked")
 end
 do
-	-- Upper-storey stairs on a Floor at layer 1 need a Floor at layer 2 next to them.
+	-- Stairs carry the floor they arrive at, and only that one.
 	local w = newWorld()
-	addFoundation(w, 0, 0)
-	addFloor(w, 1, 0, 0)
+	for gz = 0, 3 do
+		addFoundation(w, 0, gz)
+	end
+	addFixture(w, 0, 0, 0, "Stairs", 0) -- rises +Z into (0, 1)
+	checkRule("floor at the top of the stairs ok", floorDef, cell(0, 1, 1), w, true)
+	checkRule("floor two cells on needs support", floorDef, cell(0, 2, 1), w, false, "NeedWall")
+	addFloor(w, 1, 0, 1)
+	checkRule("floor one cell past a held floor ok", floorDef, cell(0, 2, 1), w, true)
+	addFloor(w, 1, 0, 2)
+	checkRule("floor two cells past it hangs", floorDef, cell(0, 3, 1), w, false, "NeedWall")
+	local turned = newWorld()
+	addFoundation(turned, 0, 0)
+	addFoundation(turned, 0, 1)
+	addFixture(turned, 0, 0, 0, "Stairs", 2)
 	checkRule(
-		"upper stairs need layer-2 landing",
-		stairsDef,
-		cell(0, 0, 1, 1),
-		w,
+		"stairs that go the other way carry nothing",
+		floorDef,
+		cell(0, 1, 1),
+		turned,
 		false,
-		"NeedUpperFloor"
+		"NeedWall"
 	)
-	addFloor(w, 2, 1, 0)
-	checkRule("upper stairs with layer-2 landing ok", stairsDef, cell(0, 0, 1, 1), w, true)
-	checkRule(
-		"upper ramp landing on other side",
-		rampDef,
-		cell(0, 0, 1, 0),
-		w,
-		false,
-		"NeedUpperFloor"
+end
+do
+	-- Foundations line up with their neighbours when the ground allows it.
+	local top = BuildingConfig.FoundationTop
+	check("alone: just above the ground", math.abs(top(10, 11, {}) - 11.6) < 1e-6)
+	check("takes the height of a higher neighbour", top(10, 11, { 12 }) == 12)
+	check("never goes under the ground", math.abs(top(10, 11, { 10.5 }) - 11.6) < 1e-6)
+	check("a gap below means its own height", math.abs(top(9, 11, { 12.5 }) - 11.6) < 1e-6)
+	local _, steep = top(10, 13, {})
+	check("too steep", steep == "TooUneven")
+	local _, step = top(10, 10.5, { 14 })
+	check("too high a step", step == "TooUneven")
+end
+do
+	check(
+		"bar: every piece exists once",
+		(function()
+			local seen = {}
+			for _, id in BuildingConfig.Bar do
+				if seen[id] or not BuildingConfig.Get(id) then
+					return false
+				end
+				seen[id] = true
+			end
+			return true
+		end)()
 	)
+	for index = 1, 7 do
+		local cost = BuildingConfig.Get(BuildingConfig.Bar[index]).Cost
+		check(
+			`{BuildingConfig.Bar[index]} costs only wood`,
+			cost.Wood ~= nil and next(cost, "Wood") == nil and next(cost) == "Wood"
+		)
+	end
 end
 
 -- Fixtures -------------------------------------------------------------

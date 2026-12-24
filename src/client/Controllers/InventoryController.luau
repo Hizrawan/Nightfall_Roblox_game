@@ -8,7 +8,8 @@ local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 
-local state: Types.InventoryPayload = { capacity = 0, slots = {}, hotbar = {} }
+local state: Types.InventoryPayload =
+	{ capacity = 0, slots = {}, hotbar = {}, selected = 0, armor = false }
 
 local InventoryController = {}
 

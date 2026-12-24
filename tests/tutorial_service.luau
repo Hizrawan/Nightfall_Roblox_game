@@ -5,7 +5,7 @@
 --   lune run tests/tutorial_service
 -- Covers: progress only inside a session, any step order, the finishing reward paid once (Coins + kit, flag saved last),
 -- skip pays nothing, a finished / skipped player never restarts or is paid again (also on another server), retry after a
--- failed payment without paying twice, wildlife does not count, the base owner gets the Claim step, bad event amounts,
+-- failed payment without paying twice, wildlife does not count, bad event amounts,
 -- remote abuse (arguments, spam) and the Disabled switch.
 
 local process = require("@lune/process")
@@ -51,6 +51,7 @@ local function makeServer(jobId: string, backend, tutorial, liveops)
 	local control = { inSession = true, completed = {} }
 	local session = {
 		Ended = signalMock(),
+		Eliminated = signalMock(),
 		Wiped = signalMock(),
 		StateChanged = signalMock(),
 		GetState = function()
@@ -80,7 +81,6 @@ local function makeServer(jobId: string, backend, tutorial, liveops)
 		},
 		ResourceService = { Gathered = signalMock() },
 		CraftingService = { Crafted = signalMock() },
-		BaseService = { Claimed = signalMock() },
 		BuildingService = { PiecePlaced = signalMock() },
 		MonsterService = { MonsterKilled = signalMock() },
 		NightRecordService = { NightSurvived = signalMock() },
@@ -114,7 +114,7 @@ local function makeServer(jobId: string, backend, tutorial, liveops)
 	-- (The real ids and kinds were checked against src/shared/MonsterConfig.luau when this test was written.)
 	local monsterDefs = {
 		WildBoar = { Id = "WildBoar", Kind = "Animal" },
-		NightStalker = { Id = "NightStalker", Kind = "Monster" },
+		FeralLynx = { Id = "FeralLynx", Kind = "Monster" },
 	}
 	local server = Harness.newServer(jobId, backend, {
 		sharedModules = {
@@ -187,10 +187,6 @@ local function craft(server, player)
 	server.mocks.CraftingService.Crafted:Fire(player, "StoneAxe", "StoneAxe", 1)
 	settle()
 end
-local function claim(server, owner)
-	server.mocks.BaseService.Claimed:Fire({ permissions = { [owner.UserId] = "Owner" } })
-	settle()
-end
 local function build(server, player)
 	server.mocks.BuildingService.PiecePlaced:Fire("P1", "Foundation", "B1", player)
 	settle()
@@ -207,7 +203,6 @@ end
 local function finishAll(server, player)
 	gather(server, player, 5)
 	craft(server, player)
-	claim(server, player)
 	build(server, player)
 	night(server, player)
 end
@@ -242,8 +237,8 @@ do
 	local payload = lastTutorial(a, p)
 	check("new player: snapshot pushed at load", payload ~= nil and payload.state == "Active")
 	check(
-		"new player: 5 steps, none done",
-		payload ~= nil and #payload.steps == 5 and payload.doneCount == 0
+		"new player: 4 steps, none done",
+		payload ~= nil and #payload.steps == 4 and payload.doneCount == 0
 	)
 	check("new player: current step is 1", payload ~= nil and payload.current == 1)
 	check("new player: firstTime flag is true", payload ~= nil and payload.firstTime == true)
@@ -310,14 +305,14 @@ do
 
 	build(a, p) -- before craft: fine
 	payload = lastTutorial(a, p)
-	check("build before craft counts", payload.steps[4].done and not payload.steps[2].done)
+	check("build before craft counts", payload.steps[3].done and not payload.steps[2].done)
 
 	kill(a, p, "WildBoar")
-	check("a wild boar does not count", not lastTutorial(a, p).steps[5].done)
+	check("a wild boar does not count", not lastTutorial(a, p).steps[4].done)
 	kill(a, p, "NotAMonster")
-	check("an unknown monster id does not count", not lastTutorial(a, p).steps[5].done)
-	kill(a, p, "NightStalker")
-	check("a night monster kill finishes the night step", lastTutorial(a, p).steps[5].done)
+	check("an unknown monster id does not count", not lastTutorial(a, p).steps[4].done)
+	kill(a, p, "FeralLynx")
+	check("a night monster kill finishes the night step", lastTutorial(a, p).steps[4].done)
 
 	check(
 		"nothing paid before every step is done",
@@ -332,7 +327,6 @@ do
 	local p = joined(a, 1)
 	gather(a, p, 5)
 	craft(a, p)
-	claim(a, p)
 	build(a, p)
 	check("four steps: not finished", a.tutorial.GetState(p) == "Active" and coins(a, p) == 0)
 	night(a, p)
@@ -344,7 +338,7 @@ do
 	local payload = lastTutorial(a, p)
 	check(
 		"finish: final snapshot is Done with every step ticked",
-		payload.state == "Done" and payload.doneCount == 5
+		payload.state == "Done" and payload.doneCount == 4
 	)
 	check("finish: snapshot firstTime is cleared for non-active states", payload.firstTime == false)
 	check(
@@ -353,7 +347,7 @@ do
 	)
 	check(
 		"finish: telemetry lines",
-		eventCount(a, "tutorial_done") == 1 and eventCount(a, "tutorial_step") == 5
+		eventCount(a, "tutorial_done") == 1 and eventCount(a, "tutorial_step") == 4
 	)
 
 	local progressionStore = backend.stores["PlayerProgression_v1"]
@@ -402,10 +396,9 @@ do
 	end
 	gather(a, p, 5)
 	craft(a, p)
-	claim(a, p)
 	build(a, p)
 	a.mocks.NightRecordService.NightSurvived:Fire(p, 1)
-	a.mocks.MonsterService.MonsterKilled:Fire("NightStalker", p, nil)
+	a.mocks.MonsterService.MonsterKilled:Fire("FeralLynx", p, nil)
 	a.mocks.ResourceService.Gathered:Fire(p, "Tree", "Wood", 1)
 	check("burst: the guide ends Done", waitDone(a, p))
 	settle()
@@ -490,21 +483,25 @@ do
 	local b = makeServer("B", backend)
 	local q = joined(b, 1)
 	check("skip: next visit starts as Done", b.tutorial.GetState(q) == "Done")
-end
 
--- 6. Claim goes to the owner only -----------------------------------------------------------------------------------
-do
-	local backend = newBackend()
-	local a = makeServer("A", backend)
-	local owner = joined(a, 1)
-	local mate = joined(a, 2)
-	a.mocks.BaseService.Claimed:Fire({ permissions = { [1] = "Owner", [2] = "Builder" } })
+	-- replay: the steps run again, but nothing is paid, saved or announced
+	b.remotes.TutorialReplay.OnServerEvent:Fire(q)
 	settle()
-	check("claim: the owner gets the step", lastTutorial(a, owner).steps[3].done)
-	check("claim: a teammate does not", not lastTutorial(a, mate).steps[3].done)
-	a.mocks.BaseService.Claimed:Fire({ permissions = { [99] = "Owner" } }) -- offline owner: ignored, no error
-	settle()
-	check("claim: an unknown owner does no harm", #a.warnings == 0)
+	check("replay: runs again from the start", b.tutorial.GetState(q) == "Active")
+	check(
+		"replay: marked as practice",
+		lastTutorial(b, q).practice == true and lastTutorial(b, q).doneCount == 0
+	)
+	check("replay: a second request is refused while it runs", b.tutorial.Replay(q) == false)
+	finishAll(b, q)
+	check("replay: ends as Done", b.tutorial.GetState(q) == "Done")
+	check(
+		"replay: pays no Coins and no kit",
+		coins(b, q) == 0 and not b.cosmetics.Owns(q, "TagRookie")
+	)
+	check("replay: Completed does not fire", #b.completedEvents == 0)
+	b.tutorial.Replay(q)
+	check("replay: can be skipped", b.tutorial.Skip(q) and b.tutorial.GetState(q) == "Done")
 end
 
 -- 7. Failed payment: retry, never twice, never lost ------------------------------------------------------------------

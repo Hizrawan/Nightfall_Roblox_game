@@ -1,6 +1,6 @@
 --!strict
 -- CaptureFlagUI (M14): event banner, "your flag is away" alert, carrier panel with capture
--- progress, and Capture Point markers. Display only: the server owns every flag state.
+-- progress, and a marker on your own flag. Display only: the server owns every flag state.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -209,7 +209,7 @@ function CaptureFlagUI.Start()
 		local previous = latest
 		latest = payload
 		UIState.set("flags", payload)
-		if not previous or #previous.capturePoints ~= #payload.capturePoints then
+		if not previous or previous.capturePoints[1] ~= payload.capturePoints[1] then
 			buildMarkers(payload.capturePoints)
 		end
 		local event = payload.event
