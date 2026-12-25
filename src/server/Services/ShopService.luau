@@ -4,8 +4,8 @@
 -- items and Robux receipts in PlayerCosmetics (separate stores, GDD 15.2).
 --
 -- Remotes (one per action): RequestShop (C->S) -> ShopUpdated (S->C, offers with the SERVER's prices, Featured,
--- rotation countdown); ShopPurchase(itemId) (C->S) -> ShopResult (S->C). The client never sends a price or a
--- currency: both come from ShopConfig here. Validation ladder (GDD 21.1): types -> rate limit -> shop enabled ->
+-- rotation countdown); ShopPurchase(itemId, payWith?) (C->S) -> ShopResult (S->C). The client never sends a price;
+-- payWith only chooses between the two prices ShopConfig has for the item. Validation ladder (GDD 21.1): types -> rate limit -> shop enabled ->
 -- offer exists -> lobby state -> busy -> data available -> not owned -> currency rules -> atomic execution.
 --
 -- COINS (instant). Everything between the checks and the grant is synchronous (no yield), so nothing can change in
@@ -133,6 +133,8 @@ local function buildPayload(): ShopMath.ShopPayload
 			price = priceOf(offer, featured),
 			basePrice = offer.Price,
 			featured = featured,
+			robuxPrice = offer.RobuxPrice,
+			robuxForSale = if offer.RobuxPrice then (offer.RobuxProductId or 0) > 0 else nil,
 			forSale = offer.Currency == "Coins" or (offer.ProductId ~= nil and offer.ProductId > 0),
 		})
 	end
@@ -308,7 +310,8 @@ local function promptRobux(player: Player, id: string, productId: number?)
 	reply(player, true, nil, "Prompted", id)
 end
 
-local function onPurchase(player: Player, itemId: any)
+-- `payWith` "Robux" picks the Robux price of an offer that has both; anything else is the offer's own currency.
+local function onPurchase(player: Player, itemId: any, payWith: any)
 	if not ShopMath.IsItemId(itemId) then
 		return
 	end
@@ -354,6 +357,10 @@ local function onPurchase(player: Player, itemId: any)
 
 	if offer.Currency == "Robux" then
 		promptRobux(player, id, offer.ProductId)
+		return
+	end
+	if payWith == "Robux" then
+		promptRobux(player, id, if offer.RobuxPrice then offer.RobuxProductId else nil)
 		return
 	end
 
@@ -560,9 +567,62 @@ local function processReceipt(receiptInfo: { [string]: any }): Enum.ProductPurch
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
+-- Board TopSpender: adds the Robux of a granted purchase to PlayerProgression.robuxSpent, once per receipt (the id is
+-- written in the same commit). It never blocks or fails a purchase: while the progression data is not loaded the
+-- amount waits in memory (lost only if the player leaves before it loads).
+local pendingSpend: { [number]: { [string]: number } } = {}
+
+local function creditSpend(player: Player, id: string, robux: number): boolean
+	if not ProgressionService.IsAvailable(player) then
+		return false
+	end
+	local added = ProgressionService.Mutate(player, function(data)
+		if data.appliedRewardIds[id] then
+			return false
+		end
+		data.appliedRewardIds[id] = os.time()
+		data.robuxSpent += robux
+		return nil
+	end)
+	if added then
+		task.spawn(ProgressionService.Flush, player)
+	end
+	return true
+end
+
+local function countSpend(receiptInfo: { [string]: any })
+	local robux = receiptInfo.CurrencySpent
+	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+	if not player or type(robux) ~= "number" or robux ~= robux or robux < 1 or robux > 1e9 then
+		return
+	end
+	local id = string.sub("Spend:" .. tostring(receiptInfo.PurchaseId), 1, 64)
+	if not creditSpend(player, id, math.floor(robux)) then
+		local waiting = pendingSpend[player.UserId] or {}
+		pendingSpend[player.UserId] = waiting
+		waiting[id] = math.floor(robux)
+	end
+end
+
+local function creditPending(player: Player)
+	local waiting = pendingSpend[player.UserId]
+	if waiting and ProgressionService.IsAvailable(player) then
+		pendingSpend[player.UserId] = nil
+		for id, robux in waiting do
+			creditSpend(player, id, robux)
+		end
+	end
+end
+
 local function safeProcessReceipt(receiptInfo: { [string]: any }): Enum.ProductPurchaseDecision
 	local ok, decision = pcall(processReceipt, receiptInfo)
 	if ok then
+		if decision == Enum.ProductPurchaseDecision.PurchaseGranted then
+			local counted, err = pcall(countSpend, receiptInfo)
+			if not counted then
+				warn("[ShopService] spend total error: " .. tostring(err))
+			end
+		end
 		return decision
 	end
 	warn("[ShopService] ProcessReceipt error: " .. tostring(decision))
@@ -613,7 +673,9 @@ function ShopService.Start()
 		requestLimiter:clear(player)
 		purchaseLimiter:clear(player)
 		busy[player.UserId] = nil
+		pendingSpend[player.UserId] = nil
 	end)
+	ProgressionService.Loaded:Connect(creditPending)
 	MarketplaceService.ProcessReceipt = safeProcessReceipt
 
 	-- A server that stays up for days still rotates the Featured slot at 00:00 WIB.

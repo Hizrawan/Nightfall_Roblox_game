@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local ArmorConfig = require(ReplicatedStorage.Shared.ArmorConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local SurvivalMath = require(ReplicatedStorage.Shared.SurvivalMath)
@@ -32,6 +33,7 @@ type Stats = {
 }
 
 local stats: { [number]: Stats } = {}
+local flaskAt: { [number]: number } = {} -- os.clock at which the endless flask is full again
 local open = false
 local consumeRemote: RemoteEvent
 local resultRemote: RemoteEvent
@@ -79,7 +81,10 @@ local function step(player: Player, entry: Stats, dt: number)
 	local hungerRate = 1 - ClassModifiers.Get(player, "HungerSlow") -- L12 Hunter
 	entry.hunger =
 		SurvivalMath.Decay(entry.hunger, dt * scale * hungerRate, CONFIG.HungerSecondsPerPoint)
-	entry.thirst = SurvivalMath.Decay(entry.thirst, dt * scale, CONFIG.ThirstSecondsPerPoint)
+	local armor = ArmorConfig.Get(InventoryService.GetArmorId(player) or "")
+	local thirstRate = 1 - (if armor then armor.ThirstSlow or 0 else 0) -- Tide armor
+	entry.thirst =
+		SurvivalMath.Decay(entry.thirst, dt * scale * thirstRate, CONFIG.ThirstSecondsPerPoint)
 
 	local damage = 0
 	entry.starveClock = if entry.hunger <= 0 then entry.starveClock + dt else 0
@@ -174,8 +179,12 @@ local function consume(player: Player, itemId: string): (boolean, string?)
 	if math.ceil(value) >= maximum then
 		return false, "AlreadyFull"
 	end
-	if not InventoryService.RemoveItem(player, itemId, 1) then
-		return false, "NoItem"
+	-- The endless flask fills itself again; until then the ordinary water is used.
+	local flask = not isFood and InventoryService.CountItem(player, "EndlessFlask") > 0
+	if flask and os.clock() >= (flaskAt[player.UserId] or 0) then
+		flaskAt[player.UserId] = os.clock() + GameConfig.EndlessFlask.CooldownSeconds
+	elseif not InventoryService.RemoveItem(player, itemId, 1) then
+		return false, if flask then "FlaskEmpty" else "NoItem"
 	end
 	if isFood then
 		entry.hunger = math.min(maximum, value + CONFIG.FoodRestore)
@@ -273,6 +282,7 @@ end
 function SurvivalService.Reset()
 	open = false
 	table.clear(stats)
+	table.clear(flaskAt)
 	for _, player in Players:GetPlayers() do
 		player:SetAttribute("Hunger", nil)
 		player:SetAttribute("Thirst", nil)

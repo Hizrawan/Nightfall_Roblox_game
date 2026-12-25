@@ -44,6 +44,7 @@ export type PieceType =
 	| "TorchPost"
 	| "Turret"
 	| "Watchtower"
+	| "DragonWall"
 
 export type PieceKeyKind = "Foundation" | "Floor" | "Roof" | "Edge" | "Fixture"
 
@@ -193,6 +194,15 @@ local PIECES: { [string]: PieceDef } = {
 		Health = 400,
 		Cost = { Wood = 28, Stone = 14 },
 	},
+	-- Costs dragon bricks (Stone Core of the earth dragon): four times as strong as a wooden wall.
+	DragonWall = {
+		Id = "DragonWall",
+		Slot = "Edge",
+		KeyKind = "Edge",
+		Category = "Defense",
+		Health = 1000,
+		Cost = { DragonBrick = 1 },
+	},
 	TorchPost = {
 		Id = "TorchPost",
 		Slot = "Cell",
@@ -219,6 +229,7 @@ local ORDER: { PieceType } = {
 	"Turret",
 	"Watchtower",
 	"TorchPost",
+	"DragonWall",
 }
 
 local CATEGORIES: { CategoryInfo } = {
@@ -235,12 +246,12 @@ local CATEGORIES: { CategoryInfo } = {
 	{
 		Id = "Defense",
 		NameKey = "build.cat.Defense",
-		Pieces = { "Fence", "SpikeTrap", "Turret", "Watchtower" },
+		Pieces = { "Fence", "SpikeTrap", "Turret", "Watchtower", "DragonWall" },
 	},
 	{ Id = "Utility", NameKey = "build.cat.Utility", Pieces = { "TorchPost" } },
 }
 
--- The build bar, in key order (1-9, 0, -). "Foundation" is the one Floor tile: BuildController lays a foundation on the
+-- The build bar, in key order (1-9, 0, -, =). "Foundation" is the one Floor tile: BuildController lays a foundation on the
 -- ground and an upper floor inside a house. Ramp and Ladder stay valid pieces but are not offered: Stairs do their job.
 local BAR: { PieceType } = {
 	"Foundation",
@@ -254,6 +265,7 @@ local BAR: { PieceType } = {
 	"Turret",
 	"Watchtower",
 	"TorchPost",
+	"DragonWall",
 }
 table.freeze(BAR)
 
@@ -732,7 +744,7 @@ function BuildingConfig.GhostShape(
 			Vector3.new(GRID, ROOF_THICKNESS, GRID)
 	end
 	local frame = BuildingConfig.PlacementCFrame(def, slot, levelY, cx, cz)
-	if id == "Wall" or id == "Window" then
+	if id == "Wall" or id == "Window" or id == "DragonWall" then
 		return frame * CFrame.new(0, STORY / 2, 0), Vector3.new(GRID, STORY, WALL_THICKNESS)
 	elseif id == "Door" then
 		return frame * CFrame.new(0, DOOR_HEIGHT / 2, 0),

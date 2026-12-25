@@ -501,8 +501,8 @@ local function updateCharge()
 	if not spec then
 		return
 	end
-	local charge =
-		math.clamp((os.clock() - drawStartedAt) / GameConfig.Combat.Bow.FullDrawSeconds, 0, 1)
+	local full = spec.DrawSeconds or GameConfig.Combat.Bow.FullDrawSeconds
+	local charge = math.clamp((os.clock() - drawStartedAt) / full, 0, 1)
 	chargeFill.Size = UDim2.fromScale(charge, 1)
 	chargeFill.BackgroundColor3 = if charge >= 0.99
 		then Color3.fromRGB(255, 226, 130)

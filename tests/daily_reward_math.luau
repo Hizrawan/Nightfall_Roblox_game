@@ -316,6 +316,31 @@ do
 	check("config MaxXp mirrors the track", DailyRewardConfig.MaxXp == maxXp and maxXp == 750)
 end
 
+-- Days in a row and milestones
+do
+	local milestone = DailyRewardConfig.Milestone
+	local state = nil
+	for day = 1, 30 do
+		state = DailyRewardMath.Claim(state, DAY_KEY + day, day, 7)
+		check(`day {day}: total`, state.total == day)
+		check(`day {day}: card`, state.streak == (day - 1) % 7 + 1)
+	end
+	check("missed day: total restarts", DailyRewardMath.Claim(state, DAY_KEY + 40, 1, 7).total == 1)
+	check(
+		"old record without total keeps its streak",
+		DailyRewardMath.Evaluate({ lastClaimDay = DAY_KEY - 1, streak = 5 }, DAY_KEY, 7).days == 5
+	)
+	for day, coins in
+		{ [1] = 0, [6] = 0, [7] = 500, [8] = 0, [14] = 1000, [21] = 1500, [28] = 1500, [35] = 1500 }
+	do
+		check(`bonus of day {day}`, DailyRewardMath.MilestoneBonus(day, milestone) == coins)
+	end
+	local at, coins = DailyRewardMath.NextMilestone(0, milestone)
+	check("first milestone", at == 7 and coins == 500)
+	at, coins = DailyRewardMath.NextMilestone(7, milestone)
+	check("next milestone after day 7", at == 14 and coins == 1000)
+end
+
 print(`{passed} passed, {failed} failed`)
 if failed > 0 then
 	error("tests failed")

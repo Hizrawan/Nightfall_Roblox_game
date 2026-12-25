@@ -23,7 +23,7 @@ local UIState = require(script.Parent.UIState)
 local PANEL = "Leaderboard"
 local REFRESH_SECONDS = 30
 local VISIBLE_ROWS = 10 -- top 10 on screen; outside the top 10 the last slot is replaced by my pinned row
-local ROW_HEIGHT = 30
+local ROW_HEIGHT = 40
 local COLOR_ME = UIKit.COLOR_ACCENT_SOFT
 local RANK_COLORS: { [number]: Color3 } = {
 	[1] = Color3.fromRGB(245, 205, 118), -- gold
@@ -219,13 +219,39 @@ function LeaderboardUI.Start()
 			TextXAlignment = Enum.TextXAlignment.Center,
 		})
 		UIKit.make("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 10 }, rank)
+		if rankNumber and RANK_COLORS[rankNumber] then
+			-- Top three: the number on a medal.
+			local medal = UIKit.make("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0, 27, 0.5, 0),
+				Size = UDim2.fromOffset(28, 28),
+				BackgroundColor3 = rankColor,
+				BorderSizePixel = 0,
+			}, row)
+			UIKit.corner(medal, UIKit.RADIUS_PILL)
+			UIKit.stroke(medal, rankColor:Lerp(Color3.new(1, 1, 1), 0.5), 2, 0.2)
+			rank.ZIndex = 2
+			rank.TextColor3 = UIKit.COLOR_TEXT_DARK
+		end
+		if type(data.userId) == "number" and data.userId > 0 then
+			local face = UIKit.make("ImageLabel", {
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 52, 0.5, 0),
+				Size = UDim2.fromOffset(32, 32),
+				BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
+				BorderSizePixel = 0,
+				Image = `rbxthumb://type=AvatarHeadShot&id={data.userId}&w=48&h=48`,
+			}, row)
+			UIKit.corner(face, UIKit.RADIUS_PILL)
+			UIKit.stroke(face, rankColor, 1.5, 0.3)
+		end
 		local nameText = tostring(data.name)
 		if type(data.members) == "table" and #data.members > 0 then
 			nameText ..= ` ({table.concat(data.members, ", ")})`
 		end
 		local name = UIKit.makeLabel(nameText, row, {
-			Position = UDim2.fromOffset(52, 0),
-			Size = UDim2.new(1, -164, 1, 0),
+			Position = UDim2.fromOffset(94, 0),
+			Size = UDim2.new(1, -206, 1, 0),
 			TextColor3 = if isMe then UIKit.COLOR_GOLD_BRIGHT else UIKit.COLOR_TEXT,
 			Font = if isMe then UIKit.FONT_STRONG else UIKit.FONT_BODY,
 			TextSize = 13,
@@ -444,6 +470,8 @@ function LeaderboardUI.Start()
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= PANEL and isOpen then
 			close()
+		elseif key == "panel" and value == PANEL and not isOpen then
+			open() -- from the Rank panel
 		end
 	end)
 	local function updateLobby()

@@ -21,6 +21,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local MonsterConfig = require(ReplicatedStorage.Shared.MonsterConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
@@ -187,7 +188,14 @@ local function onPlayerKilled(victim: Player, killer: Player?, cause: string)
 	end
 end
 
-local function onMonsterKilled(_defId: string, killer: Player?)
+local function onMonsterKilled(defId: string, killer: Player?)
+	local def = MonsterConfig.Get(defId)
+	if open and killer and def and def.Kind == "Monster" then -- animals do not count
+		PlayerStatsService.Increment(killer, "monstersKilled")
+		if def.Boss and def.Element then
+			PlayerStatsService.Increment(killer, "dragonsKilled")
+		end
+	end
 	local rec = record
 	if not open or not rec then
 		return

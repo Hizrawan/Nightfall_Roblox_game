@@ -90,9 +90,17 @@ export type RemoteName =
 	| "VictorySummary"
 	| "ProgressionUpdated"
 	| "RequestProgression"
+	| "RequestBadges"
+	| "BadgeProgress"
+	| "BadgesSeen"
+	| "LobbyTravel"
 	| "MissionClaim"
 	| "MissionReroll"
 	| "MissionResult"
+	| "Glide"
+	| "OnceRequest"
+	| "OnceClaim"
+	| "OnceState"
 	| "LeaderboardRequest"
 	| "LeaderboardData"
 	| "CosmeticsUpdated"
@@ -175,21 +183,29 @@ local REMOTE_NAMES: { RemoteName } = {
 	"VictoryAnnounced", -- S->C: VictoryEntry, to everybody when a victory is recorded
 	"VictorySummary", -- S->C: VictorySummaryPayload at session end
 	"ProgressionUpdated", -- S->C: ProgressionPayload (L1: the player's own meta data, or available=false)
+	"RequestBadges", -- C->S: (no args) ask for the counters of the badge panel (L4)
+	"BadgeProgress", -- S->C: { [stat: string]: number } lifetime counters some badges ask for
+	"BadgesSeen", -- C->S: (no args) the badge panel was opened: the red dots go away
+	"LobbyTravel", -- C->S: (menu: string) a menu was opened in the lobby: stand in front of its stall (WorldConfig.Lobby.MenuStalls)
 	"RequestProgression", -- C->S: ask for the progression snapshot (controller start), no arguments
 	"MissionClaim", -- C->S: (scope: "Daily" | "Weekly", missionId: string) claim a finished mission (L5)
 	"MissionReroll", -- C->S: (missionId: string) swap one unfinished daily mission, once per day (L5)
+	"Glide", -- C->S: (open: boolean) unfold / fold the glider (GliderService)
+	"OnceRequest", -- C->S: (no args) the mission panel was opened: send OnceState
+	"OnceClaim", -- C->S: (id: string, code: string?) claim a one-time mission
+	"OnceState", -- S->C: OnceMissionService.State
 	"MissionResult", -- S->C: MissionMath.ResultPayload (claim / reroll answer, or a mission just finished)
 	"LeaderboardRequest", -- C->S: (boardId: string) ask for one board's cached top list (L6)
 	"LeaderboardData", -- S->C: LeaderboardMath.Payload (rows, my position), answer to LeaderboardRequest
 	"CosmeticsUpdated", -- S->C: CosmeticData.Payload (L7: own owned items + loadout, or available=false)
 	"RequestCosmetics", -- C->S: ask for the cosmetics snapshot (controller start), no arguments
-	"LoadoutSet", -- C->S: (slot: "Skin"|"Nametag"|"Effect"|"Emote", itemId: string?, index: number?) lobby only (L7)
+	"LoadoutSet", -- C->S: (slot: "Skin"|"Nametag"|"Effect"|"Emote"|CosmeticConfig.WeaponSlot, itemId: string?, index: number?) lobby only (L7)
 	"LoadoutResult", -- S->C: { ok: boolean, reason: string?, slot: string } answer to LoadoutSet
 	"EmotePlay", -- C->S: (index: number) play the emote in that loadout slot (L7)
 	"EmotePlayed", -- S->C: (userId: number, emoteId: string) everybody plays it on that character
 	"RequestShop", -- C->S: ask for the shop snapshot (offers, Featured, rotation countdown), no arguments (L8)
 	"ShopUpdated", -- S->C: ShopMath.ShopPayload (offers with the server's prices; pushed on request and when the Featured slot rotates)
-	"ShopPurchase", -- C->S: (itemId: string) buy an offer; the server picks currency and price from ShopConfig, lobby only (L8)
+	"ShopPurchase", -- C->S: (itemId: string, payWith: "Coins"|"Robux"|nil) buy an offer; prices come from ShopConfig on the server, lobby only (L8)
 	"ShopResult", -- S->C: ShopMath.ResultPayload (answer to ShopPurchase, or a Robux purchase that was just granted)
 	"TutorialReplay", -- C->S: (no args) play a finished or skipped guide again; pays nothing
 	"TutorialUpdated", -- S->C: TutorialMath.Payload (L9: own guide state + steps; pushed on request and when a step changes)

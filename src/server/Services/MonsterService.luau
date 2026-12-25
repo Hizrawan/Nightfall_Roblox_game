@@ -91,6 +91,7 @@ type Monster = {
 	staggerUntil: number, -- stunned until this os.clock (heavy hits interrupt attacks / movement)
 	hitAt: number?,
 	slamAt: number?, -- the area attack lands at this os.clock
+	slamHits: number, -- how often the running area attack still hits
 	busyUntil: number, -- recovering from an area attack: no moving, no new attack
 	nextSlam: number,
 	nextRetarget: number,
@@ -499,6 +500,11 @@ local function spawnMonster(
 	model:SetAttribute("MaxHealth", maxHp)
 	model:SetAttribute("Health", maxHp)
 	model:SetAttribute("State", "Idle")
+	model:SetAttribute("Flying", nil)
+	model:SetAttribute(
+		"Entrance",
+		if def.EntranceSeconds then workspace:GetServerTimeNow() else nil
+	)
 	model:SetAttribute("IslandId", WorldConfig.IslandId)
 
 	local m: Monster = {
@@ -520,9 +526,10 @@ local function spawnMonster(
 		startHp = maxHp,
 		moveAt = t + CONFIG.Boss.ArenaSeconds,
 		nextAttack = 0,
-		staggerUntil = 0,
+		staggerUntil = t + (def.EntranceSeconds or 0), -- lands and roars first
 		busyUntil = 0,
-		nextSlam = t + 4,
+		nextSlam = t + 4 + (def.EntranceSeconds or 0),
+		slamHits = 0,
 		nextRetarget = 0,
 		circleSign = if rng:NextNumber() < 0.5 then -1 else 1,
 		lastUpdate = t,
@@ -637,7 +644,7 @@ local function killMonster(m: Monster)
 		dropLoot(m, killer)
 	end
 	ActionAnim.Monster(m.id, "MonsterDeath", m.root.Position, m.def.Boss)
-	removeMonster(m, true, CONFIG.CorpseSeconds) -- a killed monster is never reused: its model is gone, not pooled
+	removeMonster(m, true, m.def.CorpseSeconds or CONFIG.CorpseSeconds) -- a killed monster is never reused: its model is gone, not pooled
 	MonsterService.MonsterKilled:Fire(m.def.Id, killer, position)
 	if m.def.Boss then
 		if not m.pinned then
@@ -1044,6 +1051,32 @@ local function playersInReach(m: Monster, radius: number, arcDegrees: number): {
 	return out
 end
 
+-- Players the area attack reaches (`share` of its size): the circle around the monster and the cone in front of it.
+local function playersInSlam(
+	m: Monster,
+	slam: MonsterConfig.SlamSpec,
+	share: number
+): { PlayerInfo }
+	local out = if slam.Radius > 0 then playersInReach(m, slam.Radius * share, 360) else {}
+	local front = slam.Front
+	if front then
+		for _, info in playersInReach(m, front.Range * share, front.Degrees) do
+			if not table.find(out, info) then
+				table.insert(out, info)
+			end
+		end
+	end
+	return out
+end
+
+-- A boss that can fly does so while it travels (the client picks the clips).
+local function setFlying(m: Monster, flying: boolean)
+	local animations = m.def.Animations
+	if animations and animations.Fly then
+		m.model:SetAttribute("Flying", flying)
+	end
+end
+
 -- A slam or a cleave also hits the buildings around it (DamagePiece itself refuses outside Raid Active).
 local function sweepBuildings(m: Monster, radius: number)
 	local damage = (GameConfig.Raid.BreachDamage :: { [string]: number })[m.def.Id]
@@ -1063,11 +1096,15 @@ local function updateSlam(m: Monster, t: number): boolean
 	local slamAt = m.slamAt
 	if slamAt then
 		if t >= slamAt then
-			m.slamAt = nil
-			m.busyUntil = t + slam.Recover
+			m.slamHits -= 1
+			local more = m.slamHits > 0
+			m.slamAt = if more then t + (slam.TickSeconds or 0) else nil
+			if not more then
+				m.busyUntil = t + slam.Recover
+			end
 			local activeBridge = bridge
 			if activeBridge then
-				for _, info in playersInReach(m, slam.Radius, 360) do
+				for _, info in playersInSlam(m, slam, 1) do
 					MoveGuard.Bonus(info.player, slam.Push) -- the blow throws the player away
 					activeBridge.DamagePlayer(
 						info.player,
@@ -1076,7 +1113,9 @@ local function updateSlam(m: Monster, t: number): boolean
 					)
 				end
 			end
-			sweepBuildings(m, slam.Radius)
+			if not more then
+				sweepBuildings(m, math.max(slam.Radius, m.def.AttackRange))
+			end
 		end
 		return true
 	end
@@ -1087,12 +1126,13 @@ local function updateSlam(m: Monster, t: number): boolean
 		return false
 	end
 	-- Lone fighters see it less often (SoloCooldown is counted from the same moment).
-	local close = #playersInReach(m, slam.Radius * 0.8, 360)
+	local close = #playersInSlam(m, slam, 0.8)
 	if close == 0 or (close == 1 and t < m.nextSlam + slam.SoloCooldown - slam.Cooldown) then
 		return false
 	end
 	m.slamAt = t + slam.Windup
-	m.nextSlam = t + slam.Windup + slam.Cooldown
+	m.slamHits = slam.Ticks or 1
+	m.nextSlam = t + slam.Windup + (m.slamHits - 1) * (slam.TickSeconds or 0) + slam.Cooldown
 	m.humanoid:MoveTo(m.root.Position)
 	ActionAnim.Monster(m.id, "MonsterSlam", m.root.Position, m.def.Boss)
 	return true
@@ -1699,6 +1739,7 @@ local function march(m: Monster, t: number)
 	local id = MonsterMath.NextBossBase(options)
 	local base = if id then targets[id] else nil
 	if not base then
+		setFlying(m, false)
 		m.moveAt = t + CONFIG.Boss.BaseSeconds -- only one team left: it stays at their base
 		return
 	end
@@ -1711,6 +1752,7 @@ local function march(m: Monster, t: number)
 	m.hitAt = nil
 	m.slamAt = nil
 	toReturn(m, t)
+	setFlying(m, true)
 	MonsterService.BossEvent:Fire("Marching", m.def.Id, if group then group.name else "?")
 end
 
@@ -1726,6 +1768,7 @@ local function keepMarching(m: Monster, t: number)
 	end
 	if left <= m.def.Leash * 0.4 then
 		m.arrived = true
+		setFlying(m, false)
 		m.moveAt = t + rules.BaseSeconds
 		local base = BaseService.GetBaseById(m.marching :: string)
 		if base then
@@ -1758,6 +1801,34 @@ local function keepMarching(m: Monster, t: number)
 	end
 end
 
+-- The boss roster without the bosses whose model is not in the place yet.
+local roster: { string }? = nil
+local function readyRoster(): { string }
+	local known = roster
+	if known then
+		return known
+	end
+	local models = ServerStorage:FindFirstChild("MonsterModels")
+	local list: { string } = {}
+	local missing: { string } = {}
+	for _, id in CONFIG.Boss.Roster do
+		if models and models:FindFirstChild(id) then
+			table.insert(list, id)
+			local def = MonsterConfig.Get(id)
+			if def and def.Element then
+				workspace:SetAttribute("DragonsReady", true) -- AchievementUI: the dragon badge can be earned
+			end
+		else
+			table.insert(missing, id)
+		end
+	end
+	if #missing > 0 then
+		print(`[RAX] bosses without a model are skipped: {table.concat(missing, ", ")}`)
+	end
+	roster = list
+	return list
+end
+
 -- At most one boss per night (GameConfig.Monsters.Boss, MonsterMath.BossDue), announced when the night begins. At any
 -- phase but Raid Active a surviving boss walks away.
 local function updateBoss(t: number)
@@ -1780,6 +1851,7 @@ local function updateBoss(t: number)
 				end
 			else
 				startDespawn(m, t)
+				setFlying(m, true)
 				MonsterMath.BossLeft(bossPlan, m.hp)
 				MonsterService.BossEvent:Fire("Left", m.def.Id)
 			end
@@ -1796,7 +1868,7 @@ local function updateBoss(t: number)
 	if workspace:GetServerTimeNow() - phase.startedAt < rules.SpawnDelay then
 		return
 	end
-	local id = MonsterMath.BossDue(bossPlan, phase.night, rules.Roster)
+	local id = MonsterMath.BossDue(bossPlan, phase.night, readyRoster())
 	if not id then
 		return
 	end
@@ -2033,6 +2105,7 @@ end
 function MonsterService.Init() end
 
 function MonsterService.Start()
+	readyRoster()
 	-- Day start: allow wildlife to repopulate straight away.
 	PhaseService.PhaseChanged:Connect(function(phase: Types.PhaseState)
 		nextAnimalSpawn = 0

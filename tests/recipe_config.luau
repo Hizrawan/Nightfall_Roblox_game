@@ -70,7 +70,21 @@ for _, id in Recipes.Order do
 end
 
 -- Play it through: craft everything reachable until nothing new appears.
-local owned = { Hide = true, AlphaFang = true }
+local owned = {
+	Hide = true,
+	AlphaFang = true,
+	EmberScale = true,
+	DragonPearl = true,
+	StoneCore = true,
+	StormFeather = true,
+}
+local REWARDS = {
+	AlphaBlade = true,
+	EmberBlade = true,
+	WaveTrident = true,
+	QuakeHammer = true,
+	StormBow = true,
+}
 local benches = { Workbench = true } -- StationService: every team starts with a crafting table
 local tier = { Axe = 0, Pickaxe = 0 }
 local kit = { WoodAxe = true, WoodPickaxe = true } -- GameConfig.StarterKit
@@ -120,10 +134,32 @@ check(
 -- Every tool, weapon and suit has a recipe, but the boss weapon is only a reward.
 check("the boss weapon cannot be crafted", Recipes.Get("AlphaBlade") == nil)
 check("one boss trophy is enough", Recipes.Get("AlphaArmor").Ingredients.AlphaFang == 1)
+for id in REWARDS do
+	check(`{id}: only a reward`, Recipes.Get(id) == nil and Items.Get(id).Kind == "Weapon")
+	check(`{id}: has stats`, Combat.Weapons[id] ~= nil and countKey("reward." .. id) == 2)
+	check(`{id}: has texts`, countKey("item." .. id) == 2 and countKey("item.desc." .. id) == 2)
+end
+for trophy, made in
+	{
+		EmberScale = { "EmberArmor", "FireArrow" },
+		DragonPearl = { "TideArmor", "EndlessFlask" },
+		StoneCore = { "GraniteArmor", "DragonBrick" },
+		StormFeather = { "GaleArmor", "Glider" },
+	}
+do
+	check(
+		`{trophy}: has texts`,
+		countKey("reward." .. trophy) == 2 and countKey("item." .. trophy) == 2
+	)
+	for _, id in made do
+		check(`{trophy} makes {id}`, Recipes.Get(id).Ingredients[trophy] == 1)
+	end
+end
+for id, spec in Armor.Armors do
+	check(`{id}: blocks less than half`, spec.Reduction < 0.5)
+end
 for id, def in Items.Items do
-	if
-		id ~= "AlphaBlade" and (def.Kind == "Tool" or def.Kind == "Weapon" or def.Kind == "Armor")
-	then
+	if not REWARDS[id] and (def.Kind == "Tool" or def.Kind == "Weapon" or def.Kind == "Armor") then
 		check(`{id}: has a recipe`, Recipes.Get(id) ~= nil)
 	end
 end

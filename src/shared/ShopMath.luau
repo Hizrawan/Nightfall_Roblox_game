@@ -13,6 +13,8 @@ export type OfferPayload = {
 	price: number, -- what the player pays: Coins after the Featured discount, or the R$ amount shown for Robux
 	basePrice: number, -- before the discount (equal to `price` when there is none)
 	featured: boolean,
+	robuxPrice: number?, -- a Coins offer that can also be paid with Robux: the R$ amount shown
+	robuxForSale: boolean?, -- its Developer Product exists
 	forSale: boolean, -- false: a Robux offer whose Developer Product does not exist yet ("segera hadir")
 }
 
@@ -41,6 +43,8 @@ export type OfferLike = {
 	ProductId: number?,
 	Pool: boolean?,
 	RefundCoins: number?,
+	RobuxPrice: number?,
+	RobuxProductId: number?,
 }
 export type CatalogLike = {
 	Items: { { Id: string, Source: string } },
@@ -110,12 +114,34 @@ function ShopMath.ValidateOffers(offers: { OfferLike }, catalog: CatalogLike): {
 					problems,
 					`{label}: RefundCoins must be a whole number from 0 to {MAX_COINS_PRICE}`
 				)
-			elseif offer.Currency ~= "Robux" then
+			elseif offer.Currency ~= "Robux" and offer.RobuxPrice == nil then
 				table.insert(problems, `{label}: only a Robux offer may have RefundCoins`)
 			end
 		end
-		if offer.Currency == "Robux" then
-			local product = offer.ProductId
+		if offer.RobuxPrice ~= nil then
+			if offer.Currency ~= "Coins" then
+				table.insert(problems, `{label}: RobuxPrice is only for a Coins offer`)
+			end
+			if
+				not isInteger(offer.RobuxPrice)
+				or offer.RobuxPrice < 1
+				or offer.RobuxPrice > MAX_ROBUX_PRICE
+			then
+				table.insert(
+					problems,
+					`{label}: RobuxPrice must be a whole number from 1 to {MAX_ROBUX_PRICE}`
+				)
+			end
+			if (offer.RefundCoins or 0) < 1 then
+				table.insert(problems, `{label}: an offer with two currencies needs RefundCoins`)
+			end
+		elseif offer.RobuxProductId ~= nil then
+			table.insert(problems, `{label}: RobuxProductId without RobuxPrice`)
+		end
+		if offer.Currency == "Robux" or offer.RobuxProductId ~= nil then
+			local product = if offer.Currency == "Robux"
+				then offer.ProductId
+				else offer.RobuxProductId
 			if product ~= nil and (not isInteger(product) or product < 0) then
 				table.insert(problems, `{label}: ProductId must be a whole number >= 0`)
 			elseif product ~= nil and product > 0 then

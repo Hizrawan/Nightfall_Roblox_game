@@ -28,6 +28,16 @@ local function sound(
 	return entry
 end
 
+-- Sounds all dragons share (0 would be silent).
+local DRAGON = {
+	Claw = 130217659472009,
+	TakeOff = 132490466678967,
+	Land = 88620728502605,
+	Flap = 102815915866474,
+	Step = 121043300541874,
+	Breath = 77371511631389,
+}
+
 local SoundConfig = {}
 
 SoundConfig.Combat = table.freeze({
@@ -43,6 +53,38 @@ SoundConfig.Combat = table.freeze({
 })
 
 SoundConfig.Reward = sound(1841209502, 2, 0.2) -- "Beautiful Shimmer" (APM Music): a boss reward (RewardUI)
+
+export type MonsterSounds = {
+	Attack: Sound,
+	Death: Sound,
+	Slam: Sound?, -- played when the blow lands, or
+	SlamFromStart: boolean?, -- ... together with the start of the clip
+	-- Dragons (every sound starts on frame 0 of its clip)
+	Hurt: Sound?,
+	Roar: Sound?,
+	TakeOff: Sound?,
+	Land: Sound?,
+	Flap: Sound?,
+	Step: Sound?,
+	Breath: Sound?,
+}
+
+-- Synthesised in Blender (art/blender/monsters/dragons/make_sfx.py -> sfx/*.ogg), uploaded by the owner of the game.
+local function dragon(slam: number, hurt: number, roar: number, death: number): MonsterSounds
+	return {
+		Attack = sound(DRAGON.Claw, 1.4, nil, nil, true),
+		Slam = sound(slam, 1.6, nil, nil, true),
+		SlamFromStart = true,
+		Hurt = sound(hurt, 1, nil, nil, true),
+		Roar = sound(roar, 1.8, nil, nil, true),
+		Death = sound(death, 1.8, nil, nil, true),
+		TakeOff = sound(DRAGON.TakeOff, 1.3, nil, nil, true),
+		Land = sound(DRAGON.Land, 1.6, nil, nil, true),
+		Flap = sound(DRAGON.Flap, 1, nil, nil, true),
+		Step = sound(DRAGON.Step, 0.8),
+		Breath = sound(DRAGON.Breath, 0.8),
+	}
+end
 
 -- By MonsterConfig id. A kind without an entry only makes the hit sound.
 SoundConfig.Monsters = table.freeze({
@@ -60,6 +102,10 @@ SoundConfig.Monsters = table.freeze({
 		Slam = sound(9125484367, 1.1, nil, nil, true),
 		Death = sound(9113987603, 2, 0.5, 0.8, true),
 	},
-}) :: { [string]: { Attack: Sound, Death: Sound, Slam: Sound? } }
+	FireDragon = dragon(72859118096154, 83325331318302, 92990837949959, 134882772087891),
+	EarthDragon = dragon(97036537069504, 112717124665814, 77267563284603, 72850525015815),
+	WindDragon = dragon(90010794436232, 83823865270319, 76379277878132, 84370433004239),
+	WaterDragon = dragon(133580136771650, 74529400748395, 131019250508594, 87398922765477),
+}) :: { [string]: MonsterSounds }
 
 return SoundConfig

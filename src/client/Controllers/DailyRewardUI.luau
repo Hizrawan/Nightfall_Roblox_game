@@ -3,18 +3,20 @@
 -- "HADIAH HARIAN" gold serif crest panel with a 7-day card track, progress bar and one gold
 -- claim button. Display and requests only: the server re-checks the WIB day and the payment on
 -- every claim, and closing / reopening the panel never claims or loses anything.
--- Opened by the "Hadiah" menu button and automatically once per WIB day when a claim is available.
+-- Opened by the "Hadiah" menu button and automatically on the first lobby visit of a WIB day (while a claim is waiting). After
+-- that automatic visit the missions of the day open by themselves. On top: the days in a row and the next 7-day bonus.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DailyRewardConfig = require(ReplicatedStorage.Shared.DailyRewardConfig)
 local DailyRewardMath = require(ReplicatedStorage.Shared.DailyRewardMath)
-local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local DailyRewardController = require(script.Parent.DailyRewardController)
 local ItemIcon = require(script.Parent.ItemIcon)
+local PanelKit = require(script.Parent.PanelKit)
 local PhaseController = require(script.Parent.PhaseController)
+local ProgressionController = require(script.Parent.ProgressionController)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
 
@@ -22,7 +24,9 @@ local PANEL = "DailyReward"
 local CARD_W = 80
 local CARD_H = 148
 local CARD_GAP = 8
-local ROW_Y = 68
+local ROW_Y = 134
+local BELOW = ROW_Y + 172 -- everything under the cards
+local MISSIONS_AFTER_CLAIM = 2.6 -- seconds to see what was paid before the missions open
 
 local COLOR_CLAIMED = Color3.fromRGB(34, 63, 52)
 local COLOR_CLAIMED_EDGE = Color3.fromRGB(98, 170, 128)
@@ -76,7 +80,7 @@ function DailyRewardUI.Start()
 		Name = "DailyRewardPanel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(680, 404),
+		Size = UDim2.fromOffset(680, 484),
 		BackgroundColor3 = UIKit.COLOR_PANEL,
 		BorderSizePixel = 0,
 		Visible = false,
@@ -93,12 +97,47 @@ function DailyRewardUI.Start()
 	closeButton.ZIndex = 5
 
 	UIKit.flourishTitle(panel, Locale.get("daily.title"), { Position = UDim2.fromOffset(2, 0) })
-	local subtitle = UIKit.makeLabel("", panel, {
-		Position = UDim2.fromOffset(8, 32),
-		Size = UDim2.new(1, -16, 0, 22),
-		TextColor3 = UIKit.COLOR_MUTED,
-		TextSize = 15,
+	-- [flame]  Streak 8 days in a row            [ 6 days left: +1000 Coins ]
+	local banner = UIKit.make("Frame", {
+		Position = UDim2.fromOffset(4, 38),
+		Size = UDim2.new(1, -8, 0, 84),
+		BackgroundColor3 = Color3.fromRGB(58, 30, 24),
+		BorderSizePixel = 0,
+		ZIndex = 3,
+	}, panel)
+	UIKit.corner(banner, 14)
+	UIKit.stroke(banner, Color3.fromRGB(255, 150, 60), 1.5, 0.35)
+	local flame = PanelKit.icon(banner, "IconStreak", {
+		Position = UDim2.fromOffset(2, -14),
+		Size = UDim2.fromOffset(100, 100),
+		ZIndex = 5,
 	})
+	local streakLabel = PanelKit.text(banner, "", {
+		Position = UDim2.fromOffset(104, 8),
+		Size = UDim2.new(1, -116, 0, 30),
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = Color3.fromRGB(255, 214, 130),
+		TextSize = 26,
+		TextWrapped = false,
+		ZIndex = 5,
+	})
+	local subtitle = PanelKit.text(banner, "", {
+		Position = UDim2.fromOffset(104, 36),
+		Size = UDim2.new(1, -116, 0, 18),
+		TextSize = 15,
+		TextWrapped = false,
+		ZIndex = 5,
+	})
+	local weekBar, setWeek = PanelKit.bar(banner, {
+		Position = UDim2.fromOffset(104, 58),
+		Size = UDim2.new(1, -118, 0, 16),
+		ZIndex = 5,
+	})
+	for _, piece in weekBar:GetDescendants() do
+		if piece:IsA("GuiObject") then
+			piece.ZIndex = if piece:IsA("TextLabel") then 7 else 6
+		end
+	end
 
 	-- 7 day cards.
 	local row = UIKit.make("Frame", {
@@ -219,51 +258,25 @@ function DailyRewardUI.Start()
 		})
 	end
 
-	-- Streak bar.
-	local streakLabel = UIKit.makeLabel(
-		Locale.format("daily.streak", 0, GameConfig.DailyReward.CycleLength),
-		panel,
-		{
-			Position = UDim2.fromOffset(18, 244),
-			Size = UDim2.new(0.5, -18, 0, 18),
-			Font = UIKit.FONT_STRONG,
-			TextColor3 = UIKit.COLOR_GOLD,
-			TextSize = 14,
-			TextScaled = false,
-			ZIndex = 3,
-		}
-	)
 	local countdownLabel = UIKit.makeLabel("", panel, {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -18, 0, 244),
-		Size = UDim2.new(0.5, -18, 0, 18),
-		TextXAlignment = Enum.TextXAlignment.Right,
+		Position = UDim2.fromOffset(18, BELOW),
+		Size = UDim2.new(1, -36, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Center,
 		Font = UIKit.FONT_MEDIUM,
 		TextColor3 = UIKit.COLOR_MUTED,
 		TextSize = 14,
 		TextScaled = false,
 		ZIndex = 3,
 	})
-	local bar = UIKit.bar(panel, UIKit.COLOR_GOLD, {
-		Position = UDim2.fromOffset(18, 266),
-		Size = UDim2.new(1, -36, 0, 10),
-		ZIndex = 3,
-	})
-	bar.back.ZIndex = 3
-	bar.fill.ZIndex = 4
-	bar.fill.Size = UDim2.fromScale(0, 1)
-	bar.label.Visible = false
-	UIKit.goldGradient(bar.fill, 0)
-
 	-- Claim button (gold gradient) and the disabled / claimed footer box.
 	local claimButton = UIKit.primaryButton(panel, Locale.get("daily.claimNow"), nil, {
-		Position = UDim2.fromOffset(18, 290),
+		Position = UDim2.fromOffset(18, BELOW + 28),
 		Size = UDim2.new(1, -36, 0, 46),
 		TextSize = 20,
 		ZIndex = 4,
 	})
 	local claimedBox = UIKit.make("Frame", {
-		Position = UDim2.fromOffset(18, 290),
+		Position = UDim2.fromOffset(18, BELOW + 28),
 		Size = UDim2.new(1, -36, 0, 46),
 		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
 		BorderSizePixel = 0,
@@ -284,7 +297,7 @@ function DailyRewardUI.Start()
 
 	local footer = UIKit.makeLabel("", panel, {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 348),
+		Position = UDim2.new(0.5, 0, 0, BELOW + 82),
 		Size = UDim2.new(1, -40, 0, 18),
 		Font = UIKit.FONT_MEDIUM,
 		TextColor3 = UIKit.COLOR_MUTED,
@@ -310,8 +323,8 @@ function DailyRewardUI.Start()
 		local state = payload
 		if not state then
 			subtitle.Text = Locale.get("daily.intro")
-			streakLabel.Text = Locale.format("daily.streak", 0, GameConfig.DailyReward.CycleLength)
-			bar.fill.Size = UDim2.fromScale(0, 1)
+			streakLabel.Text = Locale.format("daily.days", 0)
+			setWeek(0, "")
 			claimButton.Visible = false
 			claimedBox.Visible = true
 			claimedText.Text = Locale.get("common.loading")
@@ -333,17 +346,24 @@ function DailyRewardUI.Start()
 			return
 		end
 
-		local cycle = math.max(1, state.cycleLength)
-		local claimedToday = state.claimedToday
+		-- The cards show the real day numbers: 8 to 14 in the second week.
+		local weekStart = state.days - state.streak
 		local canClaim = state.claimable
+		-- Days in a row; today counts once it is claimed.
+		local goal, bonus = DailyRewardMath.NextMilestone(state.days, DailyRewardConfig.Milestone)
+		local left = goal - state.days
+		streakLabel.Text = Locale.format("daily.days", state.days)
+		PanelKit.light(flame, state.days > 0)
 		subtitle.Text = if not state.available
 			then Locale.get("daily.noData")
-			elseif claimedToday then Locale.format("daily.subClaimed", state.todayDay, cycle)
-			else Locale.format("daily.subOpen", state.todayDay, cycle)
+			elseif canClaim and left == 1 then Locale.format("daily.bonusToday", bonus)
+			else Locale.format("daily.bonusIn", left, bonus)
+		setWeek(
+			1 - left / DailyRewardConfig.Milestone.Every,
+			Locale.format("daily.bonusAt", goal),
+			Color3.fromRGB(240, 120, 40)
+		)
 
-		local fraction = math.clamp(state.streak / cycle, 0, 1)
-		bar.fill.Size = UDim2.fromScale(fraction, 1)
-		streakLabel.Text = Locale.format("daily.streak", state.streak, cycle)
 		toggleDot.Visible = state.available and state.enabled and canClaim
 
 		for _, card in cards do
@@ -382,10 +402,10 @@ function DailyRewardUI.Start()
 				card.dayLabel.Text = Locale.get("daily.today")
 				card.dayLabel.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
 			elseif isGrand then
-				card.dayLabel.Text = Locale.format("daily.day", card.day)
+				card.dayLabel.Text = Locale.format("daily.day", weekStart + card.day)
 				card.dayLabel.TextColor3 = UIKit.COLOR_GOLD_BRIGHT
 			else
-				card.dayLabel.Text = Locale.format("daily.day", card.day)
+				card.dayLabel.Text = Locale.format("daily.day", weekStart + card.day)
 				card.dayLabel.TextColor3 = if isClaimed
 					then COLOR_CLAIMED_EDGE
 					else UIKit.COLOR_GOLD
@@ -489,6 +509,26 @@ function DailyRewardUI.Start()
 		end)
 	end
 
+	-- The automatic visit of the day goes on to the missions, once.
+	local missionsNext = false
+	local function showMissions()
+		if not missionsNext then
+			return
+		end
+		missionsNext = false
+		local progression = ProgressionController.Get()
+		local data = if progression then progression.progression else nil
+		-- Not over the beginner guide, and not over a panel the player opened.
+		if
+			PhaseController.IsLobby()
+			and data
+			and data.tutorialDone
+			and (UIState.get("panel") == nil or UIState.get("panel") == PANEL)
+		then
+			UIState.set("panel", "Missions")
+		end
+	end
+
 	local function open()
 		if not PhaseController.IsLobby() then
 			return
@@ -507,6 +547,7 @@ function DailyRewardUI.Start()
 		if UIState.get("panel") == PANEL then
 			UIState.set("panel", nil)
 		end
+		showMissions()
 	end
 
 	toggle.MouseButton1Click:Connect(function()
@@ -535,6 +576,9 @@ function DailyRewardUI.Start()
 	UIState.track(PANEL, panel)
 	UIState.Changed:Connect(function(key: string, value: any)
 		if key == "panel" and value ~= PANEL and panel.Visible then
+			if value ~= nil then
+				missionsNext = false -- the player went on to another menu
+			end
 			close()
 		end
 	end)
@@ -551,6 +595,7 @@ function DailyRewardUI.Start()
 			and autoOpenedDay ~= nextPayload.dayKey
 		then
 			autoOpenedDay = nextPayload.dayKey
+			missionsNext = true
 			if not panel.Visible then
 				open()
 			end
@@ -582,9 +627,17 @@ function DailyRewardUI.Start()
 				table.insert(parts, `+{result.xp} XP`)
 			end
 			local rewardText = table.concat(parts, Locale.get("daily.and"))
+			if missionsNext then
+				task.delay(MISSIONS_AFTER_CLAIM, function()
+					if panel.Visible then
+						showMissions()
+					end
+				end)
+			end
 			setMessage(
-				if rewardText ~= ""
-					then Locale.format("daily.got", rewardText)
+				if (result.bonus or 0) > 0
+					then Locale.format("daily.gotBonus", rewardText, result.bonus, result.days or 0)
+					elseif rewardText ~= "" then Locale.format("daily.got", rewardText)
 					else Locale.get("daily.gotPlain"),
 				true
 			)

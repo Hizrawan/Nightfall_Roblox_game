@@ -672,7 +672,7 @@ local function buildModel(plan: Plan): (Model, CFrame?, CFrame?, Vector3?)
 		local totalHeight = height + skirt
 		local midY = (height - skirt) / 2
 		local thickness = config.WallThickness
-		if id == "Wall" then
+		if id == "Wall" or id == "DragonWall" then
 			main = addPart(
 				model,
 				"Wall",

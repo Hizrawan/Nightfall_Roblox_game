@@ -1,11 +1,16 @@
 --!strict
 -- ArmorService: puts the worn armor (Player attribute "Armor", set by InventoryService) on the character.
--- Looks only: what armor blocks is ArmorConfig + CombatService. The suits are ServerStorage/ArmorModels/<Id>,
+-- Looks, and the walking speed of the Gale armor; what armor blocks is ArmorConfig + CombatService. The suits are ServerStorage/ArmorModels/<Id>,
 -- built by src/tools/PropMeshBuilder; every part carries the attribute Limb and is authored for a 1 x 1 x 1
 -- limb, so it is stretched to the size of the wearer's own body.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 local ServerStorage = game:GetService("ServerStorage")
+
+local ArmorConfig = require(ReplicatedStorage.Shared.ArmorConfig)
+local MoveSpeed = require(ServerScriptService.Systems.MoveSpeed)
 
 local FOLDER = "RAXArmor"
 
@@ -51,10 +56,18 @@ local function dress(player: Player)
 	folder.Parent = character
 end
 
+local function setSpeed(player: Player)
+	local id = player:GetAttribute("Armor")
+	local spec = if type(id) == "string" then ArmorConfig.Get(id) else nil
+	MoveSpeed.SetModifier(player, "Armor", if spec then spec.Speed else nil)
+end
+
 local function track(player: Player)
 	player:GetAttributeChangedSignal("Armor"):Connect(function()
 		dress(player)
+		setSpeed(player)
 	end)
+	setSpeed(player)
 	-- The body has its final size only after the avatar is loaded.
 	player.CharacterAppearanceLoaded:Connect(function()
 		dress(player)

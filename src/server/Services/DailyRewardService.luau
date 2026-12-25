@@ -122,6 +122,11 @@ function DailyRewardService.Claim(player: Player): DailyRewardMath.ResultPayload
 		return fail("Invalid", { day = day, dayKey = dayKey })
 	end
 
+	-- Days in a row count on after day 7; every seventh day pays a bonus in the same grant, so it is as safe as the card.
+	local days = evaluation.days + 1
+	local bonus = DailyRewardMath.MilestoneBonus(days, DailyRewardConfig.Milestone)
+	coins += bonus
+
 	local rewardId = DailyRewardMath.RewardId(CONFIG.RewardIdPrefix, dayKey)
 	local granted = RewardService.Grant(player, {
 		rewardId = rewardId,
@@ -164,6 +169,8 @@ function DailyRewardService.Claim(player: Player): DailyRewardMath.ResultPayload
 		rewardId = rewardId,
 		coins = paidCoins,
 		xp = paidXp,
+		bonus = bonus,
+		days = days,
 		duplicate = granted.status == "Duplicate",
 	}
 	table.insert(logEntries, entry)
@@ -176,6 +183,8 @@ function DailyRewardService.Claim(player: Player): DailyRewardMath.ResultPayload
 		dayKey = entry.dayKey,
 		coins = entry.coins,
 		xp = entry.xp,
+		bonus = entry.bonus,
+		days = entry.days,
 		duplicate = entry.duplicate,
 	})
 	DailyRewardService.Claimed:Fire(player, day, rewardId)
@@ -187,6 +196,8 @@ function DailyRewardService.Claim(player: Player): DailyRewardMath.ResultPayload
 		dayKey = dayKey,
 		coins = paidCoins,
 		xp = paidXp,
+		bonus = bonus,
+		days = days,
 		duplicate = granted.status == "Duplicate",
 	}
 end

@@ -63,7 +63,7 @@ local function makeServer(jobId: string, backend, overrides, systemModules)
 		ProgressionService = {
 			Get = function(player)
 				local xp = xps[player.UserId]
-				return if xp then { xp = xp } else nil
+				return if xp then { xp = xp, robuxSpent = xp // 10 } else nil
 			end,
 		},
 		RewardService = { Granted = signalMock() },
@@ -236,6 +236,11 @@ do
 	-- unknown ids and garbage never reach the store
 	local bad = server.board.GetPayload(a, "Nope")
 	check("payload: unknown board is unavailable", not bad.available and #bad.rows == 0)
+
+	check(
+		"top spender: the saved Robux total is written",
+		bucket(backend, "Leaderboard_TopSpender_v1", "global")["1001"] == 80
+	)
 
 	-- a player below the page still sees their own number
 	server.stats[1001].nightsSurvived = 4

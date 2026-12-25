@@ -92,9 +92,10 @@ function PhaseController.GetSessionState(): Types.SessionState
 	return sessionState
 end
 
--- True while the server is in the lobby (menu panels that only make sense there hide outside it).
+-- True while the player is in the lobby (menu panels that only make sense there hide outside it). A match server also has
+-- the state "Lobby" for the moment before its match starts: that is not the lobby.
 function PhaseController.IsLobby(): boolean
-	return sessionState == "Lobby"
+	return sessionState == "Lobby" and workspace:GetAttribute("MatchServer") ~= true
 end
 
 function PhaseController.Start()

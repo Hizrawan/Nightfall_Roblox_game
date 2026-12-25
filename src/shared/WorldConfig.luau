@@ -90,6 +90,20 @@ WorldConfig.Lobby = table.freeze({
 			Milestone = "L12",
 		},
 	}),
+	-- Menu button -> where the player stands while it is open (LobbyTravelService): a station id, or "Leaderboard" for the
+	-- wall. A menu without a building of its own uses the one that fits best.
+	MenuStalls = table.freeze({
+		Shop = "ShopKiosk",
+		Locker = "Locker",
+		Profile = "Locker",
+		Class = "ClassStation",
+		Mission = "MissionBoard",
+		Daily = "MissionBoard",
+		Tutorial = "TutorialPortal",
+		Leaderboard = "Leaderboard",
+		Rank = "Leaderboard",
+		Badge = "Leaderboard",
+	} :: { [string]: string }),
 	-- The "Papan Legenda" wall. Offset = wall centreline, LookAt = what the boards face, Scale = applied to the whole
 	-- wall. LobbyBuilder makes the boards (tag `LeaderboardBoard`), LeaderboardService writes the rows and
 	-- LobbyDresser places the stone wall around them. BoardWidth / Height / Gap are unscaled studs.

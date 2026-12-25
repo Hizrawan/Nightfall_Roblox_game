@@ -54,6 +54,7 @@ local LIST: { Recipe } = {
 	recipe("Machete", "Weapons", "Workbench", 8, { Wood = 2, Scrap = 12, Hide = 2 }),
 	recipe("HuntingBow", "Weapons", "Workbench", 6, { Wood = 8, Fiber = 6, Hide = 1 }),
 	recipe("Arrow", "Weapons", "Workbench", 3, { Wood = 2, Stone = 1, Fiber = 1 }, 6),
+	recipe("FireArrow", "Weapons", "Workbench", 6, { EmberScale = 1, Wood = 10, Fiber = 5 }, 20),
 	recipe("WoodArmor", "Armor", "Workbench", 6, { Wood = 16, Fiber = 8 }),
 	recipe("StoneArmor", "Armor", "Workbench", 8, { Stone = 24, Fiber = 8, Hide = 3 }),
 	recipe("IronArmor", "Armor", "Workbench", 12, { Scrap = 18, Fiber = 8, Hide = 6 }),
@@ -64,10 +65,47 @@ local LIST: { Recipe } = {
 		14,
 		{ AlphaFang = 1, Scrap = 12, Fiber = 8, Hide = 8 }
 	),
+	recipe(
+		"EmberArmor",
+		"Armor",
+		"Workbench",
+		14,
+		{ EmberScale = 1, Scrap = 14, Fiber = 8, Hide = 8 }
+	),
+	recipe(
+		"TideArmor",
+		"Armor",
+		"Workbench",
+		14,
+		{ DragonPearl = 1, Scrap = 14, Fiber = 8, Hide = 8 }
+	),
+	recipe(
+		"GraniteArmor",
+		"Armor",
+		"Workbench",
+		14,
+		{ StoneCore = 1, Stone = 30, Scrap = 10, Hide = 6 }
+	),
+	recipe(
+		"GaleArmor",
+		"Armor",
+		"Workbench",
+		14,
+		{ StormFeather = 1, Scrap = 8, Fiber = 16, Hide = 8 }
+	),
+	recipe("DragonBrick", "Base", "Workbench", 8, { StoneCore = 1, Stone = 30 }, 6),
 	recipe("Campfire", "Base", "Workbench", 5, { Wood = 8, Stone = 4 }),
 	recipe("Workbench", "Base", "Workbench", 8, { Wood = 20, Stone = 10, Fiber = 6 }),
 	recipe("Bandage", "Supplies", "Workbench", 3, { Fiber = 3, Water = 1 }),
 	recipe("MedicalSupply", "Supplies", "Workbench", 8, { Bandage = 2, Hide = 1 }),
+	recipe("EndlessFlask", "Supplies", "Workbench", 10, { DragonPearl = 1, Scrap = 8, Hide = 2 }),
+	recipe(
+		"Glider",
+		"Supplies",
+		"Workbench",
+		12,
+		{ StormFeather = 1, Wood = 12, Fiber = 12, Hide = 4 }
+	),
 	recipe("NavigationDevice", "Supplies", "Workbench", 12, { Scrap = 10, RadioPart = 1 }),
 }
 

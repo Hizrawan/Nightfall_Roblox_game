@@ -219,9 +219,10 @@ do
 	end
 	check("board ids and store names are unique", ok)
 	check(
-		"eight boards as in GDD 7.1, plus Solo Mode and Most Nights",
-		#LeaderboardConfig.Boards == 10
+		"eight boards as in GDD 7.1, plus Solo Mode, Most Nights and Top Spender",
+		#LeaderboardConfig.Boards == 11
 	)
+	check("robux format", LeaderboardMath.FormatValue("robux", 12345) == "R$ 12.345")
 	check("no Players Defeated board (Q-07)", LeaderboardConfig.ById.PlayersDefeated == nil)
 	check("fastest flee boards ascend", LeaderboardConfig.ById.FastestGroupFlee.Order == "Asc")
 	check("longest survival descends", LeaderboardConfig.ById.LongestSurvival.Order == "Desc")

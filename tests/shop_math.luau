@@ -402,6 +402,59 @@ do
 	)
 end
 
+-- Two currencies ----------------------------------------------------------------------------------------------------
+do
+	local catalog =
+		{ Items = { { Id = "A", Source = "Shop" } }, ById = { A = { Id = "A", Source = "Shop" } } }
+	local function problemsOf(offer)
+		return ShopMath.ValidateOffers({ offer }, catalog)
+	end
+	local function dual(changes)
+		local offer = {
+			ItemId = "A",
+			Currency = "Coins",
+			Price = 10,
+			RobuxPrice = 5,
+			RobuxProductId = 7,
+			RefundCoins = 10,
+		}
+		for key, value in changes do
+			offer[key] = value
+		end
+		return offer
+	end
+	check("dual offer passes", #problemsOf(dual({})) == 0)
+	check("dual offer without product yet passes", #problemsOf(dual({ RobuxProductId = 0 })) == 0)
+	check(
+		"dual offer needs a refund",
+		contains(problemsOf(dual({ RefundCoins = 0 })), "RefundCoins")
+	)
+	check(
+		"dual price must be whole",
+		contains(problemsOf(dual({ RobuxPrice = 1.5 })), "RobuxPrice")
+	)
+	check(
+		"dual only on Coins offers",
+		contains(problemsOf(dual({ Currency = "Robux" })), "only for a Coins")
+	)
+	check(
+		"product without a price",
+		contains(
+			problemsOf({ ItemId = "A", Currency = "Coins", Price = 10, RobuxProductId = 7 }),
+			"without RobuxPrice"
+		)
+	)
+	for _, item in CosmeticConfig.Items do
+		if item.Category == "Weapon" then
+			local offer = ShopConfig.ByItem[item.Id]
+			check(
+				"weapon skin sold both ways " .. item.Id,
+				offer.Price > 0 and (offer.RobuxPrice or 0) > 0
+			)
+		end
+	end
+end
+
 print(`shop_math: {passed} passed, {failed} failed`)
 if failed > 0 then
 	process.exit(1)

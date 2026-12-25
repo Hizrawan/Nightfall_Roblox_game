@@ -23,9 +23,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local CombatMath = require(ReplicatedStorage.Shared.CombatMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local MonsterConfig = require(ReplicatedStorage.Shared.MonsterConfig)
 local SoundConfig = require(ReplicatedStorage.Shared.SoundConfig)
+local DragonFx = require(script.Parent.DragonFx)
 local WorldSound = require(script.Parent.WorldSound)
 
 local TAG = "Monster"
@@ -50,6 +52,8 @@ local FLINCH_PITCH = 0.18
 local DEATH_DURATION = 0.65 -- the server keeps the body for GameConfig.Monsters.CorpseSeconds, so the fall always finishes
 local TRACK_FADE = 0.15
 local RUN_FRACTION = 0.65 -- share of MonsterDef.Speed above which the run clip replaces the walk clip
+local HURT_CRY_GAP = 2.5 -- seconds between two cries of a boss that is hit all the time
+local ENTRANCE_WINDOW = 2 -- a boss seen this soon after it appeared still lands and roars
 local LEAP_WINDOW = 0.6 -- an attack this soon after running is a leap
 local MIN_RATE, MAX_RATE = 0.6, 1.4 -- playback speed limits when matching the ground speed
 
@@ -62,6 +66,10 @@ type Tracks = {
 	charge: AnimationTrack?,
 	leap: AnimationTrack?,
 	slam: AnimationTrack?,
+	fly: AnimationTrack?,
+	takeOff: AnimationTrack?,
+	land: AnimationTrack?,
+	roar: AnimationTrack?,
 	attack: AnimationTrack?,
 	hurt: AnimationTrack?,
 	death: AnimationTrack?,
@@ -94,6 +102,9 @@ type Visual = {
 	lungeAt: number?,
 	flinchAt: number?,
 	death: Death?,
+	flying: boolean, -- a dragon on its way
+	nextCry: number,
+	nextStep: number, -- os.clock() of the next footstep, wing beat or breath
 	disposed: boolean,
 }
 
@@ -225,6 +236,10 @@ local function loadTracks(source: Model): Tracks?
 		charge = loadTrack(animator, ids.Charge, anims),
 		leap = loadTrack(animator, ids.Leap, anims),
 		slam = loadTrack(animator, ids.Slam, anims),
+		fly = loadTrack(animator, ids.Fly, anims),
+		takeOff = loadTrack(animator, ids.TakeOff, anims),
+		land = loadTrack(animator, ids.Land, anims),
+		roar = loadTrack(animator, ids.Roar, anims),
 		attack = loadTrack(animator, ids.Attack, anims),
 		hurt = loadTrack(animator, ids.Hurt, anims),
 		death = loadTrack(animator, ids.Death, anims),
@@ -270,6 +285,7 @@ local function showOnly(visual: Visual, wanted: AnimationTrack?)
 	hide(tracks.walk)
 	hide(tracks.run)
 	hide(tracks.charge)
+	hide(tracks.fly)
 	if wanted and not wanted.IsPlaying then
 		wanted:Play(TRACK_FADE)
 		tracks.rate = 1
@@ -309,7 +325,7 @@ local function showDeath(tracks: Tracks)
 	end
 	if not tracks.deathShown then
 		tracks.deathShown = true
-		for _, name in { "attack", "leap", "slam", "hurt" } do
+		for _, name in { "attack", "leap", "slam", "hurt", "takeOff", "land", "roar" } do
 			local other = (tracks :: any)[name] :: AnimationTrack?
 			if other and other.IsPlaying then
 				other:Stop(0.05)
@@ -328,6 +344,51 @@ local function showDeath(tracks: Tracks)
 	end
 end
 
+-- One element clip with its sound (dragons).
+local function perform(visual: Visual, track: AnimationTrack?, sound: string, clip: string?)
+	playOnce(track)
+	local defId = visual.source:GetAttribute("DefId") :: string
+	local def = MonsterConfig.Defs[defId]
+	local sounds: any = SoundConfig.Monsters[defId]
+	local root = rootOf(visual.source)
+	if sounds and sounds[sound] and root then
+		WorldSound.PlaySpec(sounds[sound], root.Position)
+	end
+	if clip and def and def.Element then
+		DragonFx.Play(visual.source, def.Element, clip)
+	end
+end
+
+-- Take-off and landing when the server flips the attribute Flying; footsteps, wing beats and breath in between.
+local function updateDragon(visual: Visual, tracks: Tracks)
+	local flying = visual.source:GetAttribute("Flying") == true
+	local now = os.clock()
+	if flying ~= visual.flying then
+		visual.flying = flying
+		visual.nextStep = now + 1.4
+		if flying then
+			perform(visual, tracks.takeOff, "TakeOff", "TakeOff")
+		else
+			perform(visual, tracks.land, "Land", "Land")
+		end
+	elseif now >= visual.nextStep then
+		-- Intervals of the Blender clips: Fly 36 frames, Run 9 per bound, Walk 10 per step, Idle 120.
+		if flying then
+			visual.nextStep = now + 1.2
+			perform(visual, nil, "Flap")
+		elseif visual.speed > tracks.topSpeed * RUN_FRACTION then
+			visual.nextStep = now + 0.3 / tracks.rate
+			perform(visual, nil, "Step")
+		elseif visual.speed > WALK_SPEED then
+			visual.nextStep = now + 0.333 / tracks.rate
+			perform(visual, nil, "Step")
+		else
+			visual.nextStep = now + 4
+			perform(visual, nil, "Breath")
+		end
+	end
+end
+
 local function updateTracks(visual: Visual)
 	local tracks = visual.tracks
 	if tracks == nil then
@@ -336,6 +397,13 @@ local function updateTracks(visual: Visual)
 	if visual.death then
 		showOnly(visual, nil)
 		showDeath(tracks)
+		return
+	end
+	if tracks.fly then
+		updateDragon(visual, tracks)
+	end
+	if visual.flying then
+		showOnly(visual, tracks.fly)
 	elseif visual.speed > WALK_SPEED then
 		showGait(visual, tracks)
 	else
@@ -378,6 +446,7 @@ local function destroyVisual(visual: Visual)
 		return
 	end
 	visual.disposed = true
+	DragonFx.Stop(visual.source)
 	-- The body may come back (pooled by the server, or streamed in again) with a new visual: a clip
 	-- left running here would keep playing under the new ones.
 	if visual.tracks then
@@ -438,6 +507,9 @@ local function makeVisual(source: Model): Visual?
 			speed = 0,
 			lastPos = pivot.Position,
 			yaw = yawOf(look),
+			flying = source:GetAttribute("Flying") == true,
+			nextCry = 0,
+			nextStep = os.clock() + 4,
 			disposed = false,
 		}
 		if tracks ~= nil then
@@ -528,6 +600,71 @@ local function groundRing(position: Vector3, color: Color3): Part
 	return ring
 end
 
+-- A flat triangle prism between three points at one height, made of two wedges.
+local function triangle(
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	thick: number,
+	color: Color3
+): { Part | WedgePart }
+	local ab, ac, bc = b - a, c - a, c - b
+	if ab:Dot(ab) > ac:Dot(ac) and ab:Dot(ab) > bc:Dot(bc) then
+		c, a = a, c
+	elseif ac:Dot(ac) > bc:Dot(bc) and ac:Dot(ac) > ab:Dot(ab) then
+		a, b = b, a
+	end
+	ab, ac, bc = b - a, c - a, c - b
+	local right = ac:Cross(ab).Unit
+	local up = bc:Cross(right).Unit
+	local back = bc.Unit
+	local height = math.abs(ab:Dot(up))
+	local out: { Part | WedgePart } = {}
+	for side = 1, 2 do
+		local wedge = Instance.new("WedgePart")
+		wedge.Name = "SlamFx"
+		wedge.Anchored = true
+		wedge.CanCollide = false
+		wedge.CanQuery = false
+		wedge.CanTouch = false
+		wedge.CastShadow = false
+		wedge.Material = Enum.Material.Neon
+		wedge.Color = color
+		if side == 1 then
+			wedge.Size = Vector3.new(thick, height, math.abs(ab:Dot(back)))
+			wedge.CFrame = CFrame.fromMatrix((a + b) / 2, right, up, back)
+		else
+			wedge.Size = Vector3.new(thick, height, math.abs(ac:Dot(back)))
+			wedge.CFrame = CFrame.fromMatrix((a + c) / 2, -right, up, -back)
+		end
+		wedge.Parent = workspace
+		table.insert(out, wedge)
+	end
+	return out
+end
+
+-- The danger zone of an attack that goes forward.
+local function groundFan(
+	floor: Vector3,
+	look: Vector3,
+	range: number,
+	degrees: number,
+	color: Color3
+): { Part | WedgePart }
+	local out: { Part | WedgePart } = {}
+	local count = math.max(2, math.ceil(degrees / 15))
+	local function edge(index: number): Vector3
+		local angle = math.rad(degrees * (index / count - 0.5))
+		return floor + CFrame.Angles(0, angle, 0) * (look * range)
+	end
+	for index = 1, count do
+		for _, part in triangle(floor, edge(index - 1), edge(index), 4, color) do
+			table.insert(out, part)
+		end
+	end
+	return out
+end
+
 -- Area attack: a red disc fills up to the edge of the danger zone while the monster rears up; when it
 -- lands a shock wave runs outwards and players still inside are thrown back (each client moves only itself).
 local function slamEffect(visual: Visual)
@@ -545,47 +682,82 @@ local function slamEffect(visual: Visual)
 	local floor = (
 		if down then down.Position else root.Position - Vector3.new(0, root.Size.Y / 2, 0)
 	) + Vector3.new(0, 0.3, 0)
+	local look = (root.CFrame.LookVector * Vector3.new(1, 0, 1)).Unit
 	local wide = slam.Radius * 2
-	local edge = groundRing(floor, Color3.fromRGB(255, 70, 50))
-	edge.Size = Vector3.new(6, wide, wide) -- tall enough to show on a slope
-	edge.Transparency = 0.82
-	local fill = groundRing(floor + Vector3.new(0, 0.1, 0), Color3.fromRGB(255, 96, 40))
-	fill.Size = Vector3.new(0.3, 1, 1)
-	fill.Transparency = 0.65
-	TweenService:Create(
-		fill,
-		TweenInfo.new(slam.Windup, Enum.EasingStyle.Linear),
-		{ Size = Vector3.new(0.3, wide, wide) }
-	):Play()
-	task.delay(slam.Windup, function()
-		edge:Destroy()
-		fill:Destroy()
+	local warning: { Part | WedgePart } = {}
+	if wide > 0 then
+		local edge = groundRing(floor, Color3.fromRGB(255, 70, 50))
+		edge.Size = Vector3.new(6, wide, wide) -- tall enough to show on a slope
+		edge.Transparency = 0.82
+		local fill = groundRing(floor + Vector3.new(0, 0.1, 0), Color3.fromRGB(255, 96, 40))
+		fill.Size = Vector3.new(0.3, 1, 1)
+		fill.Transparency = 0.65
+		TweenService:Create(
+			fill,
+			TweenInfo.new(slam.Windup, Enum.EasingStyle.Linear),
+			{ Size = Vector3.new(0.3, wide, wide) }
+		):Play()
+		table.insert(warning, edge)
+		table.insert(warning, fill)
+	end
+	local front = slam.Front
+	if front then
+		for _, part in
+			groundFan(floor, look, front.Range, front.Degrees, Color3.fromRGB(255, 70, 50))
+		do
+			part.Transparency = 0.95
+			TweenService:Create(
+				part,
+				TweenInfo.new(slam.Windup, Enum.EasingStyle.Linear),
+				{ Transparency = 0.7 }
+			):Play()
+			table.insert(warning, part)
+		end
+	end
+	local function hit(first: boolean)
+		if first then
+			for _, part in warning do
+				part:Destroy()
+			end
+		end
 		if visual.disposed or visual.death then
 			return
 		end
-		local wave = groundRing(floor, Color3.fromRGB(255, 226, 190))
-		wave.Size = Vector3.new(1.2, wide * 0.3, wide * 0.3)
-		wave.Transparency = 0.35
-		local spread = TweenService:Create(
-			wave,
-			TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Size = Vector3.new(0.2, wide * 1.1, wide * 1.1), Transparency = 1 }
-		)
-		spread:Play()
-		spread.Completed:Once(function()
-			wave:Destroy()
-		end)
+		if first and wide > 0 then
+			local wave = groundRing(floor, Color3.fromRGB(255, 226, 190))
+			wave.Size = Vector3.new(1.2, wide * 0.3, wide * 0.3)
+			wave.Transparency = 0.35
+			local spread = TweenService:Create(
+				wave,
+				TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Size = Vector3.new(0.2, wide * 1.1, wide * 1.1), Transparency = 1 }
+			)
+			spread:Play()
+			spread.Completed:Once(function()
+				wave:Destroy()
+			end)
+		end
 		local character = Players.LocalPlayer.Character
 		local own = if character then character:FindFirstChild("HumanoidRootPart") else nil
 		local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-		if own and own:IsA("BasePart") and humanoid and humanoid.Health > 0 then
+		if slam.Push > 0 and own and own:IsA("BasePart") and humanoid and humanoid.Health > 0 then
 			local away = (own.Position - floor) * Vector3.new(1, 0, 1)
-			if away.Magnitude <= slam.Radius and away.Magnitude > 0.1 then
+			local distance = away.Magnitude
+			local inside = distance <= slam.Radius
+				or (
+					front ~= nil
+					and distance <= front.Range
+					and CombatMath.InArc(look.X, look.Z, away.X, away.Z, front.Degrees)
+				)
+			if inside and distance > 0.1 then
 				own.AssemblyLinearVelocity = away.Unit * slam.Push
 					+ Vector3.new(0, slam.Push * 0.5, 0)
 			end
 		end
-	end)
+	end
+	for tick = 1, slam.Ticks or 1 do
+		task.delay(slam.Windup + (tick - 1) * (slam.TickSeconds or 0), hit, tick == 1)
+	end
 end
 
 local function startDeath(visual: Visual)
@@ -715,12 +887,33 @@ end
 -- Discovery
 --------------------------------------------------------------------------------------------------
 
+-- A dragon that has just appeared comes down from the sky and roars; the server holds it meanwhile (EntranceSeconds).
+local function entrance(visual: Visual)
+	local tracks = visual.tracks
+	local at = visual.source:GetAttribute("Entrance")
+	if
+		not tracks
+		or not tracks.land
+		or type(at) ~= "number"
+		or workspace:GetServerTimeNow() - at > ENTRANCE_WINDOW
+	then
+		return
+	end
+	perform(visual, tracks.land, "Land", "Land")
+	task.delay(1.35, function()
+		if not visual.disposed and not visual.death then
+			perform(visual, tracks.roar, "Roar", "Roar")
+		end
+	end)
+end
+
 local function scan()
 	for _, instance in CollectionService:GetTagged(TAG) do
 		if instance:IsA("Model") and visuals[instance] == nil and not failed[instance] then
 			local visual = makeVisual(instance)
 			if visual then
 				visuals[instance] = visual
+				entrance(visual)
 			else
 				failed[instance] = true
 			end
@@ -783,10 +976,26 @@ function MonsterAnim.OnAction(monsterId: number, action: string)
 		elseif sounds and sounds.Slam and action == "MonsterSlam" then
 			local def = MonsterConfig.Defs[defId :: string]
 			local windup = if def and def.Slam then def.Slam.Windup else 0
+			if sounds.SlamFromStart then
+				windup = 0
+			end
 			task.delay(windup, WorldSound.PlaySpec, sounds.Slam, at)
+		elseif
+			sounds
+			and sounds.Hurt
+			and action == "MonsterHurt"
+			and os.clock() >= visual.nextCry
+		then
+			visual.nextCry = os.clock() + HURT_CRY_GAP
+			WorldSound.PlaySpec(sounds.Hurt, at)
 		end
 	end
+	local def = if type(defId) == "string" then MonsterConfig.Defs[defId] else nil
+	local element = if def then def.Element else nil
 	if action == "MonsterAttack" then
+		if element then
+			DragonFx.Play(visual.source, element, "Claw")
+		end
 		visual.lungeAt = os.clock()
 		if tracks and tracks.attack then
 			local leaping = tracks.leap ~= nil and os.clock() - tracks.ranAt < LEAP_WINDOW
@@ -796,6 +1005,9 @@ function MonsterAnim.OnAction(monsterId: number, action: string)
 		end
 	elseif action == "MonsterSlam" then
 		slamEffect(visual)
+		if element then
+			DragonFx.Play(visual.source, element, "Attack2")
+		end
 		if tracks then
 			playOnce(tracks.slam)
 		end
@@ -808,11 +1020,15 @@ function MonsterAnim.OnAction(monsterId: number, action: string)
 				(tracks.attack and tracks.attack.IsPlaying)
 				or (tracks.leap and tracks.leap.IsPlaying)
 				or (tracks.slam and tracks.slam.IsPlaying)
+				or (tracks.land and tracks.land.IsPlaying)
+				or (tracks.roar and tracks.roar.IsPlaying)
+				or visual.flying
 			)
 		if tracks and not swinging then
 			playOnce(tracks.hurt)
 		end
 	elseif action == "MonsterDeath" then
+		DragonFx.Stop(visual.source)
 		flash(visual, Color3.fromRGB(255, 120, 120), 0.2)
 		startDeath(visual)
 		if tracks and tracks.death and not tracks.death.IsPlaying then

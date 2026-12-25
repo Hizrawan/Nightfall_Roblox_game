@@ -15,7 +15,16 @@ local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
-type Piece = { Mat: string, V: { number }, F: { number } }
+-- P (flat rgb 0-255) and C (0-based palette index per triangle): baked face colours instead of COLORS[Mat].
+-- S: V holds whole numbers of 1 / S stud.
+type Piece = {
+	Mat: string,
+	V: { number },
+	F: { number },
+	P: { number }?,
+	C: { number }?,
+	S: number?,
+}
 
 local COLORS: { [string]: Color3 } = {
 	wood = Color3.fromRGB(143, 98, 58),
@@ -150,6 +159,26 @@ PropMeshBuilder.Weapons = {
 	"IronSpear",
 	"HuntingBow",
 	"Arrow",
+	-- dragon loot (art/blender/dragon_loot)
+	"EmberBlade",
+	"WaveTrident",
+	"QuakeHammer",
+	"StormBow",
+	"FireArrow",
+}
+
+-- Weapon skins sold in the shop (CosmeticConfig, Category "Weapon"). Source: art/blender/weapon_skins.
+PropMeshBuilder.WeaponSkins = {
+	"AxeEmberDrake",
+	"AxeFrostShard",
+	"PickaxeRaven",
+	"PickaxeGolem",
+	"MacheteKeris",
+	"MacheteShark",
+	"SpearTrident",
+	"SpearMoon",
+	"BowDawnwing",
+	"BowSakura",
 }
 
 local function backup(folder: Instance, name: string)
@@ -180,8 +209,9 @@ local function buildPart(
 	local any = false
 	for _, piece in pieces do
 		if kindOf(piece.Mat) == kind then
+			local unit = 1 / (piece.S or 1)
 			for i = 1, #piece.V, 3 do
-				local point = Vector3.new(piece.V[i], piece.V[i + 1], piece.V[i + 2])
+				local point = Vector3.new(piece.V[i], piece.V[i + 1], piece.V[i + 2]) * unit
 				low, high = low:Min(point), high:Max(point)
 			end
 		end
@@ -191,11 +221,21 @@ local function buildPart(
 	for _, piece in pieces do
 		if kindOf(piece.Mat) == kind then
 			any = true
+			local unit = 1 / (piece.S or 1)
 			local color = mesh:AddColor(COLORS[piece.Mat], 1)
+			local palette: { number } = {}
+			local baked = piece.P or {}
+			for i = 1, #baked, 3 do
+				table.insert(
+					palette,
+					mesh:AddColor(Color3.fromRGB(baked[i], baked[i + 1], baked[i + 2]), 1)
+				)
+			end
 			local vertices: { number } = {}
 			local points: { Vector3 } = {}
 			for i = 1, #piece.V, 3 do
-				local point = Vector3.new(piece.V[i], piece.V[i + 1], piece.V[i + 2]) - centre
+				local point = Vector3.new(piece.V[i], piece.V[i + 1], piece.V[i + 2]) * unit
+					- centre
 				table.insert(points, point)
 				table.insert(vertices, mesh:AddVertex(point))
 			end
@@ -206,7 +246,8 @@ local function buildPart(
 					local face = mesh:AddTriangle(vertices[a], vertices[b], vertices[c])
 					local normal = mesh:AddNormal(cross.Unit)
 					mesh:SetFaceNormals(face, { normal, normal, normal })
-					mesh:SetFaceColors(face, { color, color, color })
+					local tone = if piece.C then palette[piece.C[(i + 2) / 3] + 1] else color
+					mesh:SetFaceColors(face, { tone, tone, tone })
 				end
 			end
 		end
@@ -297,6 +338,68 @@ function PropMeshBuilder.installItem(id: string): Model
 	return model
 end
 
+-- A building piece with its own mesh (BuildingService clones ServerStorage.BuildingModels.<Id>; origin = bottom middle).
+function PropMeshBuilder.installBuilding(id: string): Model
+	local model = buildModel(id, id)
+	for _, part in model:GetChildren() do
+		(part :: BasePart).CanCollide = part.Name == "Main";
+		(part :: BasePart).CanQuery = true
+	end
+	local folder: Instance = (ServerStorage :: any).BuildingModels
+	backup(folder, id)
+	model.Parent = folder
+	return model
+end
+
+-- Pictures of the menus: class icons and hats, rank crests, badge medals (art/blender/menu). IconService copies them to
+-- the client; Icon... models face +Z, Hat... models stand around the middle of a head 1.2 studs wide, front = -Z.
+PropMeshBuilder.MenuArt = {
+	"IconTierCastaway",
+	"IconTierScavenger",
+	"IconTierForager",
+	"IconTierRaider",
+	"IconTierWarden",
+	"IconTierApex",
+	"IconBadgeFirstNight",
+	"IconBadgeSurvive3",
+	"IconBadgeEscapist",
+	"IconBadgeAllWays",
+	"IconBadgeBuilder",
+	"IconBadgeExplorer",
+	"IconBadgeSocial",
+	"IconBadgeVeteran",
+	"IconClassForager",
+	"IconClassBuilder",
+	"IconClassHunter",
+	"IconClassMedic",
+	"IconClassScout",
+	"HatForager",
+	"HatBuilder",
+	"HatHunter",
+	"HatMedic",
+	"HatScout",
+	"IconStreak",
+	"IconBadgeDragonSlayer",
+	"IconBadgeHunter1",
+	"IconBadgeHunter2",
+	"IconBadgeHunter3",
+	"IconBadgeDays100",
+	"IconBadgeFlags50",
+	"IconBadgeGatherer",
+	"IconBadgeFriends",
+	"IconOnceLike",
+	"IconOnceDiscord",
+	"IconOnceInvite",
+}
+
+function PropMeshBuilder.installMenu(id: string): Model
+	local model = buildModel(id, id)
+	local folder: Instance = (ServerStorage :: any).MenuIcons
+	backup(folder, id)
+	model.Parent = folder
+	return model
+end
+
 -- Armor suit (art/blender/armor/make_armor.py; AlphaArmor: RAX_AlphaArmor.glb): one mesh per kind of limb, made for a 1 x 1 x 1 limb. The parts
 -- stand around an ordinary body here (that is what the icon shows); ArmorService uses the Limb attributes.
 type LimbSpot = { Mesh: string, Limb: string, Size: Vector3, At: Vector3 }
@@ -369,8 +472,7 @@ end
 
 -- Resource nodes. `Parts` = role -> mesh; the server hides every part of a harvested node except the ones
 -- marked Remains (stump, rubble). Collider = invisible box, also what the cursor and arrows hit.
-type ResourceSpec =
-	{ Parts: { [string]: string }, Collider: Vector3, Solid: boolean, Glow: string? }
+type ResourceSpec = { Parts: { [string]: string }, Collider: Vector3, Solid: boolean, Glow: string? }
 
 local TRUNK = Vector3.new(2.6, 9, 2.6)
 local BOULDER = Vector3.new(5.6, 4.6, 4.8)

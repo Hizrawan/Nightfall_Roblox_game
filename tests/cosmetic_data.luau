@@ -30,6 +30,7 @@ do
 		Nametag = { "Title", "TitleColor" },
 		Effect = { "Trail" },
 		Emote = { "AnimationId" },
+		Weapon = { "Weapon", "Swing" },
 	}
 	local common = { Id = true, Category = true, Rarity = true, Source = true }
 	for _, item in CosmeticConfig.Items do
@@ -56,7 +57,7 @@ do
 			end
 		end
 		check("visual-only fields " .. item.Id, ok)
-		for _, key in { "Head", "Torso", "Arms", "Legs", "TitleColor", "Trail" } do
+		for _, key in { "Head", "Torso", "Arms", "Legs", "TitleColor", "Trail", "Swing" } do
 			local rgb = (item :: any)[key]
 			if rgb ~= nil then
 				local good = type(rgb) == "table" and #rgb == 3
@@ -65,6 +66,12 @@ do
 				end
 				check("rgb ok " .. item.Id .. "." .. key, good)
 			end
+		end
+		if item.Category == "Weapon" then
+			check(
+				"weapon skin has a slot " .. item.Id,
+				table.find(CosmeticConfig.WeaponSlots, item.Weapon) ~= nil
+			)
 		end
 		if item.Category == "Nametag" then
 			check(
@@ -75,6 +82,19 @@ do
 		if item.Category == "Emote" then
 			check("emote has an animation field " .. item.Id, type(item.AnimationId) == "string")
 		end
+	end
+	-- weapon skins: every tool of a slot is a known slot, every slot has at least two skins
+	local perSlot = {}
+	for _, item in CosmeticConfig.Items do
+		if item.Weapon then
+			perSlot[item.Weapon] = (perSlot[item.Weapon] or 0) + 1
+		end
+	end
+	for _, slot in CosmeticConfig.WeaponSlots do
+		check("skins for " .. slot, (perSlot[slot] or 0) >= 2)
+	end
+	for tool, slot in CosmeticConfig.WeaponSlotOf do
+		check("slot of " .. tool, table.find(CosmeticConfig.WeaponSlots, slot) ~= nil)
 	end
 	-- rewards point at real items of the right source
 	for _, reward in CosmeticConfig.RankRewards do
@@ -291,6 +311,40 @@ do
 	d.loadout.nametag = "EmoteWave"
 	check("wrong category invalid", not CosmeticData.IsValid(d, CATALOG))
 	check("non-table invalid", not CosmeticData.IsValid(5, CATALOG))
+end
+
+-- Weapon skins -------------------------------------------------------------------------------------------------
+do
+	local d = CosmeticData.Default(CATALOG)
+	CosmeticData.AddOwned(d, "AxeEmberDrake", 1, CATALOG)
+	CosmeticData.AddOwned(d, "BowSakura", 1, CATALOG)
+	check("equip axe skin", (CosmeticData.SetLoadout(d, "Axe", "AxeEmberDrake", nil, CATALOG)))
+	check("equip bow skin", (CosmeticData.SetLoadout(d, "Bow", "BowSakura", nil, CATALOG)))
+	check(
+		"both stay equipped",
+		d.loadout.axe == "AxeEmberDrake"
+			and d.loadout.bow == "BowSakura"
+			and CosmeticData.IsValid(d, CATALOG)
+	)
+	local done, why = CosmeticData.SetLoadout(d, "Spear", "AxeEmberDrake", nil, CATALOG)
+	check("axe skin on a spear is refused", done == false and why == "WrongCategory")
+	done, why = CosmeticData.SetLoadout(d, "Axe", "AxeFrostShard", nil, CATALOG)
+	check("unowned weapon skin is refused", done == false and why == "NotOwned")
+	done = CosmeticData.SetLoadout(d, "Skin", "AxeEmberDrake", nil, CATALOG)
+	check("weapon skin is not a body skin", done == false)
+	local back = CosmeticData.Migrate(CosmeticData.Encode(nil, d, nil, 1), CATALOG)
+	check(
+		"weapon skins survive a save",
+		back.loadout.axe == "AxeEmberDrake" and back.loadout.bow == "BowSakura"
+	)
+	d.loadout.spear = "AxeEmberDrake"
+	check("a skin in the wrong slot is invalid", not CosmeticData.IsValid(d, CATALOG))
+	check("... and dropped by a load", CosmeticData.Migrate(d, CATALOG).loadout.spear == nil)
+	d.loadout.spear = nil
+	check(
+		"take off",
+		(CosmeticData.SetLoadout(d, "Axe", nil, nil, CATALOG)) and d.loadout.axe == nil
+	)
 end
 
 -- ClientView / Encode ----------------------------------------------------------------------------------------

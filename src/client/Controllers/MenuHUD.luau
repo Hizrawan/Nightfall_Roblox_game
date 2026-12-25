@@ -6,31 +6,35 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 local ItemIcon = require(script.Parent.ItemIcon)
+local LobbyTravel = require(script.Parent.LobbyTravel)
 local PhaseController = require(script.Parent.PhaseController)
 local PadInput = require(script.Parent.PadInput)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 -- Bar = in the lobby dock (bottom centre). Menu = behind the Menu button. Side = below the Menu button while the
--- button's own attribute `Shown` is true. Left out = hidden.
+-- button's own attribute `Shown` is true. Left out = hidden: what has its stall in the lobby is not in the match menu.
+-- In the lobby a menu also brings the player to its stall (LobbyTravel).
 type Spot = "Bar" | "Menu" | "Side"
 -- picture: an id of ItemIcon when the button has no "Icon<Name>" model of its own.
 local PLACES: { [string]: { order: number, lobby: Spot?, session: Spot?, picture: string? } } = {
 	Shop = { order = 1, lobby = "Bar" },
 	Locker = { order = 2, lobby = "Bar" },
 	Class = { order = 3, lobby = "Bar" },
-	Mission = { order = 4, lobby = "Bar", session = "Menu" },
-	Daily = { order = 5, lobby = "Bar" },
-	Goals = { order = 6, session = "Menu" },
-	Base = { order = 7, session = "Menu" },
-	Profile = { order = 8, lobby = "Menu" },
-	Badge = { order = 9, lobby = "Menu" },
-	Leaderboard = { order = 10, lobby = "Menu" },
-	Tutorial = { order = 11, lobby = "Menu", session = "Menu" },
-	Music = { order = 12, lobby = "Menu" },
-	Unstuck = { order = 12, session = "Menu", picture = "NavigationDevice" },
-	Report = { order = 13, lobby = "Menu", session = "Menu" },
-	Admin = { order = 14, lobby = "Menu", session = "Menu" },
-	Alliance = { order = 15, session = "Side" },
+	Rank = { order = 4, lobby = "Bar", picture = "IconTierWarden" },
+	Badge = { order = 5, lobby = "Bar" },
+	Mission = { order = 6, lobby = "Bar" },
+	Daily = { order = 7, lobby = "Bar" },
+	Goals = { order = 8, session = "Menu" },
+	Base = { order = 9, session = "Menu" },
+	Profile = { order = 10, lobby = "Menu" },
+	Leaderboard = { order = 11, lobby = "Menu" },
+	Tutorial = { order = 12, lobby = "Menu" },
+	Music = { order = 13, lobby = "Menu" },
+	Unstuck = { order = 13, session = "Menu", picture = "NavigationDevice" },
+	Report = { order = 14, lobby = "Menu", session = "Menu" },
+	Admin = { order = 15, lobby = "Menu", session = "Menu" },
+	Alliance = { order = 16, session = "Side" },
 }
 
 -- Gives a menu button its shape: "Bar" = picture above a small name, else a row with the picture on the left.
@@ -182,6 +186,11 @@ function MenuHUD.Start()
 		buttons[child.Name] = child
 		child.Activated:Connect(function()
 			setOpen(false)
+			task.defer(function()
+				if UIState.get("panel") ~= nil then -- opened, not closed
+					LobbyTravel.go(child.Name)
+				end
+			end)
 		end)
 		child:GetAttributeChangedSignal("Shown"):Connect(layout)
 		local own: any = child:FindFirstChild("Dot")

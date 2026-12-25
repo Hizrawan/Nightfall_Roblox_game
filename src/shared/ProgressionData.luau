@@ -35,6 +35,7 @@ export type DailyRewardState = {
 	lastClaimDay: number, -- WIB day key of the last claim, 0 = never
 	streak: number, -- day number (1..CycleLength) of the last claim, 0 = none
 	lastClaimAt: number, -- os.time() of the last claim, 0 = never
+	total: number, -- days claimed in a row, counts on after day 7 (milestones)
 }
 
 export type PlayerProgression = {
@@ -46,6 +47,7 @@ export type PlayerProgression = {
 	tutorialDone: boolean,
 	firstSeenAt: number, -- L11: os.time() of the first load of this account's data, 0 = not stamped yet (retention metrics only)
 	achievements: { [string]: number }, -- id -> time earned
+	badgesSeenAt: number, -- os.time() the badge panel was last opened: later badges get a red dot
 	missions: MissionState,
 	appliedRewardIds: { [string]: number }, -- idempotency keys (L2), pruned on save
 	classes: { [string]: number }, -- L12: classId -> level 1..3 (absent = locked)
@@ -53,7 +55,12 @@ export type PlayerProgression = {
 	classReceipts: { [string]: number }, -- L12: Robux class receipts, never pruned with the reward ids
 	reviveTokens: number, -- bought Revive Now uses that are not spent yet
 	reviveReceipts: { [string]: number },
+	onceMissions: { [string]: number }, -- OnceMissionConfig id -> time claimed
+	badgeBest: { [string]: number }, -- AchievementConfig Event -> best value in one match
+	daysPlayed: number, -- different WIB days on which this player was here
+	lastPlayDay: number, -- day key of the last one
 	dailyReward: DailyRewardState, -- L13: last daily login reward claim and streak
+	robuxSpent: number, -- total Robux of granted purchases (board TopSpender); only ShopService adds to it
 }
 
 -- What the owning client may see: everything except the idempotency bookkeeping.
@@ -64,9 +71,11 @@ export type ClientProgression = {
 	seasonId: number,
 	tutorialDone: boolean,
 	achievements: { [string]: number },
+	badgesSeenAt: number,
 	missions: MissionState,
 	dailyReward: DailyRewardState,
 	reviveTokens: number,
+	onceMissions: { [string]: number },
 }
 
 -- S->C payload (remote ProgressionUpdated). available=false: the data could not be loaded, so
@@ -198,10 +207,12 @@ end
 -- L13: daily login reward streak; old records default to "never claimed".
 local function cleanDailyReward(raw: any): DailyRewardState
 	local source: any = if type(raw) == "table" then raw else {}
+	local streak = cleanInt(source.streak, 0, MAX_NUMBER, 0)
 	return {
 		lastClaimDay = cleanInt(source.lastClaimDay, 0, MAX_NUMBER, 0),
-		streak = cleanInt(source.streak, 0, MAX_NUMBER, 0),
+		streak = streak,
 		lastClaimAt = cleanInt(source.lastClaimAt, 0, MAX_NUMBER, 0),
+		total = cleanInt(source.total, streak, MAX_NUMBER, streak),
 	}
 end
 
@@ -216,13 +227,19 @@ function ProgressionData.Default(): PlayerProgression
 		tutorialDone = false,
 		firstSeenAt = 0,
 		achievements = {},
+		badgesSeenAt = 0,
 		missions = cleanMissions(nil),
 		appliedRewardIds = {},
 		classes = {},
 		classReceipts = {},
 		reviveTokens = 0,
 		reviveReceipts = {},
+		onceMissions = {},
+		badgeBest = {},
+		daysPlayed = 0,
+		lastPlayDay = 0,
 		dailyReward = cleanDailyReward(nil),
+		robuxSpent = 0,
 	}
 end
 
@@ -241,6 +258,7 @@ function ProgressionData.Migrate(raw: any): PlayerProgression
 		tutorialDone = source.tutorialDone == true,
 		firstSeenAt = cleanInt(source.firstSeenAt, 0, MAX_NUMBER, 0),
 		achievements = cleanTimestampMap(source.achievements),
+		badgesSeenAt = cleanInt(source.badgesSeenAt, 0, MAX_NUMBER, 0),
 		missions = cleanMissions(source.missions),
 		appliedRewardIds = cleanTimestampMap(source.appliedRewardIds),
 		classes = cleanClasses(source.classes),
@@ -250,7 +268,12 @@ function ProgressionData.Migrate(raw: any): PlayerProgression
 			then math.max(0, math.floor(source.reviveTokens))
 			else 0,
 		reviveReceipts = cleanTimestampMap(source.reviveReceipts),
+		onceMissions = cleanTimestampMap(source.onceMissions),
+		badgeBest = cleanTimestampMap(source.badgeBest),
+		daysPlayed = cleanInt(source.daysPlayed, 0, MAX_NUMBER, 0),
+		lastPlayDay = cleanInt(source.lastPlayDay, 0, MAX_NUMBER, 0),
 		dailyReward = cleanDailyReward(source.dailyReward),
+		robuxSpent = cleanInt(source.robuxSpent, 0, MAX_NUMBER, 0),
 	}
 end
 
@@ -268,7 +291,7 @@ function ProgressionData.IsValid(data: any): boolean
 	then
 		return false
 	end
-	for _, field in { "xp", "coins", "seasonId" } do
+	for _, field in { "xp", "coins", "seasonId", "robuxSpent" } do
 		local value = source[field]
 		if not isFinite(value) or value < 0 or value > MAX_NUMBER or value ~= math.floor(value) then
 			return false
@@ -285,6 +308,9 @@ function ProgressionData.IsValid(data: any): boolean
 		and isFinite(source.reviveTokens)
 		and source.reviveTokens >= 0
 		and type(source.reviveReceipts) == "table"
+		and type(source.onceMissions) == "table"
+		and type(source.badgeBest) == "table"
+		and isFinite(source.daysPlayed)
 		and type(source.dailyReward) == "table"
 		and isFinite(source.dailyReward.lastClaimDay)
 		and source.dailyReward.lastClaimDay >= 0
@@ -308,9 +334,11 @@ function ProgressionData.ClientView(data: PlayerProgression): ClientProgression
 		seasonId = data.seasonId,
 		tutorialDone = data.tutorialDone,
 		achievements = deepClone(data.achievements),
+		badgesSeenAt = data.badgesSeenAt,
 		missions = deepClone(data.missions),
 		dailyReward = deepClone(data.dailyReward),
 		reviveTokens = data.reviveTokens,
+		onceMissions = deepClone(data.onceMissions),
 	}
 end
 
@@ -378,6 +406,7 @@ local PROTECTED_PREFIXES: { string } = {
 	"Ach:",
 	"Tutorial",
 	"Class:",
+	"Once:", -- OnceMissionService
 }
 
 function ProgressionData.IsProtectedRewardId(id: string): boolean

@@ -7,7 +7,7 @@ usage: python3 glb_to_clips.py <folder with <Id>_anim.glb> <output folder> Id...
 """
 import json, struct, sys
 
-LOOPS = {"Idle", "Walk", "Run", "Charge"}
+LOOPS = {"Idle", "Walk", "Run", "Charge", "Fly"}
 N = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}
 
 def qm(a, b):

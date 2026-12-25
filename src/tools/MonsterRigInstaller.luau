@@ -52,6 +52,10 @@ local BONE_RIGS: { [string]: { Scale: number, Root: Vector3 } } = {
 	WildBoar = { Scale = 0.85, Root = Vector3.new(2.4, 2.6, 4.4) },
 	FeralLynx = { Scale = 0.9, Root = Vector3.new(1.9, 2.6, 4.4) },
 	Goblin = { Scale = 1, Root = Vector3.new(2, 3.6, 1.6) },
+	FireDragon = { Scale = 1, Root = Vector3.new(8, 10, 18) },
+	EarthDragon = { Scale = 1, Root = Vector3.new(8, 10, 18) },
+	WindDragon = { Scale = 1, Root = Vector3.new(8, 10, 18) },
+	WaterDragon = { Scale = 1, Root = Vector3.new(8, 10, 18) },
 }
 
 -- World-space size of a mesh part: mesh.Size is the authored size, NOT affected by model

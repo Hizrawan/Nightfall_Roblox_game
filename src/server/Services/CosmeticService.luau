@@ -141,6 +141,10 @@ local function applyAppearance(entry: Entry)
 		return
 	end
 	local loadout = entry.data.loadout
+	-- Weapon skins: every client dresses the tool in this player's hand from these (CombatAnim).
+	for _, slot in CosmeticConfig.WeaponSlots do
+		entry.player:SetAttribute("WeaponSkin" .. slot, (loadout :: any)[string.lower(slot)])
+	end
 	local resolved: CosmeticAppearance.Resolved = {
 		skin = if loadout.skin then CosmeticConfig.ById[loadout.skin] else nil,
 		nametag = if loadout.nametag then CosmeticConfig.ById[loadout.nametag] else nil,

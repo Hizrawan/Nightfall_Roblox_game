@@ -47,8 +47,9 @@ local KEYS: { Enum.KeyCode } = {
 	Enum.KeyCode.Nine,
 	Enum.KeyCode.Zero,
 	Enum.KeyCode.Minus,
+	Enum.KeyCode.Equals,
 }
-local KEY_NAMES = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-" }
+local KEY_NAMES = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=" }
 
 type Cost = { icon: any, label: any }
 type Tile = { button: any, costs: { Cost } }

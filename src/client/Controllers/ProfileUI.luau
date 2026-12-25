@@ -14,9 +14,16 @@ local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
 local CosmeticController = require(script.Parent.CosmeticController)
 local CosmeticArt = require(script.Parent.CosmeticArt)
 local DailyRewardController = require(script.Parent.DailyRewardController)
-local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local ClassConfig = require(ReplicatedStorage.Shared.ClassConfig)
+local ProgressionConfig = require(ReplicatedStorage.Shared.ProgressionConfig)
+local RankMath = require(ReplicatedStorage.Shared.RankMath)
 local LeaderboardMath = require(ReplicatedStorage.Shared.LeaderboardMath)
 local Locale = require(ReplicatedStorage.Shared.Locale)
+local BadgeInfo = require(script.Parent.BadgeInfo)
+local BadgeNews = require(script.Parent.BadgeNews)
+local ClassController = require(script.Parent.ClassController)
+local LobbyTravel = require(script.Parent.LobbyTravel)
+local PanelKit = require(script.Parent.PanelKit)
 local PhaseController = require(script.Parent.PhaseController)
 local ProgressionController = require(script.Parent.ProgressionController)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -39,6 +46,7 @@ function ProfileUI.Start()
 	UIKit.applyScale(gui)
 
 	local toggle = UIKit.menuButton(gui, Locale.get("menu.profile"), "Profile")
+	BadgeNews.watch(toggle)
 
 	local compact = false
 	local panel = UIKit.make("Frame", {
@@ -85,7 +93,7 @@ function ProfileUI.Start()
 		if tab then
 			UIState.set("lockerTab", tab)
 		end
-		UIState.set("panel", "Locker")
+		LobbyTravel.open("Locker", "Locker")
 	end
 
 	local function makeSection(order: number, title: string): any
@@ -159,20 +167,99 @@ function ProfileUI.Start()
 		-- Header: who am I (display name is local-only presentation).
 		local header = makeSection(0, localPlayer.DisplayName)
 		addLine(header, `@{localPlayer.Name}`, 1, UIKit.COLOR_MUTED, 15)
-		if prog then
-			addLine(
-				header,
-				Locale.format("profile.level", prog.level, LeaderboardMath.GroupDigits(prog.xp)),
-				2,
-				UIKit.COLOR_GOLD,
-				16
-			)
-		else
+		if not prog then
 			addLine(header, Locale.get("profile.noData"), 2, UIKit.COLOR_MUTED, 15)
 		end
 
+		-- Rank and class: a picture, a name and one line each; the button opens the full panel.
+		local function pictureSection(
+			order: number,
+			title: string,
+			icon: string,
+			name: string,
+			line: string,
+			color: Color3,
+			action: string,
+			run: () -> ()
+		): any
+			local section = makeSection(order, title)
+			local body = UIKit.make("Frame", {
+				LayoutOrder = 1,
+				Size = UDim2.new(1, 0, 0, 78),
+				BackgroundTransparency = 1,
+			}, section)
+			PanelKit.icon(body, icon, {
+				Position = UDim2.fromOffset(-6, -6),
+				Size = UDim2.fromOffset(90, 90),
+			})
+			PanelKit.text(body, name, {
+				Position = UDim2.fromOffset(92, 6),
+				Size = UDim2.new(1, -94, 0, 26),
+				Font = UIKit.FONT_DISPLAY,
+				TextColor3 = color,
+				TextSize = 22,
+				TextWrapped = false,
+			})
+			PanelKit.text(body, line, {
+				Position = UDim2.fromOffset(92, 32),
+				Size = UDim2.new(1, -94, 0, 40),
+				TextColor3 = UIKit.COLOR_MUTED,
+				TextSize = 15,
+				TextYAlignment = Enum.TextYAlignment.Top,
+			})
+			addAction(section, action, 3, run)
+			return section, body
+		end
+		if prog then
+			local level, into, need = RankMath.FromXp(prog.xp, ProgressionConfig)
+			local tier = RankMath.Tier(level, ProgressionConfig.Tiers)
+			local _, body = pictureSection(
+				1,
+				Locale.get("menu.rank"),
+				"IconTier" .. tier,
+				tier,
+				Locale.format("rank.level", level),
+				UIKit.COLOR_GOLD_BRIGHT,
+				Locale.get("profile.openRank"),
+				function()
+					LobbyTravel.open("Rank", "Rank")
+				end
+			)
+			local _, set = PanelKit.bar(body, {
+				Position = UDim2.fromOffset(92, 56),
+				Size = UDim2.new(1, -96, 0, 18),
+			})
+			set(
+				if need > 0 then into / need else 1,
+				if need > 0 then `{into} / {need} XP` else "MAX"
+			)
+		end
+		local class = ClassController.Get()
+		local active = class.activeClass
+		local def = if active then ClassConfig.Classes[active] else nil
+		if active and def then
+			pictureSection(
+				2,
+				Locale.get("menu.class"),
+				"IconClass" .. active,
+				`{def.Name} · {Locale.format("rank.level", class.classes[active] or 1)}`,
+				Locale.get(`class.{active}.tag`),
+				UIKit.COLOR_GOLD_BRIGHT,
+				Locale.get("profile.openClass"),
+				function()
+					LobbyTravel.open("Class", "Class")
+				end
+			)
+		else
+			local none = makeSection(2, Locale.get("menu.class"))
+			addLine(none, Locale.get("class.ui.firstFree"), 1, UIKit.COLOR_MUTED, 15)
+			addAction(none, Locale.get("class.ui.title"), 2, function()
+				LobbyTravel.open("Class", "Class")
+			end)
+		end
+
 		-- Uang: the Coins balance.
-		local money = makeSection(1, Locale.get("profile.money"))
+		local money = makeSection(4, Locale.get("profile.money"))
 		if prog then
 			addLine(
 				money,
@@ -189,7 +276,7 @@ function ProfileUI.Start()
 		-- Gelar yang dipakai: the equipped Nametag title; changing it happens in the Locker.
 		local cosPayload = CosmeticController.Get()
 		local cosmetics = if cosPayload and cosPayload.available then cosPayload.cosmetics else nil
-		local title = makeSection(2, Locale.get("profile.title"))
+		local title = makeSection(5, Locale.get("profile.title"))
 		local equippedTitle = if cosmetics then itemName(cosmetics.loadout.nametag) else nil
 		if equippedTitle then
 			addLine(title, equippedTitle, 1, UIKit.COLOR_GOLD_BRIGHT, 20)
@@ -225,30 +312,42 @@ function ProfileUI.Start()
 			UIKit.COLOR_GOLD,
 			16
 		)
-		local order = 2
-		for _, def in AchievementConfig do
-			local has = owned[def.Id] == true
-			addLine(
-				badges,
-				`{if has then "[x]" else "[ ]"} {Locale.get(`badge.{def.Id}.name`)}: {Locale.format(
-					`badge.{def.Id}.text`,
-					def.Goal
-				)}`,
-				order,
-				if has then UIKit.COLOR_TEXT else UIKit.COLOR_MUTED,
-				15
-			)
-			order += 1
+		local medals = UIKit.make("Frame", {
+			LayoutOrder = 2,
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+		}, badges)
+		UIKit.make("UIGridLayout", {
+			CellSize = UDim2.new(1 / 8, -4, 0, 62),
+			CellPadding = UDim2.fromOffset(4, 4),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}, medals)
+		for order, def in AchievementConfig do
+			local medal = PanelKit.icon(medals, "IconBadge" .. def.Id, { LayoutOrder = order })
+			PanelKit.light(medal, owned[def.Id] == true)
+			BadgeNews.dot(medal).Visible = BadgeNews.isNew(def.Id)
+			local touch = UIKit.make("TextButton", {
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				Text = "",
+				ZIndex = 8,
+			}, medal)
+			BadgeInfo.attach(touch, def.Id, function()
+				LobbyTravel.open("Achievements", "Badge")
+			end)
 		end
+		addAction(badges, Locale.get("profile.openBadges"), 3, function()
+			LobbyTravel.open("Achievements", "Badge")
+		end)
 
 		-- Streak: the daily login reward streak, with a claim shortcut while today is claimable.
-		local streakSection = makeSection(4, Locale.get("profile.streak"))
+		local streakSection = makeSection(6, Locale.get("profile.streak"))
 		local daily = DailyRewardController.Get()
-		local cycle = GameConfig.DailyReward.CycleLength
 		if daily then
 			addLine(
 				streakSection,
-				Locale.format("daily.streak", daily.streak, cycle),
+				Locale.format("daily.days", daily.days),
 				1,
 				UIKit.COLOR_GOLD_BRIGHT,
 				18
@@ -273,7 +372,7 @@ function ProfileUI.Start()
 		elseif prog then
 			addLine(
 				streakSection,
-				Locale.format("daily.streak", prog.dailyReward.streak, cycle),
+				Locale.format("daily.days", prog.dailyReward.total),
 				1,
 				UIKit.COLOR_TEXT,
 				16
@@ -286,7 +385,7 @@ function ProfileUI.Start()
 		end
 
 		-- Aset saya: owned cosmetics per category + what is equipped. The button opens the Locker.
-		local assets = makeSection(5, Locale.get("profile.assets"))
+		local assets = makeSection(7, Locale.get("profile.assets"))
 		if cosmetics then
 			local ownedPerCategory: { [string]: number } =
 				{ Skin = 0, Nametag = 0, Effect = 0, Emote = 0 }
@@ -404,6 +503,16 @@ function ProfileUI.Start()
 		updateCompact()
 	end)
 	ProgressionController.Changed:Connect(function()
+		if isOpen then
+			render()
+		end
+	end)
+	ClassController.Changed:Connect(function()
+		if isOpen then
+			render()
+		end
+	end)
+	BadgeNews.Changed:Connect(function()
 		if isOpen then
 			render()
 		end

@@ -253,6 +253,8 @@ function LeaderboardMath.FormatValue(unit: string, value: number): string
 		return LeaderboardMath.FormatSeconds(value)
 	elseif unit == "xp" then
 		return LeaderboardMath.GroupDigits(value) .. " XP"
+	elseif unit == "robux" then
+		return "R$ " .. LeaderboardMath.GroupDigits(value)
 	end
 	return LeaderboardMath.GroupDigits(value)
 end

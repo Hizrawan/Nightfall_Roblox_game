@@ -11,7 +11,8 @@
 
 export type Rgb = { number }
 export type Rarity = "Common" | "Rare" | "Epic"
-export type Category = "Skin" | "Nametag" | "Effect" | "Emote"
+export type Category = "Skin" | "Nametag" | "Effect" | "Emote" | "Weapon"
+export type WeaponSlot = "Axe" | "Pickaxe" | "Machete" | "Spear" | "Bow"
 export type Source = "Starter" | "Rank" | "Achievement" | "Shop" | "Tutorial"
 
 export type Item = {
@@ -31,6 +32,9 @@ export type Item = {
 	Trail: Rgb?,
 	-- Emote
 	AnimationId: string?,
+	-- Weapon skin: the tool it replaces, and the colour of the sweep behind a swing
+	Weapon: WeaponSlot?,
+	Swing: Rgb?,
 }
 
 local ITEMS: { Item } = {
@@ -237,6 +241,88 @@ local ITEMS: { Item } = {
 		Arms = { 90, 140, 100 },
 		Legs = { 110, 95, 70 },
 	},
+	-- Weapon skins (December 2026): another model in the hand for every tier of one tool. Mesh, name and icon belong to
+	-- the id: ReplicatedStorage.WeaponModels.<Id> (art/blender/weapon_skins), cosmetic.<Id>, art/icons/shop/<Id>_512.png.
+	{
+		Id = "AxeEmberDrake",
+		Category = "Weapon",
+		Rarity = "Epic",
+		Source = "Shop",
+		Weapon = "Axe",
+		Swing = { 255, 138, 42 },
+	},
+	{
+		Id = "AxeFrostShard",
+		Category = "Weapon",
+		Rarity = "Rare",
+		Source = "Shop",
+		Weapon = "Axe",
+		Swing = { 127, 224, 255 },
+	},
+	{
+		Id = "PickaxeRaven",
+		Category = "Weapon",
+		Rarity = "Epic",
+		Source = "Shop",
+		Weapon = "Pickaxe",
+		Swing = { 190, 140, 255 },
+	},
+	{
+		Id = "PickaxeGolem",
+		Category = "Weapon",
+		Rarity = "Rare",
+		Source = "Shop",
+		Weapon = "Pickaxe",
+		Swing = { 140, 240, 122 },
+	},
+	{
+		Id = "MacheteKeris",
+		Category = "Weapon",
+		Rarity = "Epic",
+		Source = "Shop",
+		Weapon = "Machete",
+		Swing = { 255, 160, 80 },
+	},
+	{
+		Id = "MacheteShark",
+		Category = "Weapon",
+		Rarity = "Rare",
+		Source = "Shop",
+		Weapon = "Machete",
+		Swing = { 111, 240, 255 },
+	},
+	{
+		Id = "SpearTrident",
+		Category = "Weapon",
+		Rarity = "Epic",
+		Source = "Shop",
+		Weapon = "Spear",
+		Swing = { 111, 245, 228 },
+	},
+	{
+		Id = "SpearMoon",
+		Category = "Weapon",
+		Rarity = "Rare",
+		Source = "Shop",
+		Weapon = "Spear",
+		Swing = { 255, 230, 154 },
+	},
+	{
+		Id = "BowDawnwing",
+		Category = "Weapon",
+		Rarity = "Epic",
+		Source = "Shop",
+		Weapon = "Bow",
+		Swing = { 255, 190, 90 },
+	},
+	{
+		Id = "BowSakura",
+		Category = "Weapon",
+		Rarity = "Rare",
+		Source = "Shop",
+		Weapon = "Bow",
+		Swing = { 255, 170, 205 },
+	},
 }
 
 local byId: { [string]: Item } = {}
@@ -244,13 +330,18 @@ for _, item in ITEMS do
 	byId[item.Id] = item
 end
 
--- Loadout slots (GDD 8.3): one skin, one nametag, one effect, up to MaxEmotes emotes.
+-- Loadout slots (GDD 8.3): one skin, one nametag, one effect, one skin per weapon, up to MaxEmotes emotes.
 -- `Slot` is the name used by the LoadoutSet remote.
 local SLOTS = table.freeze({
 	{ Slot = "Skin", Category = "Skin" :: Category, Field = "skin" },
 	{ Slot = "Nametag", Category = "Nametag" :: Category, Field = "nametag" },
 	{ Slot = "Effect", Category = "Effect" :: Category, Field = "effect" },
 	{ Slot = "Emote", Category = "Emote" :: Category, Field = "emotes" },
+	{ Slot = "Axe", Category = "Weapon" :: Category, Field = "axe" },
+	{ Slot = "Pickaxe", Category = "Weapon" :: Category, Field = "pickaxe" },
+	{ Slot = "Machete", Category = "Weapon" :: Category, Field = "machete" },
+	{ Slot = "Spear", Category = "Weapon" :: Category, Field = "spear" },
+	{ Slot = "Bow", Category = "Weapon" :: Category, Field = "bow" },
 })
 
 local Config = {}
@@ -259,7 +350,21 @@ Config.Items = ITEMS
 Config.ById = byId
 Config.Slots = SLOTS
 Config.MaxEmotes = 3
-Config.Categories = { "Skin", "Nametag", "Effect", "Emote" } :: { Category }
+Config.Categories = { "Skin", "Weapon", "Nametag", "Effect", "Emote" } :: { Category }
+Config.WeaponSlots = { "Axe", "Pickaxe", "Machete", "Spear", "Bow" } :: { WeaponSlot }
+-- Item id -> the skin slot that dresses it. AlphaBlade keeps its own look: it is the trophy of a boss.
+Config.WeaponSlotOf = {
+	WoodAxe = "Axe",
+	StoneAxe = "Axe",
+	IronAxe = "Axe",
+	WoodPickaxe = "Pickaxe",
+	StonePickaxe = "Pickaxe",
+	IronPickaxe = "Pickaxe",
+	Machete = "Machete",
+	WoodenSpear = "Spear",
+	IronSpear = "Spear",
+	HuntingBow = "Bow",
+} :: { [string]: WeaponSlot }
 
 -- Rank rewards (GDD 4.3: tier rewards are cosmetic). Granted once the player's level reaches `Level`.
 Config.RankRewards = {

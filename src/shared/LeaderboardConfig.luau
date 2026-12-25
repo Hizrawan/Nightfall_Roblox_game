@@ -6,7 +6,7 @@
 --           "Weekly"  (adds up during one week, scope = week id, resets Monday 00:00 WIB like the missions),
 --           "Session" (best single session; scope = ConfigVersion so old records of other settings never mix in).
 --   Order = "Desc" (bigger is better) or "Asc" (smaller is better: the fastest Flee times).
---   Unit  = "number" | "xp" | "seconds" (how the client prints the value).
+--   Unit  = "number" | "xp" | "robux" | "seconds" (how the client prints the value).
 --   Source (AllTime only) = where the server reads the player's current total:
 --           { From = "Progression", Field = "xp" } or { From = "Stats", Field = "<PlayerLifetimeStats counter>" }.
 --   Team = true for the board whose rows are teams (Group Flee): key = lowest member UserId, details in the entries store.
@@ -57,6 +57,14 @@ local boards: { Board } = {
 		Unit = "number",
 		StoreName = "Leaderboard_CtfVictories_v1",
 		Source = { From = "Stats", Field = "ctfVictories" },
+	},
+	{
+		Id = "TopSpender",
+		Kind = "AllTime",
+		Order = "Desc",
+		Unit = "robux",
+		StoreName = "Leaderboard_TopSpender_v1",
+		Source = { From = "Progression", Field = "robuxSpent" },
 	},
 	{
 		Id = "WeeklyXp",

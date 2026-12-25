@@ -51,6 +51,7 @@ local SERVICE_ORDER: { string } = {
 	"ProgressionService", -- DataStore only (L1); meta-game data with a session lock. Meta services (L2+) load after it
 	"NightRecordService", -- uses Base, Building, Combat, Group, Monster, Phase, PlayerStats, Resource and Victory
 	"SessionService", -- commands Phase, Group, Spawn, Inventory and Resource, so it loads last
+	"LobbyTravelService", -- uses Session; opening a lobby menu brings the player to its stall
 	"TelemetryService", -- observer only (M18): perf samples + phase/death log; reads Phase, Combat, Session
 	"LiveOpsService", -- L11: events + remote config; own DataStore (LiveOps_v1); RewardService asks it for multipliers, so it loads before
 	"RewardService", -- uses Group, Progression, Session, Telemetry (L2); the only service that pays Coins and XP
@@ -58,12 +59,14 @@ local SERVICE_ORDER: { string } = {
 	"RankService", -- L3: XP sources and level rewards; listens only
 	"AchievementService", -- L4: listens only
 	"MissionService", -- L5: listens only; uses Building, Crafting, Group, Monster, NightRecord, Progression, Resource, Reward, Session, Victory
+	"OnceMissionService", -- one-time missions; own DataStore (Referrals_v1); uses Progression and Reward
 	"CosmeticService", -- L7: listens only; own DataStore (PlayerCosmetics_v1); uses Progression, Reward, Session; applies loadouts to characters
 	"LeaderboardService", -- L6: listens only; reads PlayerStats and Progression, writes OrderedDataStores; uses Combat, Crafting, Group, Phase, Resource, Reward, Session, Victory, Building
 	"ShopService", -- L8: lobby shop; no DataStore of its own; uses Cosmetic, Progression, Session and Telemetry; owns the game's only ProcessReceipt
 	"DownService", -- down, revive, carry; uses Combat, District, Group, Inventory, Match, Progression, Session, Shop and Spawn
 	"UnstuckService", -- uses Combat and Session; the way out for a stuck player
 	"DownMenuService", -- uses Down, Group and Match; watch the team or return to a lobby while down
+	"GliderService", -- uses Inventory; the wings from a storm feather
 	"TeamTrackService", -- uses Down, Group and Session; tells a team where its members are (compass)
 	"ClassService", -- L12: classes; uses Inventory, Progression, Session, Shop and Telemetry; core services read it through Systems/ClassModifiers
 	"TutorialService", -- L9: listens only; uses Progression, Reward, Cosmetic, Session, Resource, Crafting, Base, Building, Monster, NightRecord and Telemetry

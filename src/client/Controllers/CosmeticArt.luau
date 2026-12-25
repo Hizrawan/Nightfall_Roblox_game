@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
+local ItemIcon = require(script.Parent.ItemIcon)
 local UIKit = require(script.Parent.UIKit)
 
 local CosmeticArt = {}
@@ -21,6 +22,12 @@ end
 
 function CosmeticArt.name(item: CosmeticConfig.Item): string
 	return Locale.get("cosmetic." .. item.Id)
+end
+
+-- "Kapak · Epik": what the item is and how rare.
+function CosmeticArt.kind(item: CosmeticConfig.Item): string
+	local kind = if item.Weapon then "cos.weapon." .. item.Weapon else "cos.cat." .. item.Category
+	return `{Locale.get(kind)} · {Locale.get("cos.rarity." .. item.Rarity)}`
 end
 
 -- How to get the item: read from the reward tables, so it cannot drift from what the server grants.
@@ -73,7 +80,25 @@ function CosmeticArt.draw(
 	}, parent)
 	UIKit.corner(art, UIKit.RADIUS_MD)
 	local rarity = UIKit.rarityColor(item.Rarity)
-	if item.Category == "Skin" then
+	if item.Category == "Weapon" then
+		-- The real model on a soft light in its own colour.
+		local tint = CosmeticArt.rgb(item.Swing)
+		for ring = 1, 3 do
+			local size = height * (0.45 + ring * 0.25)
+			local glow = UIKit.make("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(size, size),
+				BackgroundColor3 = tint,
+				BackgroundTransparency = 0.86,
+				BorderSizePixel = 0,
+			}, art)
+			UIKit.corner(glow, UIKit.RADIUS_PILL)
+		end
+		art.ClipsDescendants = true
+		local icon = ItemIcon.new(art, { Size = UDim2.fromScale(1, 1), ZIndex = 2 })
+		ItemIcon.set(icon, item.Id)
+	elseif item.Category == "Skin" then
 		local s = math.max(0.6, height / 150)
 		local cx = width / 2
 		local function block(dx: number, dy: number, w: number, h: number, color: Color3)

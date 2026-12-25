@@ -29,6 +29,7 @@ local CONTROLLER_ORDER: { string } = {
 	"BaseUI",
 	"BuildController",
 	"BuildUI",
+	"GliderController", -- the storm glider
 	"SurvivalHUD",
 	"MoveController", -- sprint (Shift / touch button); needs UIKit only
 	"CombatHUD",
@@ -44,6 +45,7 @@ local CONTROLLER_ORDER: { string } = {
 	"UnstuckUI", -- "Stuck?" in the match menu
 	"MatchUI", -- teams left, defeat
 	"MatchFx", -- effects: down, revive, boss arrival
+	"DragonFx", -- effects of the dragon bosses (MonsterAnim plays them)
 	"DistrictUI", -- the map where team leaders pick a district
 	"VictoryUI",
 	"ObjectiveUI",
@@ -53,6 +55,7 @@ local CONTROLLER_ORDER: { string } = {
 	"DailyRewardController",
 	"DailyRewardUI",
 	"RankHUD",
+	"RankUI", -- own tier, the road of tiers, ways to earn XP, rewards
 	"AchievementUI",
 	"MissionUI",
 	"LeaderboardUI", -- "Papan Legenda" full panel over the physical boards on the lobby relic

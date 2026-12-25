@@ -9,6 +9,11 @@ export type WeaponSpec = {
 	Wear: number, -- durability lost per hit that lands
 	Ranged: boolean?, -- true: charged projectile ray instead of a melee cone (HuntingBow)
 	AmmoItem: string?, -- consumed once per accepted shot (ranged only)
+	-- Dragon weapons
+	Burn: boolean?, -- sets what it hits on fire (CombatConfig.Burn)
+	Push: number?, -- knockback multiplier
+	Structure: number?, -- damage multiplier against buildings
+	DrawSeconds: number?, -- instead of GameConfig.Combat.Bow.FullDrawSeconds
 }
 
 export type SwingStyle = "Punch" | "Slash" | "Chop" | "Mine" | "Thrust" | "Draw" | "Heavy"
@@ -26,6 +31,26 @@ local WEAPONS: { [string]: WeaponSpec } = table.freeze({
 	Machete = table.freeze({ Damage = 28, Range = 7, Cooldown = 0.55, Wear = 1 }),
 	-- Boss weapon (only a boss reward, no recipe): a player in iron armor falls in 5 hits instead of the 6 of the Machete.
 	AlphaBlade = table.freeze({ Damage = 34, Range = 7.5, Cooldown = 0.6, Wear = 1 }),
+	-- Dragon weapons (rewards, no recipe).
+	EmberBlade = table.freeze({ Damage = 31, Range = 7.5, Cooldown = 0.6, Wear = 1, Burn = true }),
+	WaveTrident = table.freeze({ Damage = 32, Range = 9.8, Cooldown = 0.8, Wear = 1, Push = 2.4 }),
+	QuakeHammer = table.freeze({
+		Damage = 44,
+		Range = 7.2,
+		Cooldown = 1.05,
+		Wear = 1,
+		Push = 1.4,
+		Structure = 2.5,
+	}),
+	StormBow = table.freeze({
+		Damage = 34,
+		Range = 170,
+		Cooldown = 0.6,
+		Wear = 1,
+		Ranged = true,
+		AmmoItem = "Arrow",
+		DrawSeconds = 0.5,
+	}),
 	WoodenSpear = table.freeze({ Damage = 20, Range = 9, Cooldown = 0.8, Wear = 1 }),
 	IronSpear = table.freeze({ Damage = 28, Range = 9.5, Cooldown = 0.8, Wear = 1 }), -- reach; the Machete is faster
 	-- Gathering tools also fight (PROPOSED): Lv1 Wood < Lv2 Stone < Lv3 Iron.
@@ -56,6 +81,9 @@ local SWING_ANIMS: { [string]: SwingAnim } = table.freeze({
 	Fists = anim("Punch", 0.13, 0.42),
 	Machete = anim("Slash", 0.17, 0.52),
 	AlphaBlade = anim("Slash", 0.18, 0.56),
+	EmberBlade = anim("Slash", 0.18, 0.56),
+	WaveTrident = anim("Thrust", 0.22, 0.62),
+	QuakeHammer = anim("Chop", 0.32, 0.86),
 	WoodenSpear = anim("Thrust", 0.22, 0.62),
 	IronSpear = anim("Thrust", 0.22, 0.62),
 	WoodAxe = anim("Chop", 0.23, 0.62),
@@ -66,6 +94,7 @@ local SWING_ANIMS: { [string]: SwingAnim } = table.freeze({
 	IronPickaxe = anim("Mine", 0.22, 0.59),
 	-- Draw = the release itself; the draw is the separate BowState hold.
 	HuntingBow = anim("Draw", 0, 0.45),
+	StormBow = anim("Draw", 0, 0.4),
 })
 
 -- Heavy attack overrides the light timings (the style is always "Heavy"): bigger wind-up,
@@ -76,6 +105,9 @@ local CombatConfig = {}
 
 CombatConfig.Fists = FISTS
 CombatConfig.Weapons = WEAPONS
+-- Fire after a hit: Damage every Seconds, Ticks times. FireAmmo is shot before plain arrows. PROPOSED.
+CombatConfig.Burn = table.freeze({ Damage = 4, Seconds = 1, Ticks = 4 })
+CombatConfig.FireAmmo = "FireArrow"
 
 -- Animation timing for a weapon id (nil / unknown = bare-hand punch). `heavy` swaps in the
 -- slow overhead heavy attack; `step` is only used by the client to pick a combo pose variant.

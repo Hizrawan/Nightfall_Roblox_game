@@ -329,7 +329,9 @@ do
 		"day 7 pays coins and xp",
 		day7.ok == true
 			and day7.day == 7
-			and day7.coins == day7Coins
+			and day7.bonus == 500
+			and day7.days == 7
+			and day7.coins == day7Coins + 500
 			and day7.xp == day7Xp
 			and day7Coins > 0
 			and day7Xp > 0
@@ -356,8 +358,25 @@ do
 	)
 	check(
 		"total balance is day 7 + day 1",
-		a.progression.Get(p).coins == day7Coins + rewardFor(1) and a.progression.Get(p).xp == day7Xp
+		a.progression.Get(p).coins == day7Coins + 500 + rewardFor(1)
+			and a.progression.Get(p).xp == day7Xp
 	)
+	check(
+		"the days in a row count on after day 7",
+		wrapped.days == 8 and wrapped.bonus == 0 and request(a, p).days == 8
+	)
+	-- the second week ends with a bigger bonus
+	a.progression.Mutate(p, function(mutable)
+		mutable.dailyReward =
+			{ lastClaimDay = DAY_KEY + 1, streak = 6, lastClaimAt = START, total = 13 }
+		return true
+	end)
+	a.clock.now = START + 2 * DAY
+	local day14 = claim(a, p)
+	check("day 14 bonus", day14.days == 14 and day14.bonus == 1000)
+	a.clock.now = START + 5 * DAY
+	local broken = claim(a, p)
+	check("a missed day starts the count again", broken.days == 1 and broken.bonus == 0)
 end
 
 -- 4. A later server sees the saved claim (rejoin on the same WIB day) and can not pay twice.

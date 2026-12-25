@@ -24,6 +24,7 @@ export type DailyRewardConfigData = {
 	Track: { DailyRewardDay },
 	ByDay: { [number]: DailyRewardDay },
 	MaxXp: number,
+	Milestone: { Every: number, CoinsPerStep: number, MaxSteps: number },
 }
 
 local TRACK: { DailyRewardDay } = {
@@ -92,6 +93,8 @@ local DailyRewardConfig: DailyRewardConfigData = {
 	Track = TRACK,
 	ByDay = byDay,
 	MaxXp = maxXp,
+	-- [PROPOSED] bonus for every 7 days in a row, on top of the card: day 7 +500, 14 +1000, 21 and later +1500.
+	Milestone = { Every = 7, CoinsPerStep = 500, MaxSteps = 3 },
 }
 
 return DailyRewardConfig

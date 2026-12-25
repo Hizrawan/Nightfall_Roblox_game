@@ -18,6 +18,7 @@ local TweenService = game:GetService("TweenService")
 
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
 local ItemConfig = require(ReplicatedStorage.Shared.ItemConfig)
 local KenneyAnimConfig = require(ReplicatedStorage.Shared.KenneyAnimConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -395,12 +396,17 @@ local function weldPart(
 	return part
 end
 
+local function isBow(weaponId: string): boolean
+	local spec = CombatConfig.Weapons[weaponId]
+	return spec ~= nil and spec.Ranged == true
+end
+
 -- Hand the tool is held in: the bow is shot from the left arm (the draw pose extends the left
 -- arm forward and pulls the string with the right hand), every other tool uses the right hand.
 local function toolHandOf(character: Model, weaponId: string): (BasePart?, boolean)
 	local isR15 = character:FindFirstChild("RightHand") ~= nil
 	local handName: string
-	if weaponId == "HuntingBow" then
+	if isBow(weaponId) then
 		handName = if isR15 then "LeftHand" else "Left Arm"
 	else
 		handName = if isR15 then "RightHand" else "Right Arm"
@@ -428,9 +434,21 @@ end
 -- A template in ReplicatedStorage.WeaponModels (PropModelInstaller; pivot at the grip, tool
 -- extends forward) is cloned, welded to the hand and handed back as loose parts, so the existing
 -- destroyProps cleanup works unchanged. No template -> the graybox parts below.
+-- The weapon skin its owner equipped in the Locker (attribute WeaponSkin<Slot>, set by CosmeticService), or nil.
+local function skinOf(character: Instance?, weaponId: string): CosmeticConfig.Item?
+	local slot = CosmeticConfig.WeaponSlotOf[weaponId]
+	local player = if slot and character
+		then Players:GetPlayerFromCharacter(character :: Model)
+		else nil
+	local id = if player then player:GetAttribute("WeaponSkin" .. slot) else nil
+	return if type(id) == "string" then CosmeticConfig.ById[id] else nil
+end
+
 local function buildTemplateTool(weaponId: string, hand: BasePart): { Instance }
 	local folder = ReplicatedStorage:FindFirstChild("WeaponModels")
-	local template = folder and folder:FindFirstChild(weaponId)
+	local skin = skinOf(hand.Parent, weaponId)
+	local template = folder
+		and (skin and folder:FindFirstChild(skin.Id) or folder:FindFirstChild(weaponId))
 	if not template or not template:IsA("Model") then
 		return {}
 	end
@@ -714,8 +732,17 @@ local TRAIL_POINTS: { [string]: { Vector3 } } = {
 	Pickaxe = { Vector3.new(0, -1.1, -2.6), Vector3.new(0, 0.2, -2.7) },
 	Machete = { Vector3.new(0, 0, -3.5), Vector3.new(0, 0, -1.4) },
 	AlphaBlade = { Vector3.new(0, 0.5, -3.9), Vector3.new(0, 0, -1.4) },
+	EmberBlade = { Vector3.new(0, 0.4, -3.9), Vector3.new(0, 0, -1.4) },
+	WaveTrident = { Vector3.new(0.12, 0, -5), Vector3.new(-0.12, 0, -3.6) },
+	QuakeHammer = { Vector3.new(0, -1.3, -2.9), Vector3.new(0, 0.1, -2.6) },
 	WoodenSpear = { Vector3.new(0.12, 0, -4.6), Vector3.new(-0.12, 0, -3.4) },
 	IronSpear = { Vector3.new(0.12, 0, -4.6), Vector3.new(-0.12, 0, -3.4) },
+}
+
+local SWING_TINTS: { [string]: { number } } = {
+	EmberBlade = { 255, 130, 40 },
+	WaveTrident = { 120, 230, 255 },
+	QuakeHammer = { 255, 190, 90 },
 }
 
 local function trailPointsOf(weaponId: string): { Vector3 }?
@@ -745,7 +772,11 @@ local function playTrail(character: Model, weaponId: string?, from: number, seco
 	trail.Lifetime = 0.14
 	trail.MinLength = 0.02
 	trail.LightEmission = 0.4
-	trail.Color = ColorSequence.new(Color3.fromRGB(245, 248, 255))
+	local skin = skinOf(character, weaponId or "")
+	local tint = if skin and skin.Swing
+		then skin.Swing
+		else SWING_TINTS[weaponId or ""] or { 245, 248, 255 }
+	trail.Color = ColorSequence.new(Color3.fromRGB(tint[1], tint[2], tint[3]))
 	trail.Transparency = NumberSequence.new(0.55, 1)
 	trail.Enabled = false
 	trail.Parent = hand
@@ -821,7 +852,7 @@ local function holdIn(character: Model, itemId: string?)
 		-- Not a hand-held item (resources, placeables): nothing to show.
 		return
 	end
-	if itemId == "HuntingBow" then
+	if isBow(itemId) then
 		for _, piece in buildBowString(character, parts) do
 			table.insert(parts, piece)
 		end
@@ -866,6 +897,12 @@ local function watchHeld(player: Player)
 	player.CharacterAdded:Connect(refresh)
 	if player ~= Players.LocalPlayer then
 		player:GetAttributeChangedSignal("HeldItem"):Connect(refresh)
+	end
+	for _, slot in CosmeticConfig.WeaponSlots do
+		player:GetAttributeChangedSignal("WeaponSkin" .. slot):Connect(function()
+			clearHeld(player.Character) -- the same tool in another skin
+			refresh()
+		end)
 	end
 	refresh()
 end
@@ -1350,7 +1387,10 @@ local function onBowState(player: Player, drawing: boolean, weaponId: string?)
 	bowTicket += 1
 	local ticket = bowTicket
 	bowHolding[character] = ticket
-	local fullDraw = GameConfig.Combat.Bow.FullDrawSeconds
+	local bowSpec = if weaponId then CombatConfig.Weapons[weaponId] else nil
+	local fullDraw = if bowSpec and bowSpec.DrawSeconds
+		then bowSpec.DrawSeconds
+		else GameConfig.Combat.Bow.FullDrawSeconds
 	local track: any = nil
 	local length: number
 	if rigNameOf(character) == "R15" then
@@ -1360,7 +1400,7 @@ local function onBowState(player: Player, drawing: boolean, weaponId: string?)
 		length = clip.duration
 		track = playClip(
 			character,
-			`BowDraw_{moving}_{rig.key}`,
+			`BowDraw_{moving}_{rig.key}_{fullDraw}`,
 			length,
 			false,
 			nil,
@@ -1439,9 +1479,11 @@ local function placeArrow(arrow: Arrow, position: Vector3)
 	arrow.model:PivotTo(CFrame.lookAt(position, position + arrow.velocity))
 end
 
-local function buildArrow(): Model
+local function buildArrow(fire: boolean): Model
 	local models = ReplicatedStorage:FindFirstChild("WeaponModels")
-	local template = if models then models:FindFirstChild("Arrow") else nil
+	local template = if models
+		then models:FindFirstChild(if fire then CombatConfig.FireAmmo else "Arrow")
+		else nil
 	local model: Model
 	if template and template:IsA("Model") then
 		model = template:Clone()
@@ -1478,7 +1520,9 @@ local function buildArrow(): Model
 		trail.Lifetime = 0.18
 		trail.FaceCamera = true
 		trail.LightEmission = 0.5
-		trail.Color = ColorSequence.new(Color3.fromRGB(255, 244, 214))
+		trail.Color = ColorSequence.new(
+			if fire then Color3.fromRGB(255, 130, 40) else Color3.fromRGB(255, 244, 214)
+		)
 		trail.Transparency = NumberSequence.new(0.35, 1)
 		trail.Parent = first
 	end
@@ -1515,12 +1559,15 @@ local function onRangedShot(
 	shotId: number,
 	origin: Vector3,
 	velocity: Vector3,
-	gravity: number
+	gravity: number,
+	_charge: number?,
+	fire: boolean?
 )
 	local character = shooter.Character
 	local from = origin
 	if character then
-		bowRelease(character, "HuntingBow")
+		local held = shooter:GetAttribute("HeldItem")
+		bowRelease(character, if type(held) == "string" and isBow(held) then held else "HuntingBow")
 		local hand = character:FindFirstChild("LeftHand") or character:FindFirstChild("Left Arm")
 		if hand and hand:IsA("BasePart") then
 			from = hand.Position
@@ -1528,7 +1575,7 @@ local function onRangedShot(
 	end
 	WorldSound.PlaySpec(SoundConfig.Combat.BowShot, from)
 	local arrow: Arrow = {
-		model = buildArrow(),
+		model = buildArrow(fire == true),
 		position = origin,
 		velocity = velocity,
 		gravity = gravity,
@@ -2107,7 +2154,9 @@ function CombatAnim.Start()
 	end
 	for _, set in SoundConfig.Monsters do
 		for _, sound in set :: any do
-			assets[sound.Asset] = sound.Asset
+			if type(sound) == "table" then -- a set also holds flags (SlamFromStart)
+				assets[sound.Asset] = sound.Asset
+			end
 		end
 	end
 	WorldSound.Preload(assets)

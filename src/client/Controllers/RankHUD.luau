@@ -1,6 +1,6 @@
 --!strict
 -- RankHUD (L3): own level, tier, XP and Coins in the top-left corner.
--- Lobby only: in a session the screen belongs to the match, and a new level is one line above the health bar.
+-- A click opens the Rank panel. Lobby only: in a session the screen belongs to the match, and a new level is one line above the health bar.
 -- Display only.
 
 local Players = game:GetService("Players")
@@ -12,7 +12,10 @@ local RankMath = require(ReplicatedStorage.Shared.RankMath)
 local HudKit = require(script.Parent.HudKit)
 local PhaseController = require(script.Parent.PhaseController)
 local ProgressionController = require(script.Parent.ProgressionController)
+local LobbyTravel = require(script.Parent.LobbyTravel)
+local PanelKit = require(script.Parent.PanelKit)
 local UIKit = require(script.Parent.UIKit)
+local UIState = require(script.Parent.UIState)
 
 local RankHUD = {}
 
@@ -53,25 +56,42 @@ function RankHUD.Start()
 	UIKit.corner(root, 12)
 	UIKit.stroke(root, UIKit.COLOR_TRIM, 1.2, 0.5)
 
+	local crest = PanelKit.icon(root, "IconTierCastaway", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		Size = UDim2.fromOffset(54, 54),
+	})
 	local seal = UIKit.make("Frame", {
 		Name = "LevelSeal",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 8, 0.5, 0),
-		Size = UDim2.fromOffset(36, 36),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0, 27, 1, 5),
+		Size = UDim2.fromOffset(30, 18),
 		BackgroundColor3 = UIKit.COLOR_PANEL_DEEP,
 		BorderSizePixel = 0,
+		ZIndex = 3,
 	}, root)
 	UIKit.corner(seal, UIKit.RADIUS_PILL)
-	UIKit.stroke(seal, UIKit.COLOR_GOLD, 2, 0)
+	UIKit.stroke(seal, UIKit.COLOR_GOLD, 1.2, 0)
 	local levelLabel = text({
 		Text = "1",
 		Size = UDim2.fromScale(1, 1),
 		Font = UIKit.FONT_DISPLAY,
 		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
-		TextSize = 18,
+		TextSize = 14,
 		TextXAlignment = Enum.TextXAlignment.Center,
+		ZIndex = 4,
 		Parent = seal,
 	})
+	local open = UIKit.make("TextButton", {
+		Text = "",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 5,
+	}, root)
+	open.Activated:Connect(function()
+		UIState.set("panel", "Rank")
+		LobbyTravel.go("Rank")
+	end)
 	local nameLabel = text({
 		Position = UDim2.fromOffset(54, 7),
 		Size = UDim2.fromOffset(130, 18),
@@ -128,6 +148,7 @@ function RankHUD.Start()
 		local tier = RankMath.Tier(level, CONFIG.Tiers)
 		local ratio = if need > 0 then math.clamp(into / need, 0, 1) else 1
 		levelLabel.Text = tostring(level)
+		PanelKit.show(crest, "IconTier" .. tier)
 		xpFill.Size = UDim2.fromScale(ratio, 1)
 		xpLabel.Text = if need > 0 then `{into}/{need}` else "MAX"
 		coinLabel.Text = tostring(data.coins)

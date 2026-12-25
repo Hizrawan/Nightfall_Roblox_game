@@ -33,7 +33,12 @@ local SLOT_OF: { [string]: string } = {
 	Nametag = "Nametag",
 	Effect = "Effect",
 	Emote = "Emote",
+	Weapon = "Weapon", -- a tab; the slot itself is the weapon (slotOf)
 }
+
+local function slotOf(item: CosmeticConfig.Item): string
+	return item.Weapon or SLOT_OF[item.Category]
+end
 
 local LockerUI = {}
 
@@ -168,6 +173,10 @@ function LockerUI.Start()
 	local function equippedIn(loadout: any, category: string, itemId: string): number?
 		if category == "Emote" then
 			return table.find(loadout.emotes, itemId)
+		end
+		if category == "Weapon" then
+			local item = CosmeticConfig.ById[itemId]
+			return if loadout[string.lower(item.Weapon or "")] == itemId then 1 else nil
 		end
 		local field = if category == "Skin"
 			then loadout.skin
@@ -310,16 +319,12 @@ function LockerUI.Start()
 			TextColor3 = UIKit.COLOR_TEXT,
 			TextXAlignment = Enum.TextXAlignment.Center,
 		})
-		CosmeticArt.smallLabel(
-			`{Locale.get("cos.cat." .. item.Category)} · {Locale.get("cos.rarity." .. item.Rarity)}`,
-			group,
-			{
-				Position = UDim2.fromOffset(8, artTop + artH + 30),
-				Size = UDim2.new(1, -16, 0, 16),
-				TextColor3 = rarity,
-				TextXAlignment = Enum.TextXAlignment.Center,
-			}
-		)
+		CosmeticArt.smallLabel(CosmeticArt.kind(item), group, {
+			Position = UDim2.fromOffset(8, artTop + artH + 30),
+			Size = UDim2.new(1, -16, 0, 16),
+			TextColor3 = rarity,
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
 		if not owned then
 			CosmeticArt.smallLabel(CosmeticArt.hint(item), group, {
 				Position = UDim2.fromOffset(8, artTop + artH + 46),
@@ -369,7 +374,7 @@ function LockerUI.Start()
 			UIKit.stroke(pill, UIKit.COLOR_DANGER, 1, 0.25)
 			UIKit.hover(pill, UIKit.COLOR_DANGER, COLOR_DANGER_HOVER, UIKit.COLOR_DANGER_SOFT)
 			pill.Activated:Connect(function()
-				local slot = SLOT_OF[item.Category]
+				local slot = slotOf(item)
 				if item.Category == "Emote" then
 					CosmeticController.SetLoadout(slot, nil, equippedAt)
 				else
@@ -392,7 +397,7 @@ function LockerUI.Start()
 			UIKit.stroke(pill, UIKit.COLOR_GOLD_BRIGHT, 1.5, 0.15)
 			UIKit.hover(pill, UIKit.COLOR_GOLD, UIKit.COLOR_GOLD_BRIGHT, UIKit.COLOR_GOLD_DEEP)
 			pill.Activated:Connect(function()
-				CosmeticController.SetLoadout(SLOT_OF[item.Category], item.Id, nil)
+				CosmeticController.SetLoadout(slotOf(item), item.Id, nil)
 			end)
 		end
 
@@ -446,7 +451,9 @@ function LockerUI.Start()
 				CosmeticConfig.MaxEmotes
 			)
 		else
-			hint.Text = Locale.get("locker.ui.hint")
+			hint.Text = Locale.get(
+				if selected == "Weapon" then "locker.ui.hintWeapon" else "locker.ui.hint"
+			)
 		end
 		local items: { CosmeticConfig.Item } = {}
 		for _, item in CosmeticConfig.Items do

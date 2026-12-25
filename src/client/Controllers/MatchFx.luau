@@ -129,22 +129,23 @@ function MatchFx.Revive(character: Model?)
 	end
 end
 
-function MatchFx.Boss(at: CFrame)
+function MatchFx.Boss(at: CFrame, color: Color3?)
+	local tint = color or VIOLET
 	for wave = 0, 2 do
 		task.delay(wave * 0.35, function()
-			burst("Ring", VIOLET, at, at, Vector3.one * 3, Vector3.new(26, 5, 26), 1.3)
+			burst("Ring", tint, at, at, Vector3.one * 3, Vector3.new(26, 5, 26), 1.3)
 		end)
 	end
 	burst(
 		"Rays",
-		VIOLET,
+		tint,
 		at,
 		at * CFrame.Angles(0, 2.4, 0),
 		Vector3.new(8, 1, 8),
 		Vector3.new(11, 11, 11),
 		1.8
 	)
-	shards(at, VIOLET, 18, 18, 14)
+	shards(at, tint, 18, 18, 14)
 end
 
 function MatchFx.Start()
@@ -178,7 +179,7 @@ function MatchFx.Start()
 			local size = model:GetExtentsSize()
 			local at = model:GetBoundingBox().Position - Vector3.new(0, size.Y / 2 - 0.4, 0)
 			if near(at) then
-				MatchFx.Boss(CFrame.new(at))
+				MatchFx.Boss(CFrame.new(at), if def.Element then def.AccentColor else nil)
 			end
 		end
 	end)

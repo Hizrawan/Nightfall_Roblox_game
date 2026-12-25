@@ -386,7 +386,15 @@ local GameConfig = {
 	-- M11 raid (GDD Bab 12.3).
 	Raid = {
 		WarningLeadSeconds = 30, -- banner this long before Raid Active
-		BreachDamage = { FeralLynx = 8, Goblin = 6, AlphaBeast = 24 }, -- PROPOSED: per swing on a wall/door; archetypes not listed never breach
+		BreachDamage = { -- PROPOSED: per swing on a wall/door; archetypes not listed never breach
+			FeralLynx = 8,
+			Goblin = 6,
+			AlphaBeast = 24,
+			FireDragon = 24,
+			EarthDragon = 24,
+			WindDragon = 24,
+			WaterDragon = 24,
+		},
 		BreachCooldown = 1.5,
 		SiegeRadius = 90, -- a monster with nobody to hunt goes for a building this close
 	},
@@ -408,8 +416,8 @@ local GameConfig = {
 		VoidY = -30, -- fell off the map: lies in the own district instead
 		SoloFreeRevives = 1, -- free Revive Now per solo player per session; a team gets none (token or product below)
 		ReviveProductId = 3751357119, -- Developer Product "Medkit (Revive Now)", also in the shop; 0 = not on sale
-		RevivePrice = 10, -- R$ shown in the shop; keep it equal to the price of the product
-		RevivePriceBefore = 45, -- shown crossed out next to it; 0 = no crossed-out price
+		RevivePrice = 15, -- default price of the product; players see their own price from Roblox (client RobuxPrices)
+		RevivePriceBefore = 0, -- not shown any more: the price follows the Creator Dashboard
 	},
 
 	-- "Stuck?" in the match menu (UnstuckService). All PROPOSED.
@@ -628,6 +636,7 @@ local GameConfig = {
 			Daily = { Capped = false }, -- L13 / GDD P3-14 daily login reward (id Daily:<dayKey>, once per WIB day)
 			RankUp = { Capped = false }, -- L3
 			Achievement = { Capped = false }, -- L4
+			Once = { Capped = false }, -- one-time missions (id Once:<Id>, OnceMissionConfig)
 			Tutorial = { Capped = false }, -- L9 (paid once per account: id "Tutorial:done", see GameConfig.Tutorial)
 			Admin = { Capped = false }, -- L10 (admin panel: GameConfig.Moderation.MaxAdminGrant limits one grant)
 			-- Compensation when a Robux purchase can not be delivered (duplicate shop item, class receipt
@@ -755,7 +764,19 @@ local GameConfig = {
 			Enabled = true,
 			FirstNight = 5,
 			NightInterval = 5, -- nights 5, 10, 15, ...
-			Roster = { "AlphaBeast" }, -- MonsterConfig ids, taken in order, a kill moves on to the next
+			-- MonsterConfig ids, taken in order; only a kill moves on to the next.
+			-- The dragons come in turns with the other boss. An id without a model in ServerStorage.MonsterModels is left out
+			-- (MonsterService.readyRoster), so the order below works by itself once the model is there.
+			Roster = {
+				"AlphaBeast",
+				"FireDragon",
+				"AlphaBeast",
+				"WaterDragon",
+				"AlphaBeast",
+				"EarthDragon",
+				"AlphaBeast",
+				"WindDragon",
+			},
 			HealthGrowth = 0.5, -- every kill: +50% of MaxHealth for the next one (1500, 2250, 3000, ...)
 			SpawnDelay = 7, -- seconds into the phase, after the raid banner
 			ArenaRadius = 70, -- it appears somewhere this close to the middle
@@ -825,6 +846,14 @@ local GameConfig = {
 	Spawn = {
 		MemberSpawnRadius = 10, -- team members spawn this far from their flag
 	},
+
+	-- The storm glider and the endless flask (dragon materials). PROPOSED.
+	Glider = {
+		FallSpeed = 8, -- studs/s
+		OpenBelow = 6, -- opens only when falling faster than this
+		SpeedMultiplier = 1.35,
+	},
+	EndlessFlask = { CooldownSeconds = 45 },
 
 	-- Items every player receives once when a session starts (and on a late join). Required now
 	-- that gathering only works while the right tool is HELD (ResourceService): the Lv2 Stone

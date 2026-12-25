@@ -416,6 +416,8 @@ export type PlayerLifetimeStats = {
 	timesSurrendered: number,
 	totalDeaths: number,
 	totalResourcesGathered: number,
+	monstersKilled: number,
+	dragonsKilled: number,
 }
 
 export type DistrictSlot = { index: number, takenBy: string? }

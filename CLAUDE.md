@@ -868,3 +868,9 @@ the patient during a revive.
 Down menu, broken items (24 Dec 2026, played in Studio with ONE player; watching a real teammate and the live teleport not tested): `DownMenuService` = watch the own team
 (attribute `Spectating`, `AddReplicationFocus`) and return to the lobby with most friends / players (`LobbyPick`, MemoryStore `Lobbies_v1`); `ItemBrokenUI` + remote
 `ItemBroken`; melee reaches at most `Combat.MeleeVerticalReach` up or down. Rules: `docs/DISTRICTS.md`.
+
+Dragon bosses (25 Dec 2026, NOT active): code, numbers, texts and effect meshes are in; models, clips and sounds are not uploaded, so the four dragons are not in
+`Boss.Roster` yet. Attacks + VFX played in Studio on graybox bodies, ONE player. Remaining steps: `docs/BOSS_MONSTERS.md` ("Naga").
+
+Top Spender board (25 Dec 2026, Lune-tested, panel seen in Studio with example rows; no real purchase tested): `PlayerProgression.robuxSpent`, added only by `ShopService.countSpend`
+after `PurchaseGranted` (key `Spend:<PurchaseId>`, never blocks a purchase). Roblox's own Friends / Global list: `docs/LEADERBOARD_CREATOR_HUB.md`.

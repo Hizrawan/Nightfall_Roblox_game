@@ -54,6 +54,7 @@ local expected = {
 	"Turret",
 	"Watchtower",
 	"TorchPost",
+	"DragonWall",
 }
 for _, id in expected do
 	check(`piece {id} defined`, BuildingConfig.Get(id) ~= nil)

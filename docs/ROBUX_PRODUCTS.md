@@ -7,7 +7,17 @@ Semua item Robux di game sudah siap, tetapi tombolnya "Segera hadir" sampai ID p
 | Nama produk (contoh) | Harga | Tempat ID-nya |
 |---|---|---|
 | Medkit (Revive Now) | 10 | `src/shared/GameConfig.luau`, `Down.ReviveProductId` (sudah diisi: 3751357119) |
-| Moon Trail | 99 | `src/shared/ShopConfig.luau`, baris `TrailMoon` |
+| Moonlight Trail | 99 | `src/shared/ShopConfig.luau`, baris `TrailMoon` (sudah diisi: 3751919333) |
+| Ember Drake Axe | 199 | `src/shared/ShopConfig.luau`, baris `AxeEmberDrake` (sudah diisi: 3751915700) |
+| Frostshard Axe | 99 | `src/shared/ShopConfig.luau`, baris `AxeFrostShard` (sudah diisi: 3751916072) |
+| Nightraven Pickaxe | 149 | `src/shared/ShopConfig.luau`, baris `PickaxeRaven` (sudah diisi: 3751916495) |
+| Mossgolem Pickaxe | 99 | `src/shared/ShopConfig.luau`, baris `PickaxeGolem` (sudah diisi: 3751916954) |
+| Ninewave Keris | 199 | `src/shared/ShopConfig.luau`, baris `MacheteKeris` (sudah diisi: 3751917376) |
+| Megajaw Machete | 129 | `src/shared/ShopConfig.luau`, baris `MacheteShark` (sudah diisi: 3751917594) |
+| Coral Tide Trident | 149 | `src/shared/ShopConfig.luau`, baris `SpearTrident` (sudah diisi: 3751918135) |
+| Crescent Star Spear | 129 | `src/shared/ShopConfig.luau`, baris `SpearMoon` (sudah diisi: 3751918491) |
+| Dawnwing Bow | 199 | `src/shared/ShopConfig.luau`, baris `BowDawnwing` (sudah diisi: 3751918795) |
+| Sakura Bow | 99 | `src/shared/ShopConfig.luau`, baris `BowSakura` (sudah diisi: 3751918953) |
 | Nightwalker Skin | 149 | `src/shared/ShopConfig.luau`, baris `SkinNightwalker` |
 
 Class juga bisa dijual dengan Robux (`src/shared/ClassConfig.luau`), tetapi itu opsional: selama ID-nya 0, tombol Robux-nya tersembunyi

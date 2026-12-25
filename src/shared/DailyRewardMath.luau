@@ -6,15 +6,20 @@
 --   * One claim per WIB day key. The day key is floor((now + offset * 3600) / 86400), the same clock
 --     the missions and the shop use (00:00 WIB).
 --   * Claiming on consecutive days advances Day 1 -> Day 7; the day after Day 7 starts again at Day 1.
+--   * `total` counts the days in a row and does not start again after Day 7. Every multiple of 7 pays a milestone bonus
+--     on top of the card (DailyRewardConfig.Milestone).
 --   * Missing a day (last claim older than yesterday) resets the track to Day 1.
 --   * Nothing is claimed automatically: `Evaluate` only reports whether a claim is possible today.
--- State lives in PlayerProgression.dailyReward as { lastClaimDay, streak, lastClaimAt } (0 = never).
+-- State lives in PlayerProgression.dailyReward as { lastClaimDay, streak, lastClaimAt, total } (0 = never).
 
 export type DailyRewardState = {
 	lastClaimDay: number, -- WIB day key of the last claim, 0 = never claimed
 	streak: number, -- day number (1..CycleLength) of the last claim within the cycle, 0 = none
 	lastClaimAt: number, -- os.time() of the last claim, 0 = never
+	total: number?, -- days claimed in a row; missing in old records = streak
 }
+
+export type Milestone = { Every: number, CoinsPerStep: number, MaxSteps: number }
 
 export type Settings = {
 	UtcOffsetHours: number,
@@ -28,6 +33,7 @@ export type Evaluation = {
 	claimedToday: boolean,
 	todayDay: number, -- 1..CycleLength card to highlight (today's claim or the next one)
 	progress: number, -- claimed days in the current streak (for the progress bar / label)
+	days: number, -- claimed days in a row, over all cycles
 }
 
 export type Payload = {
@@ -36,6 +42,7 @@ export type Payload = {
 	dayKey: number,
 	todayDay: number,
 	streak: number, -- claimed days in the current streak (0..cycleLength)
+	days: number, -- claimed days in a row, over all cycles
 	claimable: boolean,
 	claimedToday: boolean,
 	resetInSeconds: number,
@@ -49,6 +56,8 @@ export type ResultPayload = {
 	dayKey: number?,
 	coins: number?,
 	xp: number?,
+	bonus: number?, -- milestone Coins, already inside `coins`
+	days: number?, -- days in a row after this claim
 	duplicate: boolean?, -- the payment was already in appliedRewardIds (retry after a lost state save)
 }
 
@@ -80,13 +89,15 @@ end
 -- Any stored / untrusted shape becomes a clean state. Never throws.
 function DailyRewardMath.NormalizeState(raw: any): DailyRewardState
 	if type(raw) ~= "table" then
-		return { lastClaimDay = 0, streak = 0, lastClaimAt = 0 }
+		return { lastClaimDay = 0, streak = 0, lastClaimAt = 0, total = 0 }
 	end
 	local source: any = raw
+	local streak = cleanInt(source.streak, 0, 2 ^ 50, 0)
 	return {
 		lastClaimDay = cleanInt(source.lastClaimDay, 0, 2 ^ 50, 0),
-		streak = cleanInt(source.streak, 0, 2 ^ 50, 0),
+		streak = streak,
 		lastClaimAt = cleanInt(source.lastClaimAt, 0, 2 ^ 50, 0),
+		total = cleanInt(source.total, streak, 2 ^ 50, streak),
 	}
 end
 
@@ -100,6 +111,7 @@ function DailyRewardMath.Evaluate(
 	local s = DailyRewardMath.NormalizeState(state)
 	local last = s.lastClaimDay
 	local streak = math.clamp(s.streak, 0, cycle)
+	local total = s.total or streak
 	if last >= dayKey then
 		-- Claimed today (a future stamp from a clock skew also counts: never pay twice for a day).
 		local day = math.clamp(streak, 1, cycle)
@@ -109,6 +121,7 @@ function DailyRewardMath.Evaluate(
 			claimedToday = true,
 			todayDay = day,
 			progress = day,
+			days = math.max(1, total),
 		}
 	end
 	if last == dayKey - 1 and streak >= 1 then
@@ -120,6 +133,7 @@ function DailyRewardMath.Evaluate(
 			claimedToday = false,
 			todayDay = nextDay,
 			progress = if streak >= cycle then 0 else streak,
+			days = total,
 		}
 	end
 	-- First claim ever or a missed day: the track resets to Day 1.
@@ -129,6 +143,7 @@ function DailyRewardMath.Evaluate(
 		claimedToday = false,
 		todayDay = 1,
 		progress = 0,
+		days = 0,
 	}
 end
 
@@ -151,7 +166,22 @@ function DailyRewardMath.Claim(
 		lastClaimDay = dayKey,
 		streak = day,
 		lastClaimAt = math.max(0, math.floor(now)),
+		total = eval.days + 1,
 	}
+end
+
+-- Extra Coins for reaching `days` days in a row (0 = no milestone). Grows every step up to MaxSteps.
+function DailyRewardMath.MilestoneBonus(days: number, milestone: Milestone): number
+	if days <= 0 or days % milestone.Every ~= 0 then
+		return 0
+	end
+	return milestone.CoinsPerStep * math.min(days // milestone.Every, milestone.MaxSteps)
+end
+
+-- The first milestone after `days` claimed days, and what it pays.
+function DailyRewardMath.NextMilestone(days: number, milestone: Milestone): (number, number)
+	local at = (math.max(0, days) // milestone.Every + 1) * milestone.Every
+	return at, DailyRewardMath.MilestoneBonus(at, milestone)
 end
 
 -- The reward card definitions are shared data (DailyRewardConfig); this picks the one for a day.
@@ -186,6 +216,7 @@ function DailyRewardMath.Payload(
 		dayKey = dayKey,
 		todayDay = eval.todayDay,
 		streak = eval.progress,
+		days = eval.days,
 		claimable = isAvailable and settings.Enabled ~= false and eval.claimable,
 		claimedToday = eval.claimedToday,
 		resetInSeconds = DailyRewardMath.SecondsToDayReset(now, settings.UtcOffsetHours),

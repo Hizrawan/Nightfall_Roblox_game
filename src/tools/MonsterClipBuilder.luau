@@ -18,6 +18,7 @@ local PRIORITY: { [string]: Enum.AnimationPriority } = {
 	Walk = Enum.AnimationPriority.Movement,
 	Run = Enum.AnimationPriority.Movement,
 	Charge = Enum.AnimationPriority.Movement,
+	Fly = Enum.AnimationPriority.Movement,
 	Death = Enum.AnimationPriority.Action4,
 }
 
@@ -30,8 +31,9 @@ local function plain(name: string): string
 	return (string.gsub(name, "[^%w]", ""))
 end
 
-function MonsterClipBuilder.build(id: string, clip: string): KeyframeSequence
-	local data = dataOf(id)
+-- `source`: the clip file when it is not named like the rig (the four dragons share MonsterClips/Dragon.json).
+function MonsterClipBuilder.build(id: string, clip: string, source: string?): KeyframeSequence
+	local data = dataOf(source or id)
 	local mesh = (ServerStorage :: any).MonsterModels[id]:FindFirstChildWhichIsA(
 			"MeshPart"
 		) :: MeshPart
@@ -73,7 +75,9 @@ function MonsterClipBuilder.build(id: string, clip: string): KeyframeSequence
 		local poses: { [string]: Pose } = {}
 		for index, entry in data.Bones do
 			local bone = bones[plain(entry[1])]
-			assert(bone, `{id}: missing bone {entry[1]}`)
+			if not bone then
+				continue -- the importer drops bones without weights (the dragons' Mouth marker)
+			end
 			local v = key[2][index]
 			local move = CFrame.new(
 				(v[5] or 0) * scale,

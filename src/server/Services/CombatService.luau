@@ -23,6 +23,7 @@ local ArmorConfig = require(ReplicatedStorage.Shared.ArmorConfig)
 local CombatConfig = require(ReplicatedStorage.Shared.CombatConfig)
 local CombatMath = require(ReplicatedStorage.Shared.CombatMath)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local MonsterConfig = require(ReplicatedStorage.Shared.MonsterConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Signal = require(ReplicatedStorage.Shared.Util.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -37,6 +38,7 @@ local ResourceService = require(ServerScriptService.Services.ResourceService)
 local StationService = require(ServerScriptService.Services.StationService)
 local SurvivalService = require(ServerScriptService.Services.SurvivalService)
 local ActionAnim = require(ServerScriptService.Systems.ActionAnim)
+local Burning = require(ServerScriptService.Systems.Burning)
 local GroundProbe = require(ServerScriptService.Systems.GroundProbe)
 local MoveSpeed = require(ServerScriptService.Systems.MoveSpeed)
 local MoveGuard = require(ServerScriptService.Systems.MoveGuard)
@@ -71,6 +73,7 @@ type HitParams = {
 	damage: number,
 	knockback: number,
 	stagger: number,
+	burn: boolean?,
 }
 
 local states: { [number]: State } = {}
@@ -368,12 +371,39 @@ end
 -- A swing that lands on a monster. Safe zones block it like PvP (no sniping from the safe zone).
 -- `stagger` briefly interrupts the monster's attack / movement (heavy hits). Returns true only
 -- when damage was really applied (DamageDealt is activity, GDD L6).
+-- Fire keeps hurting a monster for a while. Fire dragons do not burn.
+local function burnMonster(player: Player, hit: MonsterService.Hit)
+	local def = MonsterConfig.Get(hit.defId)
+	if def and def.Element == "Fire" then
+		return
+	end
+	local runtime = workspace:FindFirstChild("Runtime")
+	local folder = if runtime then runtime:FindFirstChild("Monsters") else nil
+	local body: Instance? = nil
+	for _, model in if folder then folder:GetChildren() else {} do
+		if model:GetAttribute("MonsterId") == hit.id then
+			body = model:FindFirstChild("HumanoidRootPart")
+		end
+	end
+	Burning.Ignite("M" .. hit.id, body, function(): boolean
+		if not open or player.Parent == nil then
+			return false
+		end
+		local applied, killed = MonsterService.Damage(hit.id, CombatConfig.Burn.Damage, player, 0)
+		if killed then
+			send(player, { kind = "Kill", monster = hit.defId })
+		end
+		return applied and not killed
+	end)
+end
+
 local function hitMonster(
 	player: Player,
 	damage: number,
 	ref: Types.InventoryItemRef?,
 	hit: MonsterService.Hit,
-	stagger: number
+	stagger: number,
+	burn: boolean?
 ): boolean
 	local _, root = living(player)
 	if not root then
@@ -396,6 +426,8 @@ local function hitMonster(
 	send(player, { kind = "Hit", amount = rounded(damage), monster = hit.defId })
 	if killed then
 		send(player, { kind = "Kill", monster = hit.defId })
+	elseif burn then
+		burnMonster(player, hit)
 	end
 	return true
 end
@@ -404,12 +436,47 @@ end
 -- protection, combat tag, kill credit bookkeeping, knockback + stagger and the feedback to both
 -- sides. Returns true only when health was really removed.
 -- What a hit still does after the armor; the armor wears down by one hit.
-local function throughArmor(player: Player, amount: number): number
-	local left = ArmorConfig.Reduce(amount, InventoryService.GetArmorId(player))
+local function throughArmor(player: Player, amount: number, source: string?): number
+	local armorId = InventoryService.GetArmorId(player)
+	local left = ArmorConfig.Reduce(amount, armorId)
+	if source == "FireDragon" then
+		left *= 1 - ArmorConfig.FireResist(armorId)
+	end
 	if left < amount then
 		InventoryService.WearArmor(player, 1)
 	end
 	return left
+end
+
+-- Fire keeps hurting a player for a while; armor does not help, only the Ember armor.
+local function burnPlayer(attacker: Player, target: Player, body: BasePart)
+	Burning.Ignite("P" .. target.UserId, body, function(): boolean
+		local humanoid, root = living(target)
+		if
+			not open
+			or not humanoid
+			or not root
+			or attacker.Parent == nil
+			or target:GetAttribute("Downed") == true
+			or inSafeZone(root.Position)
+			or GroupService.GetRelation(attacker, target) ~= "Hostile"
+			or humanoid.FloorMaterial == Enum.Material.Water
+			or humanoid:GetState() == Enum.HumanoidStateType.Swimming
+		then
+			return false
+		end
+		local state = stateOf(target)
+		if state.died or state.protectedUntil > os.clock() then
+			return false
+		end
+		state.lastDamager = attacker.UserId
+		state.lastDamageAt = os.clock()
+		local damage = CombatConfig.Burn.Damage
+			* (1 - ArmorConfig.FireResist(InventoryService.GetArmorId(target)))
+		humanoid.Health -= damage
+		send(target, { kind = "Hurt", amount = rounded(damage), name = attacker.DisplayName })
+		return humanoid.Health > 0
+	end)
 end
 
 local function applyPlayerHit(
@@ -453,6 +520,10 @@ local function applyPlayerHit(
 	send(attacker, { kind = "Hit", amount = rounded(damage), name = target.DisplayName })
 	send(target, { kind = "Hurt", amount = rounded(damage), name = attacker.DisplayName })
 	ActionAnim.Player(target, "Hurt")
+
+	if hit.burn and humanoid.Health > 0 then
+		burnPlayer(attacker, target, targetRoot)
+	end
 
 	-- Hit reaction: the victim can not start a swing for `stagger` seconds and is pushed away
 	-- horizontally. Heavy hits (>= 0.2 s) also interrupt a wind-up that has not landed yet.
@@ -532,7 +603,7 @@ local function resolveSwing(
 			else math.huge
 		if monsterHit.distance <= playerDistance then
 			-- Monster stagger scales with the hit's own stagger (heavy hits interrupt attacks).
-			if hitMonster(player, hit.damage, ref, monsterHit, hit.stagger + 0.12) then
+			if hitMonster(player, hit.damage, ref, monsterHit, hit.stagger + 0.12, hit.burn) then
 				CombatService.DamageDealt:Fire(player)
 			end
 			return
@@ -546,7 +617,7 @@ local function resolveSwing(
 		if ResourceService.AttackNode(player, root, look, reach, arc) then
 			return
 		end
-		if hitStructure(player, root, range, hit.damage, look) and ref then
+		if hitStructure(player, root, range, hit.damage * (spec.Structure or 1), look) and ref then
 			InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
 		end
 		return
@@ -577,7 +648,14 @@ local function arrowBodies(shooter: Player): { Instance }
 end
 
 -- Damage of an arrow that hit `hit`, by whatever it belongs to.
-local function arrowHit(player: Player, state: State, hit: Instance, damage: number, charge: number)
+local function arrowHit(
+	player: Player,
+	state: State,
+	hit: Instance,
+	damage: number,
+	charge: number,
+	burn: boolean
+)
 	if not open or states[player.UserId] ~= state or state.died then
 		return
 	end
@@ -601,7 +679,7 @@ local function arrowHit(player: Player, state: State, hit: Instance, damage: num
 			defId = monsterModel:GetAttribute("DefId") :: string,
 			distance = 0,
 		}
-		if hitMonster(player, damage, nil, hitInfo, 0.1 + 0.15 * charge) then
+		if hitMonster(player, damage, nil, hitInfo, 0.1 + 0.15 * charge, burn) then
 			CombatService.DamageDealt:Fire(player)
 		end
 		return
@@ -615,6 +693,7 @@ local function arrowHit(player: Player, state: State, hit: Instance, damage: num
 				damage = damage,
 				knockback = CONFIG.ComboKnockback[1] * (0.6 + 0.4 * charge),
 				stagger = CONFIG.ComboStagger[1] + 0.1 * charge,
+				burn = burn,
 			}, root, victimRoot)
 		then
 			CombatService.DamageDealt:Fire(player)
@@ -632,7 +711,8 @@ local function launchArrow(
 	spec: CombatConfig.WeaponSpec,
 	root: BasePart,
 	point: unknown,
-	charge: number
+	charge: number,
+	burn: boolean
 )
 	local bow = CONFIG.Bow
 	local origin = root.Position + Vector3.new(0, CONFIG.AimOriginHeight, 0)
@@ -676,7 +756,8 @@ local function launchArrow(
 		origin,
 		velocity,
 		bow.Gravity,
-		charge
+		charge,
+		burn
 	)
 	local character = player.Character
 	Projectiles.Launch({
@@ -692,7 +773,7 @@ local function launchArrow(
 		end,
 		onHit = function(instance: Instance, position: Vector3, onBody: boolean)
 			Nearby.FireTo(rangedHitRemote, watchers, shotId, position, onBody)
-			arrowHit(player, state, instance, damage, charge)
+			arrowHit(player, state, instance, damage, charge, burn)
 		end,
 		onMiss = function(position: Vector3)
 			Nearby.FireTo(rangedHitRemote, watchers, shotId, position, true) -- true: nothing to stick in, just vanish
@@ -761,6 +842,7 @@ local function attack(player: Player, aim: unknown, heavy: boolean?)
 	state.nextSwing = now + cooldown
 	state.swingToken += 1
 	local token = state.swingToken
+	knockback *= spec.Push or 1
 	-- The client turns its own character toward the aim before sending; the server never writes
 	-- the root CFrame. `aim` is the world POINT the cursor was on, flattened into a direction.
 	local direction = aimDirection(aim, root)
@@ -776,10 +858,24 @@ local function attack(player: Player, aim: unknown, heavy: boolean?)
 		spec,
 		ref,
 		direction,
-		{ damage = damage, knockback = knockback, stagger = stagger } :: HitParams,
+		{
+			damage = damage,
+			knockback = knockback,
+			stagger = stagger,
+			burn = spec.Burn,
+		} :: HitParams,
 		range,
 		arc
 	)
+end
+
+-- Fire arrows are used first; nil = nothing to shoot.
+local function ammoOf(player: Player, spec: CombatConfig.WeaponSpec): string?
+	local plain = spec.AmmoItem
+	if plain and InventoryService.CountItem(player, CombatConfig.FireAmmo) > 0 then
+		return CombatConfig.FireAmmo
+	end
+	return if plain and InventoryService.CountItem(player, plain) > 0 then plain else nil
 end
 
 -- Begins drawing the held bow: server slows the player while the draw holds and announces the
@@ -808,8 +904,8 @@ local function startDraw(player: Player)
 		bowStateRemote:FireClient(player, false, weaponId)
 		return
 	end
-	local ammo = spec.AmmoItem
-	if ammo and InventoryService.CountItem(player, ammo) < 1 then
+	local ammo = ammoOf(player, spec)
+	if spec.AmmoItem and not ammo then
 		send(player, { kind = "Blocked", reason = "NoAmmo" })
 		return
 	end
@@ -847,12 +943,12 @@ local function releaseDraw(player: Player, aim: unknown)
 	if held < bow.MinDrawSeconds then
 		return
 	end
-	local ammo = spec.AmmoItem
-	if ammo and InventoryService.CountItem(player, ammo) < 1 then
+	local ammo = ammoOf(player, spec)
+	if spec.AmmoItem and not ammo then
 		send(player, { kind = "Blocked", reason = "NoAmmo" })
 		return
 	end
-	local charge = CombatMath.DrawCharge(held, bow.FullDrawSeconds)
+	local charge = CombatMath.DrawCharge(held, spec.DrawSeconds or bow.FullDrawSeconds)
 	if ammo then
 		InventoryService.RemoveItem(player, ammo, 1)
 	end
@@ -863,7 +959,7 @@ local function releaseDraw(player: Player, aim: unknown)
 	endProtection(player, state, now)
 
 	Nearby.Fire(swingRemote, root.Position, RANGE.Action, player, weaponId, false, 0)
-	launchArrow(player, state, spec, root, aim, charge)
+	launchArrow(player, state, spec, root, aim, charge, ammo == CombatConfig.FireAmmo)
 	if ref then
 		InventoryService.WearItem(player, ref.kind, ref.index, spec.Wear)
 	end
@@ -1080,7 +1176,7 @@ function CombatService.DamagePlayer(player: Player, amount: number, source: stri
 	local state = stateOf(player)
 	state.lastMonsterHitAt = os.clock()
 	cancelDraw(player, state)
-	local damage = throughArmor(player, amount)
+	local damage = throughArmor(player, amount, source)
 	if humanoid.Health - damage <= 0 then
 		state.lastDamager = nil
 	end

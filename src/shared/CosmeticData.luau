@@ -16,6 +16,12 @@ export type Loadout = {
 	nametag: string?,
 	effect: string?,
 	emotes: { string },
+	-- weapon skins, one per tool
+	axe: string?,
+	pickaxe: string?,
+	machete: string?,
+	spear: string?,
+	bow: string?,
 }
 
 export type PlayerCosmetics = {
@@ -36,7 +42,7 @@ export type Payload = {
 	cosmetics: ClientCosmetics?,
 }
 
-export type CatalogItem = { Id: string, Category: string, Source: string }
+export type CatalogItem = { Id: string, Category: string, Source: string, Weapon: string? }
 export type Catalog = {
 	ById: { [string]: CatalogItem },
 	MaxEmotes: number,
@@ -52,11 +58,16 @@ local CosmeticData = {}
 CosmeticData.SchemaVersion = SCHEMA_VERSION
 
 -- Slot name (remote argument) -> catalog category and loadout field.
-local SLOT_INFO: { [string]: { category: string, field: string } } = {
+local SLOT_INFO: { [string]: { category: string, field: string, weapon: string? } } = {
 	Skin = { category = "Skin", field = "skin" },
 	Nametag = { category = "Nametag", field = "nametag" },
 	Effect = { category = "Effect", field = "effect" },
 	Emote = { category = "Emote", field = "emotes" },
+	Axe = { category = "Weapon", field = "axe", weapon = "Axe" },
+	Pickaxe = { category = "Weapon", field = "pickaxe", weapon = "Pickaxe" },
+	Machete = { category = "Weapon", field = "machete", weapon = "Machete" },
+	Spear = { category = "Weapon", field = "spear", weapon = "Spear" },
+	Bow = { category = "Weapon", field = "bow", weapon = "Bow" },
 }
 
 local function isFinite(value: any): boolean
@@ -161,12 +172,17 @@ end
 local function cleanLoadout(raw: any, owned: { [string]: number }, catalog: Catalog): Loadout
 	local source: any = if type(raw) == "table" then raw else {}
 	local probe = { owned = owned }
-	local function pick(value: any, category: string): string?
+	local function pick(value: any, category: string, weapon: string?): string?
 		if not isId(value) then
 			return nil
 		end
 		local item = catalog.ById[value]
-		if item and item.Category == category and CosmeticData.Owns(probe, value, catalog) then
+		if
+			item
+			and item.Category == category
+			and item.Weapon == weapon
+			and CosmeticData.Owns(probe, value, catalog)
+		then
 			return value :: string
 		end
 		return nil
@@ -177,6 +193,11 @@ local function cleanLoadout(raw: any, owned: { [string]: number }, catalog: Cata
 		effect = pick(source.effect, "Effect"),
 		emotes = {},
 	}
+	for _, info in SLOT_INFO do
+		if info.weapon then
+			(loadout :: any)[info.field] = pick(source[info.field], info.category, info.weapon)
+		end
+	end
 	if type(source.emotes) == "table" then
 		local seen: { [string]: boolean } = {}
 		-- ipairs-style read: stop at the first hole, ignore anything but the first MaxEmotes valid entries.
@@ -226,14 +247,20 @@ function CosmeticData.IsValid(data: any, catalog: Catalog): boolean
 		return false
 	end
 	local probe = { owned = data.owned }
-	local function ok(value: any, category: string): boolean
+	local function ok(value: any, category: string, weapon: string?): boolean
 		if value == nil then
 			return true
 		end
 		local item = if type(value) == "string" then catalog.ById[value] else nil
 		return item ~= nil
 			and item.Category == category
+			and item.Weapon == weapon
 			and CosmeticData.Owns(probe, value, catalog)
+	end
+	for _, info in SLOT_INFO do
+		if info.weapon and not ok(loadout[info.field], info.category, info.weapon) then
+			return false
+		end
 	end
 	if
 		not (
@@ -284,7 +311,7 @@ function CosmeticData.AddOwned(
 end
 
 -- Applies one loadout change to `data` (mutates it only on success). Returns (true) or (false, reason).
---   slot   "Skin" | "Nametag" | "Effect" | "Emote"
+--   slot   "Skin" | "Nametag" | "Effect" | "Emote" | "Axe" | "Pickaxe" | "Machete" | "Spear" | "Bow"
 --   itemId the item to equip, nil to clear
 --   index  Emote only: 1..MaxEmotes (an existing entry is replaced, index = #emotes + 1 appends; emotes stay
 --          compact). nil with itemId appends to the first free slot; nil without itemId is invalid for Emote.
@@ -308,7 +335,7 @@ function CosmeticData.SetLoadout(
 		if not item then
 			return false, "UnknownItem"
 		end
-		if item.Category ~= info.category then
+		if item.Category ~= info.category or item.Weapon ~= info.weapon then
 			return false, "WrongCategory"
 		end
 		if not CosmeticData.Owns(data, itemId, catalog) then

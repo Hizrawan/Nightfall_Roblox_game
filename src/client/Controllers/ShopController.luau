@@ -34,8 +34,9 @@ function ShopController.SecondsToRotation(): number
 	return math.max(0, math.floor(current.secondsToRotation - (os.clock() - receivedAt)))
 end
 
-function ShopController.Purchase(itemId: string)
-	purchaseRemote:FireServer(itemId)
+-- payWith: "Robux" for the Robux price of an offer that has both, nil for its own currency.
+function ShopController.Purchase(itemId: string, payWith: string?)
+	purchaseRemote:FireServer(itemId, payWith)
 end
 
 function ShopController.Refresh()

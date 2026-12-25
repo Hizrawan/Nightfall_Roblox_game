@@ -25,13 +25,20 @@ export type MonsterAnimations = {
 	Attack: number,
 	Leap: number?, -- replaces Attack when the monster arrives running
 	Slam: number?, -- the area attack (MonsterDef.Slam)
+	Fly: number?, -- loop while the boss is on its way (attribute Flying)
+	TakeOff: number?,
+	Land: number?, -- also the entrance, followed by Roar
+	Roar: number?,
 	Hurt: number,
 	Death: number,
 }
 
 -- Area attack: a telegraphed blow that hits every player around the monster.
 export type SlamSpec = {
-	Radius: number, -- studs from the root
+	Radius: number, -- studs from the root, all around (0 = only Front)
+	Front: { Range: number, Degrees: number }?, -- also everything in this cone in front of it
+	Ticks: number?, -- how often it hits (default 1), Damage and Push are per hit
+	TickSeconds: number?,
 	Damage: number,
 	Windup: number, -- seconds between the warning ring and the hit
 	Recover: number, -- seconds after the hit before it moves again
@@ -43,6 +50,9 @@ export type SlamSpec = {
 export type MonsterDef = {
 	Id: string,
 	Boss: boolean?, -- spawned by GameConfig.Monsters.Boss, outside the normal population and budget
+	Element: string?, -- "Fire" | "Earth" | "Wind" | "Water": the effects in shared/DragonFx (dragons)
+	EntranceSeconds: number?, -- it lands and roars this long before it moves
+	CorpseSeconds: number?, -- instead of GameConfig.Monsters.CorpseSeconds
 	SeeksUnseen: boolean?, -- hunts by radius alone: starts a chase without line of sight
 	StaggerImmune: boolean?, -- hits never interrupt its wind-up or push it
 	Scale: number?, -- size of the model compared with the template (default 1)
@@ -92,7 +102,146 @@ export type MonsterDef = {
 	Animations: MonsterAnimations?,
 }
 
+-- The four dragons share one skeleton, so one set of clips (src/tools/MonsterClips/Dragon.json, docs/BOSS_MONSTERS.md);
+-- only the area attack has its own clip per element. All numbers PROPOSED.
+local DRAGON_CLIPS = {
+	Idle = 133722865872880,
+	Walk = 77644728210681,
+	Run = 81496740557941,
+	Fly = 138746494025421,
+	TakeOff = 100974227282288,
+	Land = 85619344611601,
+	Roar = 97380853124690,
+	Attack = 120938853955347, -- Attack1_Claw
+	Hurt = 74451041236811,
+	Death = 124852469111131,
+}
+
+-- The model is 42 studs long. At this scale it is 69: twice the Alpha Beast. The reach of its attacks grows with the body
+-- (the numbers in DEFS are for scale 1), and so do the effects (client DragonFx).
+local DRAGON_SCALE = 1.62
+local function scaled(studs: number): number
+	return math.floor(studs * DRAGON_SCALE + 0.5)
+end
+
+-- One of the two for every allied player, shared like the Alpha Beast's (LootMath.SplitReward).
+local DRAGON_REWARDS = {
+	Fire = { Weapon = "EmberBlade", Trophy = "EmberScale" },
+	Water = { Weapon = "WaveTrident", Trophy = "DragonPearl" },
+	Earth = { Weapon = "QuakeHammer", Trophy = "StoneCore" },
+	Wind = { Weapon = "StormBow", Trophy = "StormFeather" },
+} :: { [string]: { Weapon: string, Trophy: string } }
+
+local function dragon(
+	element: string,
+	speed: number,
+	slam: SlamSpec,
+	slamClip: number,
+	color: Color3,
+	glow: Color3
+): MonsterDef
+	local animations: any = table.clone(DRAGON_CLIPS)
+	animations.Slam = slamClip
+	local area = table.clone(slam)
+	area.Radius = scaled(slam.Radius)
+	local front = slam.Front
+	if front then
+		area.Front = { Range = scaled(front.Range), Degrees = front.Degrees }
+	end
+	return {
+		Id = element .. "Dragon",
+		Element = element,
+		Boss = true,
+		Scale = DRAGON_SCALE,
+		SeeksUnseen = true,
+		StaggerImmune = true,
+		Kind = "Monster",
+		Aggression = "Hostile",
+		CleaveDegrees = 130,
+		Slam = area,
+		EntranceSeconds = 4.4, -- Land 1.33 s + Roar 3 s
+		CorpseSeconds = 4.5, -- the Death clip takes 2.7 s
+		MaxHealth = 1500, -- same rule for every boss: GameConfig.Monsters.Boss
+		Damage = 35,
+		Speed = speed,
+		Detection = 220,
+		Leash = 160,
+		AttackRange = scaled(18),
+		AttackCooldown = 1.6,
+		AttackWindup = 0.6, -- the claw lands on frame 18 of Attack1_Claw
+		HitRadius = 3,
+		ProvokeRadius = 0,
+		ReactionTime = 0.6,
+		LoseSightSeconds = 15,
+		LoseRangeFactor = 1.5,
+		SearchSeconds = 6,
+		IdleMin = 1,
+		IdleMax = 3,
+		PatrolRadius = 40,
+		RegenFraction = 0,
+		AvoidsLight = false,
+		Zones = { District = 1, Wild = 1, Arena = 1, Castle = 1, Dock = 1 },
+		Reward = DRAGON_REWARDS[element],
+		Drops = {},
+		Animations = animations,
+		Size = Vector3.new(8, 10, 18),
+		Color = color,
+		Material = Enum.Material.Slate,
+		AccentColor = glow,
+		AgentRadius = 8,
+		AgentHeight = 22,
+		AgentCanJump = true,
+	}
+end
+
 local DEFS: { [string]: MonsterDef } = {
+	-- The hit times below follow the Blender clips (30 fps, art/blender/monsters/dragons/README.md).
+	FireDragon = dragon("Fire", 22, { -- a stream of fire that sweeps over the ground in front
+		Radius = 0,
+		Front = { Range = 48, Degrees = 60 },
+		Damage = 14,
+		Windup = 1.3,
+		Ticks = 3,
+		TickSeconds = 0.6,
+		Recover = 0.9,
+		Cooldown = 8,
+		SoloCooldown = 14,
+		Push = 0,
+	}, 78377404159705, Color3.fromRGB(59, 32, 38), Color3.fromRGB(255, 122, 28)),
+	EarthDragon = dragon("Earth", 19, { -- a quake around it and a line of rock spikes in front
+		Radius = 26,
+		Front = { Range = 46, Degrees = 34 },
+		Damage = 34,
+		Windup = 1.1,
+		Recover = 1.6,
+		Cooldown = 8,
+		SoloCooldown = 14,
+		Push = 50,
+	}, 96054828231677, Color3.fromRGB(102, 82, 63), Color3.fromRGB(255, 176, 64)),
+	WindDragon = dragon("Wind", 26, { -- a tornado around itself
+		Radius = 28,
+		Damage = 13,
+		Windup = 0.85,
+		Ticks = 3,
+		TickSeconds = 0.6,
+		Recover = 1.2,
+		Cooldown = 8,
+		SoloCooldown = 14,
+		Push = 35,
+	}, 72879184019161, Color3.fromRGB(88, 90, 136), Color3.fromRGB(140, 255, 240)),
+	WaterDragon = dragon("Water", 22, { -- a water jet, then a tidal wave
+		Radius = 0,
+		Front = { Range = 56, Degrees = 44 },
+		Damage = 19,
+		Windup = 1.4,
+		Ticks = 2,
+		TickSeconds = 0.7,
+		Recover = 1.3,
+		Cooldown = 8,
+		SoloCooldown = 14,
+		Push = 60,
+	}, 123045456667417, Color3.fromRGB(22, 58, 146), Color3.fromRGB(96, 208, 255)),
+
 	WildBoar = {
 		Id = "WildBoar",
 		Kind = "Animal",

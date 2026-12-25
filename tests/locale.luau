@@ -68,9 +68,17 @@ end
 for _, def in load("AchievementConfig") do
 	has(`badge.{def.Id}.name`)
 	has(`badge.{def.Id}.text`)
+	has(`badge.{def.Id}.tip`)
+	check(`{def.Id} pays Coins`, def.Coins > 0)
+end
+for _, def in load("OnceMissionConfig").List do
+	has(`once.{def.Id}.name`)
+	has(`once.{def.Id}.text`)
+	has(`once.{def.Id}.go`)
 end
 for classId, def in load("ClassConfig").Classes do
 	has(`class.{classId}.role`)
+	has(`class.{classId}.tag`)
 	for index in def.Levels do
 		has(`class.{classId}.{index}`)
 	end

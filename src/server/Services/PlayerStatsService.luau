@@ -33,6 +33,8 @@ local FIELDS: { string } = {
 	"timesSurrendered",
 	"totalDeaths",
 	"totalResourcesGathered",
+	"monstersKilled",
+	"dragonsKilled",
 }
 local VALID: { [string]: boolean } = {}
 for _, field in FIELDS do

@@ -10,10 +10,17 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AchievementConfig = require(ReplicatedStorage.Shared.AchievementConfig)
 local MissionConfig = require(ReplicatedStorage.Shared.MissionConfig)
 local MissionMath = require(ReplicatedStorage.Shared.MissionMath)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Locale = require(ReplicatedStorage.Shared.Locale)
+local BadgeInfo = require(script.Parent.BadgeInfo)
+local BadgeNews = require(script.Parent.BadgeNews)
+local LobbyTravel = require(script.Parent.LobbyTravel)
+local OnceMissionUI = require(script.Parent.OnceMissionUI)
+local PanelKit = require(script.Parent.PanelKit)
+local PhaseController = require(script.Parent.PhaseController)
 local ProgressionController = require(script.Parent.ProgressionController)
 local UIKit = require(script.Parent.UIKit)
 local UIState = require(script.Parent.UIState)
@@ -91,6 +98,105 @@ function MissionUI.Start()
 		list
 	)
 	UIKit.make("UIPadding", { PaddingTop = UDim.new(0, 4) }, list)
+
+	-- Badges, below the weekly missions. Built once: the missions above are rebuilt on every change.
+	local badges = UIKit.make("Frame", {
+		Name = "Badges",
+		LayoutOrder = 100000,
+		Size = UDim2.new(1, -4, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, list)
+	UIKit.vList(badges, 6)
+	local badgeTitle = PanelKit.text(badges, "", {
+		LayoutOrder = 1,
+		Size = UDim2.new(1, 0, 0, 30),
+		Font = UIKit.FONT_DISPLAY,
+		TextColor3 = UIKit.COLOR_GOLD_BRIGHT,
+		TextSize = 20,
+	})
+	local badgeGrid = UIKit.make("Frame", {
+		LayoutOrder = 2,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+	}, badges)
+	UIKit.make("UIGridLayout", {
+		CellSize = UDim2.new(0.25, -6, 0, 132),
+		CellPadding = UDim2.fromOffset(6, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, badgeGrid)
+	local function openBadges()
+		LobbyTravel.open("Achievements", "Badge")
+	end
+	local badgeCells: { [string]: { button: any, stroke: any, view: any, state: any, dot: any } } =
+		{}
+	for index, def in AchievementConfig do
+		local button = UIKit.make("TextButton", {
+			Text = "",
+			LayoutOrder = index,
+			BackgroundColor3 = UIKit.COLOR_CARD,
+			BorderSizePixel = 0,
+		}, badgeGrid)
+		UIKit.corner(button, UIKit.RADIUS_MD)
+		local stroke = UIKit.stroke(button, UIKit.COLOR_EDGE, 1.2, 0.35)
+		local view = PanelKit.icon(button, "IconBadge" .. def.Id, {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, 0),
+			Size = UDim2.fromOffset(92, 92),
+		})
+		PanelKit.text(button, Locale.get(`badge.{def.Id}.name`), {
+			Position = UDim2.fromOffset(4, 88),
+			Size = UDim2.new(1, -8, 0, 20),
+			Font = UIKit.FONT_TITLE,
+			TextSize = 15,
+			TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		local state = PanelKit.text(button, "", {
+			Position = UDim2.fromOffset(4, 108),
+			Size = UDim2.new(1, -8, 0, 18),
+			Font = UIKit.FONT_STRONG,
+			TextSize = 13,
+			TextWrapped = false,
+			TextXAlignment = Enum.TextXAlignment.Center,
+		})
+		BadgeInfo.attach(button, def.Id, openBadges)
+		badgeCells[def.Id] = {
+			button = button,
+			stroke = stroke,
+			view = view,
+			state = state,
+			dot = BadgeNews.dot(button),
+		}
+	end
+	local badgeButton = PanelKit.button(badges, {
+		LayoutOrder = 3,
+		Size = UDim2.new(1, 0, 0, UIKit.touchHeight(40, gui)),
+		Text = Locale.get("profile.openBadges"),
+	})
+	PanelKit.style(badgeButton, "plain")
+	badgeButton.Activated:Connect(openBadges)
+	local function renderBadges()
+		local payload: any = ProgressionController.Get()
+		local data = if payload and payload.available then payload.progression else nil
+		badges.Visible = data ~= nil
+		local count = 0
+		for _, def in AchievementConfig do
+			local cell = badgeCells[def.Id]
+			local got = data ~= nil and data.achievements[def.Id] ~= nil
+			if got then
+				count += 1
+			end
+			PanelKit.light(cell.view, got)
+			cell.stroke.Color = if got then UIKit.COLOR_GOLD else UIKit.COLOR_EDGE
+			cell.state.Text = if got then Locale.get("badge.ui.done") else `+{def.Coins} Coins`
+			cell.state.TextColor3 = if got then UIKit.COLOR_SUCCESS else UIKit.COLOR_GOLD
+			cell.dot.Visible = BadgeNews.isNew(def.Id)
+		end
+		badgeTitle.Text = Locale.format("missions.badges", count, #AchievementConfig)
+	end
 
 	local toast = UIKit.makeLabel("", gui, {
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -252,9 +358,22 @@ function MissionUI.Start()
 		end
 	end
 
+	local claimable = false
+	local once: OnceMissionUI.Section? = nil
+	local function updateDot()
+		dot.Visible = claimable or BadgeNews.count() > 0 or (once ~= nil and once.ready())
+	end
+	local section = OnceMissionUI.build(list, gui, 99999, updateDot, say)
+	once = section
+	BadgeNews.Changed:Connect(function()
+		updateDot()
+		renderBadges()
+	end)
+
 	local function render()
+		renderBadges()
 		for _, child in list:GetChildren() do
-			if child:IsA("GuiObject") then
+			if child:IsA("GuiObject") and child ~= badges and child ~= section.frame then
 				child:Destroy()
 			end
 		end
@@ -268,11 +387,12 @@ function MissionUI.Start()
 				list,
 				{ Size = UDim2.new(1, 0, 0, 30), LayoutOrder = order() }
 			)
-			dot.Visible = false
+			claimable = false
+			updateDot()
 			return
 		end
 		local state = data.missions
-		local claimable = false
+		claimable = false
 		dayLabel = header(Locale.get("missions.daily"))
 		for _, mission in state.daily do
 			local def = MissionConfig.ById[mission.missionId]
@@ -291,7 +411,7 @@ function MissionUI.Start()
 					or (not mission.claimed and mission.progress >= mission.target)
 			end
 		end
-		dot.Visible = claimable
+		updateDot()
 	end
 
 	-- "5 hari 03:12" / "07:45" (hours:minutes) until a reset
@@ -337,9 +457,25 @@ function MissionUI.Start()
 		end
 	end)
 	UIState.track("Missions", panel)
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		BadgeInfo.hide()
+	end)
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		if panel.Visible then
+			BadgeInfo.request()
+			section.request() -- a friend may have come in the meantime
+		end
+	end)
 	UIState.Changed:Connect(function(key: string, value: any)
-		if key == "panel" and value ~= "Missions" then
+		if key ~= "panel" then
+			return
+		elseif value ~= "Missions" then
 			panel.Visible = false
+		elseif not panel.Visible and PhaseController.IsLobby() then
+			-- Opened by the daily reward: the day starts with both.
+			list.CanvasPosition = Vector2.zero
+			panel.Visible = true
+			tick()
 		end
 	end)
 

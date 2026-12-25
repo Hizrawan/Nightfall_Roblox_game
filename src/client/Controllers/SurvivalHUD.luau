@@ -92,14 +92,17 @@ end
 local function renderBag()
 	local state = InventoryController.GetState()
 	local counts: { [string]: number } = { Food = 0, Water = 0, Bandage = 0 }
+	local flask = false
 	for _, stack in state.slots do
+		flask = flask or (stack and stack.id == "EndlessFlask") or false
 		if stack and counts[stack.id] then
 			counts[stack.id] += stack.qty
 		end
 	end
 	for id, count in counts do
-		buttons[id].Count.Text = tostring(count)
-		buttons[id].Icon.ImageTransparency = if count > 0 then 0 else 0.6
+		local endless = id == "Water" and flask
+		buttons[id].Count.Text = if endless and count == 0 then "∞" else tostring(count)
+		buttons[id].Icon.ImageTransparency = if count > 0 or endless then 0 else 0.6
 	end
 	buttons.Bandage.Visible = counts.Bandage > 0
 	buttons.BandageAlly.Visible = ClassController.Modifier("BandageAlly") >= 1

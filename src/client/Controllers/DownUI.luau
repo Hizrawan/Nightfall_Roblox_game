@@ -18,6 +18,7 @@ local HudKit = require(script.Parent.HudKit)
 local ItemIcon = require(script.Parent.ItemIcon)
 local PadInput = require(script.Parent.PadInput)
 local ProgressionController = require(script.Parent.ProgressionController)
+local RobuxPrices = require(script.Parent.RobuxPrices)
 local UIKit = require(script.Parent.UIKit)
 
 local CARRY_KEY = Enum.KeyCode.T
@@ -301,16 +302,11 @@ function DownUI.Start()
 			local progression = ProgressionController.Get()
 			local data = if progression then progression.progression else nil
 			local kits = if data then data.reviveTokens else 1
-			local price, before = GameConfig.Down.RevivePrice, GameConfig.Down.RevivePriceBefore
 			priceLabel.Text = (
-				if payload.reviveNow == "Buy" and before > price
-					then `<font size="15" transparency="0.3"><s>R$ {before}</s></font>  `
-					else ""
+				if payload.reviveNow == "Buy"
+					then RobuxPrices.Text(GameConfig.Down.ReviveProductId)
+					else Locale.format("down.now." .. payload.reviveNow, math.max(1, kits))
 			)
-				.. Locale.format(
-					"down.now." .. payload.reviveNow,
-					if payload.reviveNow == "Token" then math.max(1, kits) else price
-				)
 				.. (
 					if PadInput.isActive() and not soon
 						then `  ({PadInput.name("ReviveNow")})`

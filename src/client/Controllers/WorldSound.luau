@@ -10,6 +10,7 @@ local SoundConfig = require(ReplicatedStorage.Shared.SoundConfig)
 local WorldSound = {}
 
 local MAX_PLAYING = 12
+local NO_SOUND = "rbxassetid://0" -- an entry of SoundConfig that has not been uploaded yet
 
 local RETRY_SECONDS = 10
 local SAME_GAP = 0.06 -- seconds between two plays of one sound: a crowd hitting at once is not one loud bang
@@ -55,7 +56,7 @@ function WorldSound.Preload(assets: { [string]: string })
 	holder.Name = "RAXSoundCache"
 	holder.Parent = SoundService
 	for _, asset in assets do
-		if wanted[asset] then
+		if wanted[asset] or asset == NO_SOUND then
 			continue
 		end
 		wanted[asset] = true
@@ -115,7 +116,8 @@ function WorldSound.PlaySpec(spec: SoundConfig.Sound, position: Vector3?)
 	local now = os.clock()
 	local important = spec.Far or not position
 	if
-		(wanted[spec.Asset] and not loaded[spec.Asset])
+		spec.Asset == NO_SOUND
+		or (wanted[spec.Asset] and not loaded[spec.Asset])
 		or (not important and playing >= MAX_PLAYING)
 		or now - (lastPlayed[spec] or 0) < SAME_GAP
 	then

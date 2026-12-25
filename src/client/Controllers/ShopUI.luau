@@ -2,7 +2,7 @@
 -- ShopUI (L8, restyled): the lobby shop as a big centered panel (UIKit.stationPanel layout) with
 -- a preview stage on its left where a spinning clone of your character stands (ShopPreview, client
 -- only). The panel pops in with a UIScale, cards stagger in, and closing reverses it. Tabs:
--- Pilihan (rotating Featured) and one per cosmetic category. Prices come from the server snapshot;
+-- Pilihan (rotating Featured) and one per cosmetic category. Coins prices come from the server snapshot, Robux prices from Roblox (RobuxPrices);
 -- [COBA] previews the item on the clone; the gold price pill buys (Coins need a second tap
 -- "YAKIN?"; Robux opens the Roblox prompt). Display and requests only: price, currency, ownership
 -- and the lobby rule are all re-checked by the server.
@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local CosmeticConfig = require(ReplicatedStorage.Shared.CosmeticConfig)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Locale = require(ReplicatedStorage.Shared.Locale)
 local ShopConfig = require(ReplicatedStorage.Shared.ShopConfig)
 local CosmeticArt = require(script.Parent.CosmeticArt)
@@ -21,6 +22,7 @@ local CosmeticController = require(script.Parent.CosmeticController)
 local PhaseController = require(script.Parent.PhaseController)
 local ProgressionController = require(script.Parent.ProgressionController)
 local ItemIcon = require(script.Parent.ItemIcon)
+local RobuxPrices = require(script.Parent.RobuxPrices)
 local ShopController = require(script.Parent.ShopController)
 local ShopPreview = require(script.Parent.ShopPreview)
 local UIKit = require(script.Parent.UIKit)
@@ -35,7 +37,7 @@ local COLOR_SHINE = Color3.fromRGB(96, 226, 190)
 local COLOR_ROBUX = Color3.fromRGB(176, 42, 58)
 local COLOR_ROBUX_HOVER = Color3.fromRGB(198, 62, 78)
 local RARITY_ORDER: { [string]: number } = { Common = 1, Rare = 2, Epic = 3 }
-local TABS: { string } = { FEATURED_TAB, "Skin", "Nametag", "Effect", "Emote", "Revive" }
+local TABS: { string } = { FEATURED_TAB, "Weapon", "Skin", "Nametag", "Effect", "Emote", "Revive" }
 -- Not a cosmetic: a Revive Now token (ShopConfig.ReviveId). Drawn like the other cards.
 local MEDKIT: any = { Id = ShopConfig.ReviveId, Category = "Revive", Rarity = "Rare" }
 
@@ -55,11 +57,13 @@ end
 
 local smallLabel = CosmeticArt.smallLabel
 
--- "45 " crossed out in front of a lower price ("" when there is none). Rich text.
-local function crossed(before: number, price: number): string
-	return if before > price
-		then `<font size="13" transparency="0.25"><s>R$ {before}</s></font>  `
-		else ""
+-- The Developer Product of a shop item; 0 = not created yet.
+local function productOf(itemId: string): number
+	if itemId == ShopConfig.ReviveId then
+		return GameConfig.Down.ReviveProductId
+	end
+	local offer = ShopConfig.ByItem[itemId]
+	return if offer then offer.RobuxProductId or offer.ProductId or 0 else 0
 end
 
 -- Light behind the Medkit: turning rays, a breathing glow and rising sparks. Only plain frames moved by looping tweens:
@@ -471,7 +475,9 @@ function ShopUI.Start()
 			end
 
 			local artTop = if offer.featured then 36 else 12
-			local artH = math.floor(h * 0.46)
+			local discounted = offer.featured and offer.price < offer.basePrice
+			-- A discounted card has one more line (the old price): a lower picture keeps it clear of the buy button.
+			local artH = math.floor(h * 0.46) - (if discounted then 16 else 0)
 			local kit = item == MEDKIT
 			if kit then
 				shine(group, w, artH, artTop + artH / 2)
@@ -528,9 +534,7 @@ function ShopUI.Start()
 			smallLabel(
 				if kit
 					then Locale.format("shop.ui.kits", reviveTokens())
-					else `{Locale.get("cos.cat." .. item.Category)} · {Locale.get(
-						"cos.rarity." .. item.Rarity
-					)}`,
+					else CosmeticArt.kind(item),
 				group,
 				{
 					Position = UDim2.fromOffset(8, artTop + artH + 30),
@@ -539,11 +543,10 @@ function ShopUI.Start()
 					TextXAlignment = Enum.TextXAlignment.Center,
 				}
 			)
-			local discounted = offer.featured and offer.price < offer.basePrice
 			if discounted then
 				smallLabel(Locale.format("shop.ui.from", offer.basePrice), group, {
-					Position = UDim2.fromOffset(8, artTop + artH + 44),
-					Size = UDim2.new(1, -16, 0, 11),
+					Position = UDim2.fromOffset(8, artTop + artH + 46),
+					Size = UDim2.new(1, -16, 0, 14),
 					TextSize = 13,
 					TextXAlignment = Enum.TextXAlignment.Center,
 				})
@@ -585,66 +588,97 @@ function ShopUI.Start()
 				UIKit.corner(pill, UIKit.RADIUS_MD)
 			else
 				local armed = armedItem == item.Id and os.clock() - armedAt < CONFIRM_SECONDS
-				local isRobux = offer.currency == "Robux"
-				local pill = UIKit.make(
-					"TextButton",
-					UIKit.with(pillProps, {
-						BackgroundColor3 = if isRobux then COLOR_ROBUX else Color3.new(1, 1, 1),
-						TextColor3 = if isRobux
-							then Color3.new(1, 1, 1)
-							elseif armed then UIKit.COLOR_ERROR
-							else UIKit.COLOR_TEXT_DARK,
-						AutoButtonColor = false,
-						RichText = isRobux,
-						Text = if isRobux
-							then crossed(offer.basePrice, offer.price) .. `R$ {offer.price}`
-							elseif armed then Locale.format("shop.ui.sure", offer.price)
-							else `{offer.price} coins`,
-					}),
-					group
-				)
-				UIKit.corner(pill, UIKit.RADIUS_MD)
-				if isRobux then
-					UIKit.stroke(pill, Color3.new(1, 1, 1), 1, 0.55)
-					UIKit.hover(pill, COLOR_ROBUX, COLOR_ROBUX_HOVER, COLOR_ROBUX)
-				elseif armed then
-					pill.BackgroundColor3 = UIKit.COLOR_DANGER_SOFT
-					UIKit.stroke(pill, UIKit.COLOR_DANGER, 1.5, 0.1)
-				else
-					UIKit.goldGradient(pill, 90)
-					UIKit.stroke(pill, UIKit.COLOR_GOLD_BRIGHT, 1.5, 0.15)
-					UIKit.hover(
-						pill,
-						UIKit.COLOR_GOLD,
-						UIKit.COLOR_GOLD_BRIGHT,
-						UIKit.COLOR_GOLD_DEEP
+				local both = offer.robuxPrice ~= nil -- Coins on the left half, Robux on the right
+				local function buyPill(isRobux: boolean, props: { [string]: any })
+					local text = if not isRobux
+						then if armed
+							then Locale.format("shop.ui.sure", offer.price)
+							else `{offer.price} coins`
+						else RobuxPrices.Text(productOf(item.Id))
+					local pill = UIKit.make(
+						"TextButton",
+						UIKit.with(
+							UIKit.with(pillProps, {
+								BackgroundColor3 = if isRobux
+									then COLOR_ROBUX
+									else Color3.new(1, 1, 1),
+								TextColor3 = if isRobux
+									then Color3.new(1, 1, 1)
+									elseif armed then UIKit.COLOR_ERROR
+									else UIKit.COLOR_TEXT_DARK,
+								AutoButtonColor = false,
+								RichText = isRobux,
+								Text = text,
+							}),
+							props
+						),
+						group
 					)
-				end
-				pill.Activated:Connect(function()
+					UIKit.corner(pill, UIKit.RADIUS_MD)
+					if isRobux and both and not offer.robuxForSale then
+						-- No Developer Product yet, so no price either: the button is off.
+						pill.BackgroundColor3 = COLOR_OFF
+						pill.TextColor3 = UIKit.COLOR_MUTED
+						pill.Text = `R$<br/><font size="11">{Locale.get("shop.ui.soon")}</font>`
+						pill.Active = false
+						return
+					end
 					if isRobux then
-						ShopController.Purchase(item.Id)
-						return
-					end
-					if coins() < offer.price then
-						message = Locale.get("shop.msg.NotEnoughCoins")
-						render()
-						return
-					end
-					if armedItem == item.Id and os.clock() - armedAt < CONFIRM_SECONDS then
-						armedItem = nil
-						ShopController.Purchase(item.Id)
+						UIKit.stroke(pill, Color3.new(1, 1, 1), 1, 0.55)
+						UIKit.hover(pill, COLOR_ROBUX, COLOR_ROBUX_HOVER, COLOR_ROBUX)
+					elseif armed then
+						pill.BackgroundColor3 = UIKit.COLOR_DANGER_SOFT
+						UIKit.stroke(pill, UIKit.COLOR_DANGER, 1.5, 0.1)
 					else
-						armedItem = item.Id
-						armedAt = os.clock()
-						message = ""
-						render()
-						task.delay(CONFIRM_SECONDS + 0.1, function()
-							if isOpen then
-								render()
-							end
-						end)
+						UIKit.goldGradient(pill, 90)
+						UIKit.stroke(pill, UIKit.COLOR_GOLD_BRIGHT, 1.5, 0.15)
+						UIKit.hover(
+							pill,
+							UIKit.COLOR_GOLD,
+							UIKit.COLOR_GOLD_BRIGHT,
+							UIKit.COLOR_GOLD_DEEP
+						)
 					end
-				end)
+					pill.Activated:Connect(function()
+						if isRobux then
+							ShopController.Purchase(item.Id, if both then "Robux" else nil)
+							return
+						end
+						if coins() < offer.price then
+							message = Locale.get("shop.msg.NotEnoughCoins")
+							render()
+							return
+						end
+						if armedItem == item.Id and os.clock() - armedAt < CONFIRM_SECONDS then
+							armedItem = nil
+							ShopController.Purchase(item.Id)
+						else
+							armedItem = item.Id
+							armedAt = os.clock()
+							message = ""
+							render()
+							task.delay(CONFIRM_SECONDS + 0.1, function()
+								if isOpen then
+									render()
+								end
+							end)
+						end
+					end)
+				end
+				if both then
+					buyPill(false, {
+						AnchorPoint = Vector2.new(0, 1),
+						Position = UDim2.new(0, 12, 1, -10),
+						Size = UDim2.new(0.56, -15, 0, 38),
+					})
+					buyPill(true, {
+						AnchorPoint = Vector2.new(1, 1),
+						Position = UDim2.new(1, -12, 1, -10),
+						Size = UDim2.new(0.44, -15, 0, 38),
+					})
+				else
+					buyPill(offer.currency == "Robux", {})
+				end
 			end
 
 			-- Staggered entrance: rise + fade, later cards a beat behind.
@@ -885,6 +919,11 @@ function ShopUI.Start()
 	PhaseController.SessionChanged:Connect(updateLobby)
 	updateLobby()
 	ShopController.Changed:Connect(function()
+		if isOpen then
+			render()
+		end
+	end)
+	RobuxPrices.Changed:Connect(function()
 		if isOpen then
 			render()
 		end

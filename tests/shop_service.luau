@@ -58,20 +58,34 @@ local NOW = 1797267600 + 3600 -- Tuesday 2026-12-15 01:00 WIB
 local DAY = 86400
 local PRODUCT_MOON = 1001
 local PRODUCT_NIGHTWALKER = 1002
+local PRODUCT_DRAKE = 1010
 
--- The real offers, but with Developer Product ids for the two Robux items (the real ones are 0 until created).
-local function shopConfigWithProducts()
+-- The real offers with test Developer Product ids: the two Robux items and one weapon skin have a product, every
+-- other offer has none (0), whatever ids the real config holds. withProducts = false: no offer has a product.
+local function shopConfigWithProducts(withProducts: boolean)
 	local offers = Harness.deepClone(RealShopConfig.Offers)
 	local byItem, byProduct = {}, {}
 	for _, offer in offers do
 		if offer.ItemId == "TrailMoon" then
-			offer.ProductId = PRODUCT_MOON
+			offer.ProductId = if withProducts then PRODUCT_MOON else 0
 		elseif offer.ItemId == "SkinNightwalker" then
-			offer.ProductId = PRODUCT_NIGHTWALKER
+			offer.ProductId = if withProducts then PRODUCT_NIGHTWALKER else 0
+		elseif offer.RobuxPrice then
+			offer.RobuxProductId = 0
 		end
 		byItem[offer.ItemId] = offer
 		if offer.ProductId and offer.ProductId > 0 then
 			byProduct[offer.ProductId] = offer
+		end
+		if withProducts and offer.ItemId == "AxeEmberDrake" then
+			offer.RobuxProductId = PRODUCT_DRAKE
+			byProduct[PRODUCT_DRAKE] = {
+				ItemId = offer.ItemId,
+				Currency = "Robux",
+				Price = offer.RobuxPrice,
+				ProductId = PRODUCT_DRAKE,
+				RefundCoins = offer.RefundCoins,
+			}
 		end
 	end
 	return {
@@ -116,9 +130,7 @@ local function newServer(jobId: string, backend, options)
 			Down = options.down,
 			Down = options.down,
 		},
-		sharedModules = if options.realConfig
-			then nil
-			else { ShopConfig = shopConfigWithProducts() },
+		sharedModules = { ShopConfig = shopConfigWithProducts(not options.noProducts) },
 		mocks = {
 			SessionService = {
 				GetState = function()
@@ -192,9 +204,9 @@ local function newServer(jobId: string, backend, options)
 		return out
 	end
 	-- Fires ShopPurchase and waits for the one answer it must produce.
-	function server.buy(player, itemId)
+	function server.buy(player, itemId, payWith)
 		local before = #server.results(player)
-		server.fire("ShopPurchase", player, itemId)
+		server.fire("ShopPurchase", player, itemId, payWith)
 		waitFor(function()
 			return #server.results(player) > before
 		end, 2)
@@ -753,9 +765,9 @@ do
 	a.control.promptFails = false
 end
 do
-	-- the cosmetics of the real config have no products yet: nothing can be prompted
+	-- offers without a Developer Product: nothing can be prompted
 	local backend = newBackendSeparate()
-	local a = newServer("A", backend, { realConfig = true })
+	local a = newServer("A", backend, { noProducts = true })
 	local p = a.joinPlayer(1)
 	a.ready(p)
 	local result = a.buy(p, "TrailMoon")
@@ -861,6 +873,13 @@ do
 	check("replay: PurchaseGranted again", replay == "PurchaseGranted")
 	check("replay: not audited twice", #a.shop.GetLog(1) == 1 and #bought == 1)
 	check("replay: the client is not told twice", #a.results(p) == 1)
+	check("spend: counted once per receipt", a.prog.Get(p).robuxSpent == 99)
+	check(
+		"spend: saved",
+		waitFor(function()
+			return backend.stores[PROGRESSION].data["Player_1"].robuxSpent == 99
+		end)
+	)
 	local receipts = 0
 	for _ in backend.stores[COSMETICS].data["Player_1"].receipts do
 		receipts += 1
@@ -901,6 +920,7 @@ do
 			and a.coins(p) == coinsAfterSecond
 			and #a.shop.GetLog(1) == 2
 	)
+	check("spend: a second paid receipt adds up", a.prog.Get(p).robuxSpent == 198)
 	local owned = 0
 	for _ in a.cos.Get(p).owned do
 		owned += 1
@@ -1217,6 +1237,53 @@ do
 	check(
 		"buying after the rotation pays the new discounted price",
 		result.ok == true and a.coins(p) == 1000 - ShopMath.CoinPrice(nextFeatured.Price, true, 0.2)
+	)
+end
+
+-- One item, two currencies (weapon skins) ---------------------------------------------------------------------------------
+do
+	local backend = newBackendSeparate()
+	local a = newServer("A", backend)
+	local p, q = a.joinPlayer(1), a.joinPlayer(2)
+	a.ready(p)
+	a.ready(q)
+	local offer = RealShopConfig.ByItem["AxeEmberDrake"]
+	a.setCoins(p, offer.Price)
+	a.setCoins(q, 5)
+	local result = a.buy(p, offer.ItemId)
+	check(
+		"dual: Coins buy it at once",
+		result.ok == true
+			and result.kind == "Coins"
+			and a.coins(p) == 0
+			and a.cos.Owns(p, offer.ItemId)
+	)
+	check("dual: too few Coins", a.buy(q, offer.ItemId).reason == "NotEnoughCoins")
+	result = a.buy(q, offer.ItemId, "Robux")
+	check("dual: Robux opens the prompt", result.ok == true and result.kind == "Prompted")
+	check(
+		"dual: the prompt is for its product",
+		a.marketplace.prompts[1].productId == PRODUCT_DRAKE and not a.cos.Owns(q, offer.ItemId)
+	)
+	local decision = a.receipt(receiptFor("dual1", PRODUCT_DRAKE, 2))
+	check("dual: receipt granted", tostring(decision):find("PurchaseGranted") ~= nil)
+	check(
+		"dual: Robux gives the item and takes no Coins",
+		a.cos.Owns(q, offer.ItemId) and a.coins(q) == 5
+	)
+	local log = a.shop.GetLog(2)
+	check("dual: audited as Robux", log[1].currency == "Robux" and log[1].price == 99)
+	-- already bought with Coins, then the Robux receipt arrives: the Coins value comes back
+	a.receipt(receiptFor("dual2", PRODUCT_DRAKE, 1))
+	check("dual: paid twice gives Coins back", a.coins(p) == offer.RefundCoins)
+	check("dual: no product yet", a.buy(q, "BowSakura", "Robux").reason == "NotForSale")
+	check(
+		"dual: Coins item has no Robux price",
+		a.buy(q, plain1.ItemId, "Robux").reason == "NotForSale"
+	)
+	check(
+		"dual: junk payment means Coins",
+		a.buy(q, "BowSakura", "Gems").reason == "NotEnoughCoins"
 	)
 end
 

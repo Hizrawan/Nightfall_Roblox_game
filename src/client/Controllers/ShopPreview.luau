@@ -53,6 +53,22 @@ local function cloneCharacter(): Model?
 	return model
 end
 
+-- Puts the weapon skin in the hand, tilted up so that the whole model fits the picture.
+local function holdWeapon(model: Model, item: CosmeticConfig.Item)
+	local folder = ReplicatedStorage:FindFirstChild("WeaponModels")
+	local template = if folder then folder:FindFirstChild(item.Id) else nil
+	local side = if item.Weapon == "Bow" then "Left" else "Right"
+	local hand = model:FindFirstChild(side .. "Hand") or model:FindFirstChild(side .. " Arm")
+	if not template or not template:IsA("Model") or not hand or not hand:IsA("BasePart") then
+		return
+	end
+	local tool = template:Clone()
+	local drop = if hand.Name == side .. "Hand" then -0.158 else -0.95
+	local tilt = if item.Weapon == "Bow" then 0 else math.rad(50)
+	tool:PivotTo(hand.CFrame * CFrame.new(0, drop, 0) * CFrame.Angles(tilt, 0, 0))
+	tool.Parent = model
+end
+
 local function applySkin(model: Model, skin: CosmeticConfig.Item)
 	local colors = model:FindFirstChildOfClass("BodyColors")
 	if not colors then
@@ -145,6 +161,8 @@ function ShopPreview.Show(self: any, item: CosmeticConfig.Item?)
 	self._model = model
 	if item and item.Category == "Skin" then
 		applySkin(model, item)
+	elseif item and item.Weapon then
+		holdWeapon(model, item)
 	elseif item and item.Category == "Nametag" and item.Title then
 		self._caption.Text = CosmeticArt.name(item)
 		self._caption.TextColor3 = if item.TitleColor
@@ -170,7 +188,11 @@ function ShopPreview.Show(self: any, item: CosmeticConfig.Item?)
 		end
 	end
 
-	-- Frame the model and turn it slowly.
+	self:_turn(model)
+end
+
+-- Frames the model and turns it slowly.
+function ShopPreview._turn(self: any, model: Model)
 	local _, size = model:GetBoundingBox()
 	local height = math.max(size.Y, 4)
 	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
@@ -182,6 +204,64 @@ function ShopPreview.Show(self: any, item: CosmeticConfig.Item?)
 		self._camera.CFrame =
 			CFrame.lookAt(center + Vector3.new(0, height * 0.1, -height * 1.9), center)
 	end)
+end
+
+-- What each class holds in the Class panel (a template of WeaponModels).
+local CLASS_TOOL: { [string]: string } = {
+	Forager = "StoneAxe",
+	Builder = "IronPickaxe",
+	Hunter = "HuntingBow",
+	Scout = "Machete",
+}
+
+-- The local character dressed as a class: its hat (ItemIcons/Hat<Class>, made for a head 1.2 studs wide) and a tool.
+function ShopPreview.ShowClass(self: any, classId: string)
+	self:_clear()
+	local model = cloneCharacter()
+	if not model then
+		self._caption.Text = Locale.get("cos.notReady")
+		return
+	end
+	model.Parent = self.Frame
+	self._model = model
+	local icons = ReplicatedStorage:FindFirstChild("ItemIcons")
+	local hat = if icons then icons:FindFirstChild("Hat" .. classId) else nil
+	local head = model:FindFirstChild("Head")
+	if hat and head and head:IsA("BasePart") then
+		for _, accessory in model:GetChildren() do
+			local handle = if accessory:IsA("Accessory")
+				then accessory:FindFirstChild("Handle")
+				else nil
+			if
+				handle
+				and (
+					handle:FindFirstChild("HatAttachment") or handle:FindFirstChild(
+						"HairAttachment"
+					)
+				)
+			then
+				accessory:Destroy() -- would stick out of the hat
+			end
+		end
+		local scale = head.Size.Y / 1.2
+		for _, piece in hat:GetChildren() do
+			if piece:IsA("BasePart") then
+				local part = piece:Clone()
+				part.Size *= scale
+				part.CFrame = head.CFrame
+					* CFrame.new(piece.Position * scale)
+					* piece.CFrame.Rotation
+				part.Parent = model
+			end
+		end
+	end
+	local toolId = CLASS_TOOL[classId]
+	if toolId then
+		local slot = if toolId == "HuntingBow" then "Bow" else nil
+		holdWeapon(model, { Id = toolId, Weapon = slot } :: any)
+	end
+	self._angle = 205
+	self:_turn(model)
 end
 
 function ShopPreview.Hide(self: any)
